@@ -17,6 +17,7 @@ import {
 import type {
   ConsoleContextCommitsResult,
   ConsoleDashboardSummaryResult,
+  ConsoleModelRequestRateResult,
   ConsoleRequestHealthResult,
   ConsoleRequestHealthWindow,
   ConsoleSeriesQuery,
@@ -51,6 +52,19 @@ export function fetchConsoleTokenRate(
     ovClient.client.get({
       responseType: 'json',
       url: '/api/v1/console/tokens/rate',
+      query: { window },
+    }),
+  )
+}
+
+export function fetchConsoleModelRequestRate(
+  window: ConsoleTokenRateWindow,
+): Promise<ConsoleModelRequestRateResult> {
+  // Not in the generated SDK yet; uses the same configured client.
+  return getOvResult<ConsoleModelRequestRateResult>(
+    ovClient.client.get({
+      responseType: 'json',
+      url: '/api/v1/console/model-requests/rate',
       query: { window },
     }),
   )

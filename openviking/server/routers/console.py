@@ -137,6 +137,19 @@ async def token_rate_series(
     return _ok_response(await service.token_rate_series(ctx=_ctx, window=window))
 
 
+@router.get("/model-requests/rate")
+async def model_request_rate_series(
+    request: Request,
+    window: str = Query("24h", pattern="^(1h|6h|24h|7d)$"),
+    _ctx: RequestContext = require_role(Role.ROOT, Role.ADMIN, Role.USER),
+):
+    """Return VLM, embedding, rerank and bot calls-per-minute trend buckets for a recent window."""
+    service = _runtime_service(request)
+    if service is None:
+        return _disabled_response()
+    return _ok_response(await service.model_request_rate_series(ctx=_ctx, window=window))
+
+
 @router.get("/requests/health")
 async def request_health(
     request: Request,

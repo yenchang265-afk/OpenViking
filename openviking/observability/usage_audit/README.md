@@ -171,7 +171,7 @@ fence 不隨投影保留策略或帳號資料刪除而清理，以防止舊佇�
 | --- | --- |
 | `vlm.call` | `prompt_tokens` 計入 `vlm_input`，`completion_tokens` 計入 `vlm_output` |
 | `embedding.call` | `prompt_tokens` 計入 `embedding_input` |
-| `rerank.call` | 已可落庫，當前 Console summary/series 暫不展示 |
+| `rerank.call` | 已可落庫，計入 TPM 趨勢與模型請求速率，當前 Console summary/series 暫不展示 |
 | `bot.call` | VikingBot（聊天與 Compile）的模型呼叫；Bot 以獨立程序執行，經 `POST /api/v1/console/usage/bot` 以請求使用者身分回報；僅接受本伺服器以 `--with-bot` 管理的 Bot（以共用的 `X-Gateway-Token` 驗證）。`prompt_tokens` 計入 `bot_input`，`completion_tokens` 計入 `bot_output` |
 
 ### 今日檢索
@@ -398,6 +398,50 @@ GET /api/v1/console/tokens/rate?window=24h
 - `items[].peak_total`：該分桶內最忙那一分鐘的 Token 總數。
 - `peak`：整個區間內最忙的一分鐘（UTC 分鐘起點），沒有 Token 時為 `null`。適合用來評估供應商 TPM 限額。
 - `average_total`：整個區間的平均每分鐘 Token。
+
+### Model Request Rate (RPM / RPS)
+
+```text
+GET /api/v1/console/model-requests/rate?window=24h
+```
+
+`window` 與分桶同 Token Rate。每個 `vlm.call`、`embedding.call`、`rerank.call`、`bot.call` 事件（含失敗、無 Token 的呼叫）計為一次請求，寫入 `usage_token_minute`，`token_type = "requests"`、`token_count` 為呼叫次數；沿用既有表，不需遷移。Token 讀取會略過這些列。只有升級後產生的呼叫才有資料。
+
+返回示例：
+
+```json
+{
+  "window": "24h",
+  "bucket_minutes": 5,
+  "start": "2026-05-11T10:35:00+00:00",
+  "end": "2026-05-12T10:35:00+00:00",
+  "items": [
+    {
+      "start": "2026-05-12T10:20:00+00:00",
+      "vlm": 4.0,
+      "embedding": 12.0,
+      "rerank": 1.0,
+      "bot": 0.0,
+      "total": 17.0,
+      "peak_total": 40
+    }
+  ],
+  "peak": {
+    "minute": "2026-05-12T10:21:00+00:00",
+    "vlm": 8,
+    "embedding": 30,
+    "rerank": 2,
+    "bot": 0,
+    "total": 40
+  },
+  "average_total": 0.1,
+  "averages": { "vlm": 0.02, "embedding": 0.06, "rerank": 0.01, "bot": 0.0 }
+}
+```
+
+- 所有值皆為每分鐘請求數（RPM）；RPS = RPM / 60（Studio 儀表板可切換）。
+- `items[].peak_total`、`peak`、`average_total` 語義同 Token Rate，單位為請求數。
+- `averages`：整個區間各模型類型的平均每分鐘請求數。
 
 ### Context Commits
 

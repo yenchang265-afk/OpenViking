@@ -762,6 +762,64 @@ async def test_minute_tokens_bucket_events_by_utc_minute(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_minute_requests_count_model_calls_per_source(tmp_path):
+    store = SQLiteUsageAuditStore(tmp_path / "usage.sqlite3")
+    await store.initialize()
+    first = datetime(2026, 5, 12, 10, 15, tzinfo=timezone.utc)
+    second = datetime(2026, 5, 12, 10, 16, tzinfo=timezone.utc)
+    try:
+        await store.record_batch(
+            [
+                _event(
+                    "vlm.call",
+                    {"provider": "p", "model_name": "m", "prompt_tokens": 100},
+                    ts=first.replace(second=5),
+                ),
+                _event(  # a call without usage still counts as a request
+                    "vlm.call",
+                    {"provider": "p", "model_name": "m", "prompt_tokens": 0},
+                    ts=first.replace(second=40),
+                ),
+                _event(
+                    "embedding.call",
+                    {"provider": "p", "model_name": "e", "prompt_tokens": 60},
+                    ts=second.replace(second=10),
+                ),
+                _event(
+                    "rerank.call",
+                    {"provider": "p", "model_name": "r", "prompt_tokens": 20},
+                    ts=second.replace(second=20),
+                ),
+                _event(
+                    "bot.call",
+                    {"provider": "p", "model_name": "b", "prompt_tokens": 5},
+                    ts=second.replace(second=30),
+                    user_id="user-2",
+                ),
+            ]
+        )
+        window = {
+            "account_id": "acct-1",
+            "utc_start": first,
+            "utc_end": datetime(2026, 5, 12, 10, 17, tzinfo=timezone.utc),
+        }
+
+        assert await store.get_minute_requests(**window) == {
+            first: {"vlm": 2, "embedding": 0, "rerank": 0, "bot": 0},
+            second: {"vlm": 0, "embedding": 1, "rerank": 1, "bot": 1},
+        }
+        assert await store.get_minute_requests(**window, user_id="user-2") == {
+            second: {"vlm": 0, "embedding": 0, "rerank": 0, "bot": 1},
+        }
+        # Request counts never leak into token totals.
+        tokens = await store.get_minute_tokens(**window)
+        assert tokens[first]["vlm_input"] == 100
+        assert tokens[second]["rerank"] == 20
+    finally:
+        await store.close()
+
+
+@pytest.mark.asyncio
 async def test_minute_tokens_follow_retention_and_delete(tmp_path):
     store = SQLiteUsageAuditStore(tmp_path / "usage.sqlite3", usage_retention_days=2)
     await store.initialize()
@@ -786,9 +844,34 @@ async def test_minute_tokens_follow_retention_and_delete(tmp_path):
 
         assert list(await store.get_minute_tokens(**window)) == [new]
 
+        assert list(await store.get_minute_requests(**window)) == [new]
+        # A batch of calls without tokens still trims old minute rows.
+        await store.record_batch(
+            [
+                _event(
+                    "vlm.call",
+                    {"provider": "p", "model_name": "m", "prompt_tokens": 0},
+                    ts=new + timedelta(days=1),
+                )
+            ]
+        )
+        await store.record_batch(
+            [
+                _event(
+                    "vlm.call",
+                    {"provider": "p", "model_name": "m", "prompt_tokens": 0},
+                    ts=new + timedelta(days=3),
+                )
+            ]
+        )
+        later = {**window, "utc_end": new + timedelta(days=4)}
+        assert list(await store.get_minute_requests(**later)) == [new + timedelta(days=3)]
+
         deleted = await store.delete_data(account_id="acct-1")
+        # The token-free call's request row is the only minute row left.
         assert deleted["usage_token_minute"] == 1
         assert await store.get_minute_tokens(**window) == {}
+        assert await store.get_minute_requests(**window) == {}
     finally:
         await store.close()
 

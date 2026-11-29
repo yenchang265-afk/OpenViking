@@ -98,6 +98,37 @@ export type ConsoleTokenRateResult = OvMaybeDisabled & {
   window?: ConsoleTokenRateWindow
 }
 
+/** Model calls per minute by source; per-second rates are these / 60. */
+export type ConsoleModelRequestCounts = {
+  bot?: number
+  embedding?: number
+  rerank?: number
+  total?: number
+  vlm?: number
+}
+
+/** Average calls per minute within one bucket, plus its busiest minute. */
+export type ConsoleModelRequestRateItem = ConsoleModelRequestCounts & {
+  peak_total?: number
+  start?: string
+}
+
+export type ConsoleModelRequestRatePeak = ConsoleModelRequestCounts & {
+  minute?: string
+}
+
+export type ConsoleModelRequestRateResult = OvMaybeDisabled & {
+  average_total?: number
+  /** Mean calls per elapsed minute of the window, per source. */
+  averages?: Omit<ConsoleModelRequestCounts, 'total'>
+  bucket_minutes?: number
+  end?: string
+  items?: ConsoleModelRequestRateItem[]
+  peak?: ConsoleModelRequestRatePeak | null
+  start?: string
+  window?: ConsoleTokenRateWindow
+}
+
 export type ConsoleContextCommitItem = {
   add_resource?: number
   add_skill?: number

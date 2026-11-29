@@ -42,12 +42,15 @@ from openviking_cli.utils.config.config_utils import normalize_service_name
 from .projection import project_events, safe_int
 from .sqlite_store import (
     DAILY_TOKEN_KEYS,
+    MINUTE_REQUEST_KEYS,
     MINUTE_RETENTION_DAYS,
     MINUTE_TOKEN_KEYS,
     REQUEST_SAMPLE_LIMIT,
     SQLiteUsageAuditStore,
     _date_range,
     _user_day_window_utc,
+    minute_request_key,
+    minute_token_key,
 )
 
 UTC = timezone.utc
@@ -354,13 +357,23 @@ class MySQLUsageAuditStore:
         )
 
     async def get_minute_tokens(self, *, account_id, utc_start, utc_end, user_id=None):
+        return await self._minute_series(
+            account_id, utc_start, utc_end, user_id, minute_token_key, MINUTE_TOKEN_KEYS
+        )
+
+    async def get_minute_requests(self, *, account_id, utc_start, utc_end, user_id=None):
+        return await self._minute_series(
+            account_id, utc_start, utc_end, user_id, minute_request_key, MINUTE_REQUEST_KEYS
+        )
+
+    async def _minute_series(self, account_id, utc_start, utc_end, user_id, key_for, keys):
         result = {}
         async for key, count, timestamp in self._rows(
             "minute", account_id, utc_start, utc_end, user_id
         ):
-            name = "rerank" if key[4] == "rerank" else f"{key[4]}_{key[5]}"
-            if name in MINUTE_TOKEN_KEYS:
-                result.setdefault(timestamp, dict.fromkeys(MINUTE_TOKEN_KEYS, 0))[name] += count
+            name = key_for(key[4], key[5])
+            if name is not None:
+                result.setdefault(timestamp, dict.fromkeys(keys, 0))[name] += count
         return result
 
     async def get_today_retrievals(self, *, account_id, user_date, tz, user_id=None):

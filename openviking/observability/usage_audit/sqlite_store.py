@@ -14,11 +14,11 @@ import json
 import sqlite3
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 from openviking.observability.events import ObservabilityEvent
 
-from .projection import UsageAuditProjection, project_events, safe_int
+from .projection import REQUEST_COUNT_TYPE, UsageAuditProjection, project_events, safe_int
 from .schema import RESET_ON_SCHEMA_UPGRADE_TABLES, SCHEMA_VERSION, SQLITE_SCHEMA
 
 UTC = timezone.utc
@@ -29,8 +29,27 @@ MINUTE_RETENTION_DAYS = 8
 DAILY_TOKEN_KEYS = ("vlm_input", "vlm_output", "embedding_input", "bot_input", "bot_output")
 # Per-minute keys; rerank input and output fold into one series.
 MINUTE_TOKEN_KEYS = (*DAILY_TOKEN_KEYS, "rerank")
+# Per-minute model-call counts, keyed by call source.
+MINUTE_REQUEST_KEYS = ("vlm", "embedding", "rerank", "bot")
 # Upper bound on audit rows read for request health; per-account retention is lower.
 REQUEST_SAMPLE_LIMIT = 5000
+
+
+def minute_token_key(source: str, token_type: str) -> str | None:
+    """Return the per-minute token series of one minute row, or None to skip it."""
+    if token_type == REQUEST_COUNT_TYPE:
+        return None
+    # Rerank input and output both count against the rerank provider's budget,
+    # so they fold into one series.
+    key = "rerank" if source == "rerank" else f"{source}_{token_type}"
+    return key if key in MINUTE_TOKEN_KEYS else None
+
+
+def minute_request_key(source: str, token_type: str) -> str | None:
+    """Return the per-minute request series of one minute row, or None to skip it."""
+    if token_type != REQUEST_COUNT_TYPE:
+        return None
+    return source if source in MINUTE_REQUEST_KEYS else None
 
 
 def _date_range(start_date: str, end_date: str) -> Iterable[str]:
@@ -363,6 +382,11 @@ class SQLiteUsageAuditStore:
         max_dates: dict[str, str] = {}
         # token_rows: (account, user, date_utc, hour_utc, source, ...)
         SQLiteUsageAuditStore._merge_max_dates(max_dates, projection.token_rows, date_index=2)
+        # token_minute_rows: (account, user, date_utc, minute, ...); a call without
+        # tokens writes only a minute request row.
+        SQLiteUsageAuditStore._merge_max_dates(
+            max_dates, projection.token_minute_rows, date_index=2
+        )
         # retrieval_rows: (account, user, date_utc, hour_utc, op, status)
         SQLiteUsageAuditStore._merge_max_dates(max_dates, projection.retrieval_rows, date_index=2)
         # context_rows: (account, user, date_utc, hour_utc, op)
@@ -476,15 +500,42 @@ class SQLiteUsageAuditStore:
     ) -> dict[datetime, dict[str, int]]:
         async with self._lock:
             return await asyncio.to_thread(
-                self._get_minute_tokens_sync, account_id, utc_start, utc_end, user_id
+                self._get_minute_rows_sync,
+                account_id,
+                utc_start,
+                utc_end,
+                user_id,
+                minute_token_key,
+                MINUTE_TOKEN_KEYS,
             )
 
-    def _get_minute_tokens_sync(
+    async def get_minute_requests(
+        self,
+        *,
+        account_id: str,
+        utc_start: datetime,
+        utc_end: datetime,
+        user_id: str | None = None,
+    ) -> dict[datetime, dict[str, int]]:
+        async with self._lock:
+            return await asyncio.to_thread(
+                self._get_minute_rows_sync,
+                account_id,
+                utc_start,
+                utc_end,
+                user_id,
+                minute_request_key,
+                MINUTE_REQUEST_KEYS,
+            )
+
+    def _get_minute_rows_sync(
         self,
         account_id: str,
         utc_start: datetime,
         utc_end: datetime,
         user_id: str | None,
+        key_for: Callable[[str, str], str | None],
+        keys: tuple[str, ...],
     ) -> dict[datetime, dict[str, int]]:
         assert self._conn is not None
         start_d, start_m = _date_minute_utc(utc_start)
@@ -504,18 +555,12 @@ class SQLiteUsageAuditStore:
         )
         result: dict[datetime, dict[str, int]] = {}
         for row in cur.fetchall():
-            # Rerank input and output both count against the rerank provider's
-            # budget, so they fold into one series.
-            key = (
-                "rerank"
-                if row["source"] == "rerank"
-                else f"{row['source']}_{row['token_type']}"
-            )
-            if key not in MINUTE_TOKEN_KEYS:
+            key = key_for(row["source"], row["token_type"])
+            if key is None:
                 continue
             minute = int(row["minute_utc"])
             ts = datetime(*_parse_ymd(row["date_utc"]), minute // 60, minute % 60, tzinfo=UTC)
-            slot = result.setdefault(ts, dict.fromkeys(MINUTE_TOKEN_KEYS, 0))
+            slot = result.setdefault(ts, dict.fromkeys(keys, 0))
             slot[key] += int(row["total"] or 0)
         return result
 

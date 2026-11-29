@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   summary: vi.fn(),
   tokens: vi.fn(),
   tokenRate: vi.fn(),
+  modelRequestRate: vi.fn(),
   commits: vi.fn(),
   cache: vi.fn(),
 }))
@@ -46,6 +47,7 @@ vi.mock('#/features/workbench/home/lib/api', () => ({
   fetchConsoleDashboardSummary: state.summary,
   fetchConsoleTokenSeries: state.tokens,
   fetchConsoleTokenRate: state.tokenRate,
+  fetchConsoleModelRequestRate: state.modelRequestRate,
   fetchConsoleContextCommits: state.commits,
   fetchConsoleRequestHealth: state.requestHealth,
 }))
@@ -86,6 +88,9 @@ beforeEach(() => {
   })
   state.tokens.mockReset().mockResolvedValue({ items: [] })
   state.tokenRate.mockReset().mockResolvedValue({ items: [], peak: null })
+  state.modelRequestRate
+    .mockReset()
+    .mockResolvedValue({ items: [], peak: null })
   state.commits.mockReset().mockResolvedValue({ items: [] })
   state.requestHealth.mockReset().mockResolvedValue({
     client_errors: 0,
@@ -239,15 +244,43 @@ it('renders tokens per minute with its breakdown', async () => {
   }
 })
 
+function tpmWindowButton(window: string) {
+  return within(
+    screen.getByRole('group', { name: 'tpmTrend.window' }),
+  ).getByRole('button', { name: `tpmTrend.windows.${window}` })
+}
+
 it('loads the TPM trend for the last 24 hours and refetches per window', async () => {
   const close = await renderHome()
   try {
     await waitFor(() => expect(state.tokenRate).toHaveBeenCalledWith('24h'))
     await screen.findByText('tpmTrend.empty')
     act(() => {
-      screen.getByRole('button', { name: 'tpmTrend.windows.7d' }).click()
+      tpmWindowButton('7d').click()
     })
     await waitFor(() => expect(state.tokenRate).toHaveBeenCalledWith('7d'))
+  } finally {
+    close()
+  }
+})
+
+it('loads model request rates for the last 24 hours and refetches per window', async () => {
+  const close = await renderHome()
+  try {
+    await waitFor(() =>
+      expect(state.modelRequestRate).toHaveBeenCalledWith('24h'),
+    )
+    await screen.findByText('rpmTrend.empty')
+    act(() => {
+      within(screen.getByRole('group', { name: 'rpmTrend.window' }))
+        .getByRole('button', { name: 'tpmTrend.windows.1h' })
+        .click()
+    })
+    await waitFor(() =>
+      expect(state.modelRequestRate).toHaveBeenCalledWith('1h'),
+    )
+    // The TPM window is independent.
+    expect(state.tokenRate).not.toHaveBeenCalledWith('1h')
   } finally {
     close()
   }
@@ -370,7 +403,7 @@ it('keeps the previous TPM window on screen while the next one loads', async () 
     await screen.findByText('1,234')
     state.tokenRate.mockImplementation(() => new Promise(() => {}))
     act(() => {
-      screen.getByRole('button', { name: 'tpmTrend.windows.7d' }).click()
+      tpmWindowButton('7d').click()
     })
     await waitFor(() => expect(state.tokenRate).toHaveBeenCalledWith('7d'))
     const peak = screen.getByText('1,234')
@@ -431,6 +464,7 @@ it('refreshes every dashboard query and shows when it last updated', async () =>
         state.summary,
         state.tokens,
         state.tokenRate,
+        state.modelRequestRate,
         state.commits,
         state.cache,
         state.health,

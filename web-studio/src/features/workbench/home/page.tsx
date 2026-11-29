@@ -23,11 +23,13 @@ import {
   RequestErrorsPanel,
 } from '#/features/workbench/home/components/ops-panels'
 import { SummaryErrorBanner } from '#/features/workbench/home/components/summary-error-banner'
+import { RpmTrendPanel } from '#/features/workbench/home/components/rpm-trend-panel'
 import { TokenTrendPanel } from '#/features/workbench/home/components/token-trend-panel'
 import { TpmTrendPanel } from '#/features/workbench/home/components/tpm-trend-panel'
 import {
   fetchConsoleContextCommits,
   fetchConsoleDashboardSummary,
+  fetchConsoleModelRequestRate,
   fetchConsoleRequestHealth,
   fetchConsoleTokenRate,
   fetchConsoleTokenSeries,
@@ -123,6 +125,15 @@ export function HomePage() {
     refetchInterval: 60_000,
   })
 
+  const [rpmWindow, setRpmWindow] = useState<TokenRateWindow>('24h')
+  const modelRequestRate = useQuery({
+    enabled: canQueryMetrics,
+    queryFn: () => fetchConsoleModelRequestRate(rpmWindow),
+    queryKey: ['console-model-request-rate', rpmWindow, metricsScopeKey],
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  })
+
   const contextCommits = useQuery({
     enabled: canQueryMetrics,
     queryFn: fetchConsoleContextCommits,
@@ -179,6 +190,8 @@ export function HomePage() {
     isConnectionRoleLoading || (canQueryMetrics && tokenSeries.isPending)
   const isTokenRateLoading =
     isConnectionRoleLoading || (canQueryMetrics && tokenRate.isPending)
+  const isModelRequestRateLoading =
+    isConnectionRoleLoading || (canQueryMetrics && modelRequestRate.isPending)
   const isCommitsLoading =
     isConnectionRoleLoading || (canQueryMetrics && contextCommits.isPending)
   const isRequestHealthLoading =
@@ -191,6 +204,7 @@ export function HomePage() {
   const dashboardStale = dashboardState.isStale ? staleMessage : undefined
   const tokenRateState = queryErrorState(tokenRate)
   const tokenSeriesState = queryErrorState(tokenSeries)
+  const modelRequestRateState = queryErrorState(modelRequestRate)
   const commitsState = queryErrorState(contextCommits)
   const requestHealthState = queryErrorState(requestHealth)
   const tasksState = queryErrorState(tasks)
@@ -201,6 +215,7 @@ export function HomePage() {
     dashboard,
     tokenSeries,
     tokenRate,
+    modelRequestRate,
     contextCommits,
     cacheStats,
     requestHealth,
@@ -326,6 +341,19 @@ export function HomePage() {
         staleMessage={tokenRateState.isStale ? staleMessage : undefined}
         t={t}
         window={tpmWindow}
+      />
+
+      <RpmTrendPanel
+        data={modelRequestRate.data}
+        disabled={identityUnavailable}
+        disabledMessage={unavailableMessage}
+        isError={modelRequestRateState.isError}
+        isLoading={isModelRequestRateLoading}
+        isRefreshing={modelRequestRate.isPlaceholderData}
+        onWindowChange={setRpmWindow}
+        staleMessage={modelRequestRateState.isStale ? staleMessage : undefined}
+        t={t}
+        window={rpmWindow}
       />
 
       <TokenTrendPanel

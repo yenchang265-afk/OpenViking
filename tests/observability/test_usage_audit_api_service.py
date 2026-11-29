@@ -43,6 +43,13 @@ class FakeStore:
         self.minute_tokens_call = kwargs
         return self.minute_tokens
 
+    minute_requests: dict[datetime, dict[str, int]] = {}
+    minute_requests_call: dict[str, Any] | None = None
+
+    async def get_minute_requests(self, **kwargs):
+        self.minute_requests_call = kwargs
+        return self.minute_requests
+
     async def get_token_series(self, **kwargs):
         self.token_series_call = kwargs
         return []
@@ -294,6 +301,105 @@ async def test_token_rate_series_rejects_unknown_windows():
     )
     with pytest.raises(InvalidArgumentError):
         await service.token_rate_series(ctx=_user_ctx(), window="2h")
+
+
+@pytest.mark.asyncio
+async def test_model_request_rate_series_reports_calls_per_minute_by_model(monkeypatch):
+    store = FakeStore()
+    store.minute_requests = {
+        _minute(10, 5): {"vlm": 30, "embedding": 6, "rerank": 0, "bot": 0},
+        # Embedding-heavy minute is the peak.
+        _minute(10, 6): {"vlm": 0, "embedding": 90, "rerank": 12, "bot": 0},
+        _minute(10, 30): {"vlm": 1, "embedding": 0, "rerank": 0, "bot": 2},
+    }
+    service = UsageAuditQueryService(store=store, inventory=FakeInventory(), timezone_name="UTC")
+    monkeypatch.setattr(
+        api_service_module, "_utc_now", lambda: datetime(2026, 5, 12, 10, 30, 30, tzinfo=UTC)
+    )
+
+    result = await service.model_request_rate_series(ctx=_user_ctx(), window="1h")
+
+    assert store.minute_requests_call == {
+        "account_id": "acct-1",
+        "utc_start": _minute(9, 31),
+        "utc_end": _minute(10, 31),
+        "user_id": "alice",
+    }
+    assert result["window"] == "1h"
+    assert result["bucket_minutes"] == 1
+    assert len(result["items"]) == 60
+    by_start = {item["start"]: item for item in result["items"]}
+    assert by_start["2026-05-12T10:05:00+00:00"] == {
+        "start": "2026-05-12T10:05:00+00:00",
+        "vlm": 30.0,
+        "embedding": 6.0,
+        "rerank": 0.0,
+        "bot": 0.0,
+        "total": 36.0,
+        "peak_total": 36,
+    }
+    assert result["peak"] == {
+        "minute": "2026-05-12T10:06:00+00:00",
+        "vlm": 0,
+        "embedding": 90,
+        "rerank": 12,
+        "bot": 0,
+        "total": 102,
+    }
+    assert result["average_total"] == round((36 + 102 + 3) / 60, 3)
+    assert result["averages"] == {
+        "vlm": round(31 / 60, 3),
+        "embedding": round(96 / 60, 3),
+        "rerank": round(12 / 60, 3),
+        "bot": round(2 / 60, 3),
+    }
+
+
+@pytest.mark.asyncio
+async def test_model_request_rate_series_keeps_sparse_calls_visible(monkeypatch):
+    store = FakeStore()
+    # Two calls in one hour: an hourly 7d bucket must not round them to zero.
+    store.minute_requests = {
+        _minute(9, 10): {"vlm": 1, "embedding": 0, "rerank": 0, "bot": 0},
+        _minute(9, 40): {"vlm": 1, "embedding": 0, "rerank": 0, "bot": 0},
+    }
+    service = UsageAuditQueryService(store=store, inventory=FakeInventory(), timezone_name="UTC")
+    monkeypatch.setattr(
+        api_service_module, "_utc_now", lambda: datetime(2026, 5, 12, 10, 30, tzinfo=UTC)
+    )
+
+    result = await service.model_request_rate_series(ctx=_user_ctx(), window="7d")
+
+    by_start = {item["start"]: item for item in result["items"]}
+    assert by_start["2026-05-12T09:00:00+00:00"]["vlm"] == 0.033
+    # Total and per-model averages share one precision, so the tiles agree.
+    assert result["averages"]["vlm"] == result["average_total"]
+
+
+@pytest.mark.asyncio
+async def test_model_request_rate_series_is_empty_without_calls(monkeypatch):
+    store = FakeStore()
+    service = UsageAuditQueryService(store=store, inventory=FakeInventory(), timezone_name="UTC")
+    monkeypatch.setattr(
+        api_service_module, "_utc_now", lambda: datetime(2026, 5, 12, 10, 30, tzinfo=UTC)
+    )
+
+    result = await service.model_request_rate_series(ctx=_user_ctx(), window="7d")
+
+    assert result["bucket_minutes"] == 60
+    assert len(result["items"]) == 168
+    assert result["peak"] is None
+    assert result["average_total"] == 0.0
+    assert result["averages"] == {"vlm": 0.0, "embedding": 0.0, "rerank": 0.0, "bot": 0.0}
+
+
+@pytest.mark.asyncio
+async def test_model_request_rate_series_rejects_unknown_windows():
+    service = UsageAuditQueryService(
+        store=FakeStore(), inventory=FakeInventory(), timezone_name="UTC"
+    )
+    with pytest.raises(InvalidArgumentError):
+        await service.model_request_rate_series(ctx=_user_ctx(), window="2h")
 
 
 def test_record_bot_calls_publishes_events_for_the_requesting_user(monkeypatch):

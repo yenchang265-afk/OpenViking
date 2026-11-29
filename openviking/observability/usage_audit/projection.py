@@ -16,6 +16,9 @@ from openviking.observability.http_error_context import (
 )
 
 UNKNOWN_IDENTITY = "__unknown__"
+# `token_type` of per-minute rows that count model calls instead of tokens, so
+# requests-per-minute trends reuse the minute table without a migration.
+REQUEST_COUNT_TYPE = "requests"
 AUDIT_EXCLUDED_ROUTES = frozenset(
     {
         "",
@@ -213,7 +216,12 @@ def _add_token_rows(
     model_key = normalize_identity(model_name)
     input_count = max(safe_int(input_tokens), 0)
     output_count = max(safe_int(output_tokens), 0)
-    for token_type, count in (("input", input_count), ("output", output_count)):
+    # Every call event counts as one request, even when it reported no tokens.
+    for token_type, count in (
+        ("input", input_count),
+        ("output", output_count),
+        (REQUEST_COUNT_TYPE, 1),
+    ):
         if count:
             minute_rows[(account_id, user_id, event_date, event_minute, source, token_type)] += (
                 count
