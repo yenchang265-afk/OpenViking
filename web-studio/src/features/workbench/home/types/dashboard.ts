@@ -8,6 +8,7 @@ export type {
   ConsoleContextCommitItem as ContextCommitItem,
   ConsoleContextCounts as ContextCounts,
   ConsoleLatencySummary as LatencySummary,
+  ConsoleModelRequestRateResult as ModelRequestRate,
   ConsoleRequestHealthResult as RequestHealth,
   ConsoleRetrievalCounts as RetrievalCounts,
   ConsoleTokenCounts as TokenCounts,

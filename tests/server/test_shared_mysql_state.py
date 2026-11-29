@@ -180,6 +180,9 @@ async def test_usage_matches_sqlite_and_sums_concurrent_replicas(mysql_params, t
         assert await stores[1].get_minute_tokens(**window) == await local.get_minute_tokens(
             **window
         )
+        assert await stores[1].get_minute_requests(**window) == await local.get_minute_requests(
+            **window
+        )
         assert await stores[1].get_today_retrievals(**day) == await local.get_today_retrievals(
             **day
         )

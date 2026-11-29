@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Sequence
+from typing import Any, Awaitable, Callable, Sequence
 
 from openviking.observability.events import ObservabilityEvent, get_event_bus
 from openviking.server.identity import RequestContext, Role
@@ -24,6 +24,12 @@ from .time import resolve_usage_timezone, resolve_user_timezone
 # Token series in the TPM trend; rerank is included so the peak covers every
 # model call that spends tokens.
 TOKEN_TYPES = ("vlm_input", "vlm_output", "embedding_input", "bot_input", "bot_output", "rerank")
+# Model-call sources in the requests-per-minute trend.
+REQUEST_SOURCES = ("vlm", "embedding", "rerank", "bot")
+# Decimal places of per-minute rates. Request counts are small, so they keep
+# more precision than token counts (2 calls an hour is 0.033 RPM).
+TOKEN_RATE_PRECISION = 1
+REQUEST_RATE_PRECISION = 3
 # Bot reports carry their own call times; older or future times are recorded as received.
 BOT_CALL_MAX_AGE = timedelta(hours=1)
 # window -> (window length in minutes, bucket size in minutes). Buckets stay at or
@@ -199,11 +205,56 @@ class UsageAuditQueryService:
 
     async def token_rate_series(self, *, ctx: RequestContext, window: str) -> dict[str, Any]:
         """Return tokens-per-minute buckets and the busiest minute in a recent window."""
+        result, _, _ = await self._rate_series(
+            ctx=ctx,
+            window=window,
+            read=self._store.get_minute_tokens,
+            keys=TOKEN_TYPES,
+            precision=TOKEN_RATE_PRECISION,
+        )
+        return result
+
+    async def model_request_rate_series(
+        self, *, ctx: RequestContext, window: str
+    ) -> dict[str, Any]:
+        """Return model calls per minute (VLM, embedding, rerank, bot) in a recent window.
+
+        Values are per-minute rates; per-second rates are these divided by 60.
+        `averages` holds each source's mean calls per elapsed minute.
+        """
+        result, totals, minutes = await self._rate_series(
+            ctx=ctx,
+            window=window,
+            read=self._store.get_minute_requests,
+            keys=REQUEST_SOURCES,
+            precision=REQUEST_RATE_PRECISION,
+        )
+        return {
+            **result,
+            "averages": {
+                key: round(totals[key] / minutes, REQUEST_RATE_PRECISION) for key in REQUEST_SOURCES
+            },
+        }
+
+    async def _rate_series(
+        self,
+        *,
+        ctx: RequestContext,
+        window: str,
+        read: Callable[..., Awaitable[dict[datetime, dict[str, int]]]],
+        keys: Sequence[str],
+        precision: int,
+    ) -> tuple[dict[str, Any], dict[str, int], float]:
+        """Return `(series, per-key totals, elapsed window minutes)` for one window.
+
+        Each bucket reports the average per-minute value of every key plus its
+        busiest single minute; `peak` is the busiest minute of the window.
+        """
         if window not in TOKEN_RATE_WINDOWS:
             raise InvalidArgumentError(f"window must be one of {', '.join(TOKEN_RATE_WINDOWS)}")
         now = _utc_now()
         start, end, bucket_minutes = _token_rate_bounds(now, window)
-        minutes = await self._store.get_minute_tokens(
+        minutes = await read(
             account_id=ctx.account_id,
             utc_start=start,
             utc_end=end,
@@ -217,8 +268,13 @@ class UsageAuditQueryService:
         for ts, counts in minutes.items():
             grouped.setdefault((ts - start) // bucket, []).append(counts)
         items = [
-            self._token_rate_bucket(
-                grouped.get(index, []), start + index * bucket, bucket, elapsed_end
+            self._rate_bucket(
+                grouped.get(index, []),
+                start + index * bucket,
+                bucket,
+                elapsed_end,
+                keys,
+                precision,
             )
             for index in range((end - start) // bucket)
         ]
@@ -234,31 +290,34 @@ class UsageAuditQueryService:
                 **minutes[peak_minute],
                 "total": sum(minutes[peak_minute].values()),
             }
-        window_total = sum(sum(counts.values()) for counts in minutes.values())
+        totals = {key: sum(counts.get(key, 0) for counts in minutes.values()) for key in keys}
         window_minutes = (min(end, elapsed_end) - start).total_seconds() / 60
-        return {
+        result = {
             "window": window,
             "bucket_minutes": bucket_minutes,
             "start": start.isoformat(),
             "end": end.isoformat(),
             "items": items,
             "peak": peak,
-            "average_total": round(window_total / window_minutes, 1),
+            "average_total": round(sum(totals.values()) / window_minutes, precision),
         }
+        return result, totals, window_minutes
 
     @staticmethod
-    def _token_rate_bucket(
+    def _rate_bucket(
         counts: list[dict[str, int]],
         bucket_start: datetime,
         bucket: timedelta,
         elapsed_end: datetime,
+        keys: Sequence[str],
+        precision: int,
     ) -> dict[str, Any]:
         elapsed = (min(bucket_start + bucket, elapsed_end) - bucket_start).total_seconds() / 60
         elapsed = max(elapsed, 1)
-        sums = {key: sum(c.get(key, 0) for c in counts) for key in TOKEN_TYPES}
+        sums = {key: sum(c.get(key, 0) for c in counts) for key in keys}
         item: dict[str, Any] = {"start": bucket_start.isoformat()}
-        item.update({key: round(value / elapsed, 1) for key, value in sums.items()})
-        item["total"] = round(sum(sums.values()) / elapsed, 1)
+        item.update({key: round(value / elapsed, precision) for key, value in sums.items()})
+        item["total"] = round(sum(sums.values()) / elapsed, precision)
         item["peak_total"] = max((sum(c.values()) for c in counts), default=0)
         return item
 

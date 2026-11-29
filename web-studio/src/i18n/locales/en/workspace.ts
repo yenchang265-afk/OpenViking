@@ -1840,6 +1840,29 @@ const workspace = {
       vlmOutput: 'VLM output / min',
       window: 'Average over the last {{minutes}} min',
     },
+    rpmTrend: {
+      averageRpm: 'Average RPM',
+      averageRps: 'Average RPS',
+      description:
+        "Model calls per minute (RPM) or per second (RPS), by model type. Every call counts, including failed ones. Tiles show each model's average over the range; on 24h and 7d ranges the dashed line is the busiest minute in each bucket.",
+      empty:
+        'No model calls recorded in this range yet. They are counted from this version onwards.',
+      models: {
+        bot: 'Bot',
+        embedding: 'Embedding',
+        rerank: 'Rerank',
+        vlm: 'VLM',
+      },
+      peakRpm: 'Peak RPM (busiest minute)',
+      peakRps: 'Peak RPS (busiest minute avg)',
+      title: 'Model Requests Rate',
+      unit: 'Rate unit',
+      units: {
+        rpm: 'RPM',
+        rps: 'RPS',
+      },
+      window: 'Request rate time range',
+    },
     tpmTrend: {
       average: 'Average TPM',
       description:

@@ -1765,6 +1765,28 @@ const workspace = {
       vlmOutput: 'VLM 輸出 / 分鐘',
       window: '最近 {{minutes}} 分鐘平均',
     },
+    rpmTrend: {
+      averageRpm: '平均 RPM',
+      averageRps: '平均 RPS',
+      description:
+        '依模型類型統計的每分鐘（RPM）或每秒（RPS）模型呼叫次數，失敗的呼叫也計入。方塊顯示各模型在此區間的平均值；24 小時與 7 天區間的虛線為每個時段內最忙的一分鐘。',
+      empty: '此區間尚無模型呼叫紀錄，自此版本起開始計算。',
+      models: {
+        bot: 'Bot',
+        embedding: 'Embedding',
+        rerank: 'Rerank',
+        vlm: 'VLM',
+      },
+      peakRpm: '峰值 RPM（最忙的一分鐘）',
+      peakRps: '峰值 RPS（最忙一分鐘的平均）',
+      title: '模型請求速率',
+      unit: '速率單位',
+      units: {
+        rpm: 'RPM',
+        rps: 'RPS',
+      },
+      window: '請求速率時間範圍',
+    },
     tpmTrend: {
       average: '平均 TPM',
       description:

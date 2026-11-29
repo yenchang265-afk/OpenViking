@@ -72,6 +72,10 @@ class FakeConsoleService:
         self.token_rate_call = kwargs
         return {"window": kwargs["window"], "items": [], "peak": None}
 
+    async def model_request_rate_series(self, **kwargs):
+        self.model_request_rate_call = kwargs
+        return {"window": kwargs["window"], "items": [], "peak": None}
+
     async def request_health(self, **kwargs):
         self.request_health_call = kwargs
         return {"window": kwargs["window"], "sample_size": 0}
@@ -243,6 +247,34 @@ async def test_console_router_token_rate_reports_disabled_runtime():
     transport = httpx.ASGITransport(app=_app_with_runtime(None))
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         response = await client.get("/api/v1/console/tokens/rate")
+
+    assert response.json()["result"]["enabled"] is False
+
+
+@pytest.mark.asyncio
+async def test_console_router_serves_model_request_rate_for_known_windows():
+    service = FakeConsoleService()
+    transport = httpx.ASGITransport(
+        app=_app_with_runtime(FakeRuntime(service), request_context=_user_ctx)
+    )
+    url = "/api/v1/console/model-requests/rate"
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        ok = await client.get(url, params={"window": "1h"})
+        default = await client.get(url)
+        bad = await client.get(url, params={"window": "2h"})
+
+    assert ok.status_code == 200
+    assert ok.json()["result"]["window"] == "1h"
+    assert service.model_request_rate_call["ctx"].role == Role.USER
+    assert default.json()["result"]["window"] == "24h"
+    assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_console_router_model_request_rate_reports_disabled_runtime():
+    transport = httpx.ASGITransport(app=_app_with_runtime(None))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/v1/console/model-requests/rate")
 
     assert response.json()["result"]["enabled"] is False
 

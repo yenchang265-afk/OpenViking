@@ -87,6 +87,61 @@ export function normalizeTokenRate(data: unknown): NormalizedTokenRate {
   }
 }
 
+export const MODEL_REQUEST_SOURCES = [
+  'vlm',
+  'embedding',
+  'rerank',
+  'bot',
+] as const
+export type ModelRequestSource = (typeof MODEL_REQUEST_SOURCES)[number]
+type ModelRequestCounts = Record<ModelRequestSource, number>
+
+export type NormalizedModelRequestRate = {
+  averageTotal: number
+  averages: ModelRequestCounts
+  bucketMinutes: number
+  items: Array<
+    ModelRequestCounts & { peak_total: number; start: string; total: number }
+  >
+  peak: (ModelRequestCounts & { minute: string; total: number }) | null
+}
+
+function modelRequestCounts(record: Record<string, unknown>) {
+  return Object.fromEntries(
+    MODEL_REQUEST_SOURCES.map((key) => [key, asNumber(record[key])]),
+  ) as ModelRequestCounts
+}
+
+export function normalizeModelRequestRate(
+  data: unknown,
+): NormalizedModelRequestRate {
+  const record = asRecord(data)
+  const peak = asRecord(record.peak)
+  const peakTotal = asNumber(peak.total)
+  return {
+    averageTotal: asNumber(record.average_total),
+    averages: modelRequestCounts(asRecord(record.averages)),
+    bucketMinutes: asNumber(record.bucket_minutes) || 1,
+    items: asArray(record.items).map((raw) => {
+      const item = asRecord(raw)
+      return {
+        ...modelRequestCounts(item),
+        peak_total: asNumber(item.peak_total),
+        start: asString(item.start),
+        total: asNumber(item.total),
+      }
+    }),
+    peak:
+      peakTotal > 0
+        ? {
+            ...modelRequestCounts(peak),
+            minute: asString(peak.minute),
+            total: peakTotal,
+          }
+        : null,
+  }
+}
+
 function percentile(sortedValues: number[], ratio: number): number {
   if (sortedValues.length === 0) return 0
   const index = Math.ceil(sortedValues.length * ratio) - 1

@@ -64,6 +64,20 @@ class UsageAuditStore(Protocol):
         are omitted.
         """
 
+    async def get_minute_requests(
+        self,
+        *,
+        account_id: str,
+        utc_start: datetime,
+        utc_end: datetime,
+        user_id: str | None = None,
+    ) -> dict[datetime, dict[str, int]]:
+        """Return per-minute model-call counts keyed by UTC minute start in `[utc_start, utc_end)`.
+
+        Each value has `vlm`, `embedding`, `rerank` and `bot`. Minutes without
+        calls are omitted.
+        """
+
     async def get_today_retrievals(
         self,
         *,
