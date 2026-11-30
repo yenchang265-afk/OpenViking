@@ -97,3 +97,64 @@ async def test_moves_inside_resources_are_allowed_but_imports_are_not(policy):
         await ensure_transfer_not_gated(
             _ctx(), "viking://temp/alice/x", "viking://user/alice/resources/x"
         )
+
+
+@pytest.mark.parametrize(
+    ("uri", "expected"),
+    [
+        ("viking://", True),
+        ("viking://user", True),
+        ("viking://user/alice", True),
+        ("viking://user/alice/peers", True),
+        ("viking://user/alice/peers/bob", True),
+        ("viking://agent", True),
+        ("viking://system", True),
+        ("viking://system/compile", True),
+        ("viking://user/alice/memories", False),
+        ("viking://user/alice/foo", False),
+        ("viking://user/alice/peers/bob/memories", False),
+        ("viking://temp/x", False),
+        ("viking://resources/a", False),
+    ],
+)
+def test_is_gated_ancestor(uri, expected):
+    assert guard.is_gated_ancestor(uri) is expected
+
+
+@pytest.mark.asyncio
+async def test_moving_a_folder_under_a_peer_root_is_blocked(policy):
+    # The moved folder could contain a "resources" child that becomes gated content.
+    with pytest.raises(ApprovalRequiredError):
+        await ensure_transfer_not_gated(
+            _ctx(), "viking://user/alice/stash", "viking://user/alice/peers/bob"
+        )
+
+
+@pytest.mark.asyncio
+async def test_ordinary_moves_outside_gated_scopes_are_allowed(policy):
+    await ensure_transfer_not_gated(
+        _ctx(), "viking://user/alice/memories/a.md", "viking://user/alice/memories/b.md"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parent", ["viking://", "viking://user/alice", "viking://resources"])
+async def test_pack_import_at_or_above_gated_scopes_is_blocked(policy, parent):
+    from openviking.approval.guard import ensure_subtree_not_gated
+
+    with pytest.raises(ApprovalRequiredError):
+        await ensure_subtree_not_gated(_ctx(), parent)
+
+
+@pytest.mark.asyncio
+async def test_pack_import_into_memories_is_allowed(policy):
+    from openviking.approval.guard import ensure_subtree_not_gated
+
+    await ensure_subtree_not_gated(_ctx(), "viking://user/alice/memories")
+
+
+@pytest.mark.asyncio
+async def test_ancestor_targets_check_skill_gating_too(policy):
+    policy["policy"] = AccountApprovalConfig(enabled=True, gated_kinds=["skill"])
+    with pytest.raises(ApprovalRequiredError):
+        await ensure_transfer_not_gated(_ctx(), "viking://temp/x", "viking://agent")
