@@ -382,15 +382,21 @@ pub(super) async fn dispatch(
             let client = ctx.get_client();
             let (format, compact) = (ctx.output_format, ctx.compact);
             match action {
-                ApprovalCommands::List { status, submitter } => {
-                    commands::approvals::list(
-                        &client,
-                        status.as_deref(),
-                        submitter.as_deref(),
-                        format,
-                        compact,
-                    )
-                    .await
+                ApprovalCommands::List {
+                    status,
+                    submitter,
+                    kind,
+                    cursor,
+                    limit,
+                } => {
+                    let filters = commands::approvals::ListFilters {
+                        status: status.as_deref(),
+                        submitter: submitter.as_deref(),
+                        kind: kind.as_deref(),
+                        cursor: cursor.as_deref(),
+                        limit,
+                    };
+                    commands::approvals::list(&client, filters, format, compact).await
                 }
                 ApprovalCommands::Show { approval_id } => {
                     commands::approvals::show(&client, &approval_id, format, compact).await

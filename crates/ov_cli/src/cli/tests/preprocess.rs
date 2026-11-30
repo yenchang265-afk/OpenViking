@@ -198,6 +198,8 @@ fn pre_parse_config_gate_allows_non_server_and_unknown_commands() {
     for args in [
         &["ov", "con"][..],
         &["ov", "task", "nope"],
+        &["ov", "approvals"],
+        &["ov", "approvals", "lst"],
         &["ov", "config"],
         &["ov", "config", "switch"],
         &["ov", "config", "switch", "prod"],
@@ -368,6 +370,18 @@ fn plain_help_ignores_option_values() {
         assert!(
             plain_help_misuse(&os_args(args)).is_none(),
             "{args:?} should treat help as an option value"
+        );
+    }
+}
+
+#[test]
+fn pre_parse_config_gate_requires_config_for_approval_subcommands() {
+    for sub in [
+        "list", "ls", "show", "approve", "reject", "withdraw", "retry",
+    ] {
+        assert!(
+            pre_parse_requires_cli_config_file(&os_args(&["ov", "approvals", sub])),
+            "ov approvals {sub} should need a config"
         );
     }
 }

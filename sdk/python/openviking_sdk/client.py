@@ -108,8 +108,15 @@ ERROR_CODE_TO_EXCEPTION = {
     "EMBEDDING_FAILED": EmbeddingFailedError,
     "VLM_FAILED": VLMFailedError,
     "SESSION_EXPIRED": SessionExpiredError,
+    # Upload approval codes map to their general class; the specific code is kept.
+    "APPROVAL_STATE_CONFLICT": ConflictError,
+    "APPROVAL_REQUIRED": PermissionDeniedError,
+    "APPROVAL_QUOTA_EXCEEDED": ResourceExhaustedError,
     "UNKNOWN": OpenVikingError,
 }
+_SPECIFIC_CODES = frozenset(
+    {"APPROVAL_STATE_CONFLICT", "APPROVAL_REQUIRED", "APPROVAL_QUOTA_EXCEEDED"}
+)
 
 GATEWAY_MARKER_HEADER = "X-VikingBot-Gateway"
 GATEWAY_TOKEN_HEADER = "X-Gateway-Token"
@@ -711,6 +718,8 @@ class AsyncHTTPClient:
             exception = exc_class(message)
         if details is not None:
             exception.details.update(details)
+        if code in _SPECIFIC_CODES:
+            exception.code = code
         raise exception
 
     def _zip_directory(self, dir_path: str) -> str:

@@ -4,14 +4,29 @@ use crate::client::HttpClient;
 use crate::error::Result;
 use crate::output::{OutputFormat, output_success};
 
+pub struct ListFilters<'a> {
+    pub status: Option<&'a str>,
+    pub submitter: Option<&'a str>,
+    pub kind: Option<&'a str>,
+    pub cursor: Option<&'a str>,
+    pub limit: Option<u32>,
+}
+
 pub async fn list(
     client: &HttpClient,
-    status: Option<&str>,
-    submitter: Option<&str>,
+    filters: ListFilters<'_>,
     output_format: OutputFormat,
     compact: bool,
 ) -> Result<()> {
-    let result = client.list_approvals(status, submitter).await?;
+    let result = client
+        .list_approvals(
+            filters.status,
+            filters.submitter,
+            filters.kind,
+            filters.cursor,
+            filters.limit,
+        )
+        .await?;
     output_success(&result, output_format, compact);
     Ok(())
 }

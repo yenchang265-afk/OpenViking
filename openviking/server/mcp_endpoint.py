@@ -2061,22 +2061,29 @@ def _resource_add_error(result: Any) -> _MCPToolFailure | None:
 
 
 def _approval_hold_message(result: Any) -> Optional[str]:
-    """Explain a held upload: accepted, but not searchable until an admin approves it."""
+    """Explain a held upload: accepted, but not searchable until an admin approves it.
+
+    Synchronous holds carry an ``approval_id``; asynchronous submissions only
+    carry a ``task_id`` (the approval_id appears in the task result once parsing
+    finishes), so branch on the ID that is actually present.
+    """
     if not isinstance(result, dict):
         return None
-    if result.get("status") == "pending_approval":
-        approval_id = result.get("approval_id", "")
+    if result.get("status") != "pending_approval" and not result.get("approval_required"):
+        return None
+    approval_id = str(result.get("approval_id") or "")
+    if approval_id:
         return (
             f"Resource queued for approval (approval_id: {approval_id}). It is not "
-            "searchable until an account administrator approves it in the Approvals page."
+            "searchable until an account administrator approves it. Check it with "
+            f'get_approval(approval_id="{approval_id}").'
         )
-    if result.get("approval_required"):
-        task_id = result.get("task_id", "")
-        return (
-            f"Resource accepted and queued for approval (task_id: {task_id}). It is not "
-            "searchable until an account administrator approves it in the Approvals page."
-        )
-    return None
+    task_id = str(result.get("task_id") or "")
+    return (
+        f"Resource accepted and queued for approval (task_id: {task_id}). It is not "
+        "searchable until an account administrator approves it. Check it with "
+        "get_approval(), which lists your held uploads with their task IDs."
+    )
 
 
 @_mcp_error_results()
@@ -2368,8 +2375,9 @@ async def add_resource(
         "do NOT need to call add_resource again.\n"
         "\n"
         "If the account requires upload approval, the upload answers HTTP 202 with "
-        '"status": "pending_approval" and an approval_id: the file is held, and it '
-        "becomes searchable only after an account administrator approves it.\n"
+        '"status": "pending_approval" and a task_id: the file is held, and it becomes '
+        "searchable only after an account administrator approves it. Follow up with "
+        "the get_approval tool.\n"
         "\n"
         "If the Business Context Platform server sits behind a private gateway or reverse proxy that "
         "requires extra request headers (e.g. `openviking_name`, tenant/vault headers, "
@@ -2398,17 +2406,30 @@ async def add_resource(
 # -- approvals -------------------------------------------------------------
 
 
+_APPROVAL_TEXT_LIMIT = 200
+
+
+def _quoted(value: Any) -> str:
+    """Submitter-controlled text, quoted and truncated so it reads as data."""
+    text = " ".join(str(value or "").split())
+    if len(text) > _APPROVAL_TEXT_LIMIT:
+        text = text[:_APPROVAL_TEXT_LIMIT] + "..."
+    return json.dumps(text, ensure_ascii=False)
+
+
 def _format_approval(record: Dict[str, Any]) -> str:
     line = (
-        f"- {record.get('id')}: {record.get('source_name') or 'upload'} "
+        f"- {record.get('id')}: {_quoted(record.get('source_name') or 'upload')} "
         f"[{record.get('status')}] by {record.get('submitter_user_id')}"
     )
+    if record.get("task_id"):
+        line += f" task={record['task_id']}"
     if record.get("result_root_uri"):
         line += f" -> {record['result_root_uri']}"
     if record.get("decision_note"):
-        line += f" (note: {record['decision_note']})"
+        line += f" note={_quoted(record['decision_note'])}"
     if record.get("error"):
-        line += f" (error: {record['error']})"
+        line += f" error={_quoted(record['error'])}"
     return line
 
 
@@ -2434,7 +2455,10 @@ async def get_approval(approval_id: str = "", status: str = "") -> str:
     items = page.get("items") or []
     if not items:
         return "No uploads found for approval."
-    return "Uploads held for approval:\n" + "\n".join(_format_approval(i) for i in items)
+    text = "Uploads held for approval:\n" + "\n".join(_format_approval(i) for i in items)
+    if page.get("next_cursor"):
+        text += "\nMore uploads exist; filter by status to narrow the list."
+    return text
 
 
 # -- add_skill -------------------------------------------------------------

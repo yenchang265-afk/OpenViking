@@ -71,26 +71,33 @@ pub async fn add_resource(
 }
 
 /// Explain an upload the account's approval policy is holding.
+///
+/// A synchronous hold carries an `approval_id`; an asynchronous submission only
+/// carries a `task_id` (the approval ID appears in the task result later).
 pub(crate) fn approval_note(result: &Value) -> Option<String> {
-    let status = result.get("status").and_then(Value::as_str);
-    if status == Some("pending_approval") {
-        let id = result
-            .get("approval_id")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
+    let held = result.get("status").and_then(Value::as_str) == Some("pending_approval")
+        || result.get("approval_required").and_then(Value::as_bool) == Some(true);
+    if !held {
+        return None;
+    }
+    let approval_id = result
+        .get("approval_id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty());
+    if let Some(id) = approval_id {
         return Some(format!(
             "Note: Upload is held for approval (approval_id: {id}). It becomes searchable \
              after an administrator approves it. Check it with 'ov approvals show {id}'."
         ));
     }
-    if result.get("approval_required").and_then(Value::as_bool) == Some(true) {
-        return Some(
-            "Note: Upload is queued for approval. It becomes searchable after an \
-             administrator approves it. Check it with 'ov approvals list'."
-                .to_string(),
-        );
-    }
-    None
+    let task_id = result
+        .get("task_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    Some(format!(
+        "Note: Upload is queued for approval (task_id: {task_id}). It becomes searchable \
+         after an administrator approves it. Check it with 'ov approvals list'."
+    ))
 }
 
 #[cfg(test)]
@@ -107,12 +114,17 @@ mod approval_tests {
     }
 
     #[test]
-    fn explains_a_queued_async_upload() {
-        let note = approval_note(&json!({"status": "pending_approval", "approval_required": true}));
-        assert!(note.is_some());
-        let queued =
-            approval_note(&json!({"status": "success", "approval_required": true})).expect("note");
-        assert!(queued.contains("ov approvals list"));
+    fn explains_a_queued_async_upload_without_an_approval_id() {
+        // The real wait=false shape: pending status, a task_id, no approval_id yet.
+        let note = approval_note(&json!({
+            "status": "pending_approval",
+            "approval_required": true,
+            "task_id": "t1"
+        }))
+        .expect("note");
+        assert!(note.contains("task_id: t1"));
+        assert!(note.contains("ov approvals list"));
+        assert!(!note.contains("approval_id"));
     }
 
     #[test]

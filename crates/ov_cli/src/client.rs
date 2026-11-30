@@ -1610,13 +1610,23 @@ impl HttpClient {
         &self,
         status: Option<&str>,
         submitter: Option<&str>,
+        kind: Option<&str>,
+        cursor: Option<&str>,
+        limit: Option<u32>,
     ) -> Result<serde_json::Value> {
         let mut params: Vec<(String, String)> = Vec::new();
-        if let Some(s) = status {
-            params.push(("status".to_string(), s.to_string()));
+        for (name, value) in [
+            ("status", status),
+            ("submitter", submitter),
+            ("kind", kind),
+            ("cursor", cursor),
+        ] {
+            if let Some(value) = value {
+                params.push((name.to_string(), value.to_string()));
+            }
         }
-        if let Some(u) = submitter {
-            params.push(("submitter".to_string(), u.to_string()));
+        if let Some(limit) = limit {
+            params.push(("limit".to_string(), limit.to_string()));
         }
         self.get("/api/v1/approvals", &params).await
     }

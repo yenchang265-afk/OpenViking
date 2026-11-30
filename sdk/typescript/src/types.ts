@@ -443,7 +443,6 @@ export interface PreflightAssetOptions {
   authConfig?: AssetGitAuth;
   extra?: JsonObject;
 }
-/** Background task filters. */
 /** Filters for listing uploads held for approval. */
 export interface ApprovalListOptions {
   status?: string;
@@ -459,6 +458,7 @@ export interface ApproveUploadOptions {
   to?: string;
   tags?: string[];
 }
+/** Background task filters. */
 export interface TaskListOptions {
   taskType?: string;
   status?: string;

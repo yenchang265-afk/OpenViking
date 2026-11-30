@@ -153,3 +153,29 @@ def test_rejects_malformed_ids():
     client = AsyncHTTPClient(url="http://localhost:1933")
     with pytest.raises(ValueError):
         client._approval_path("../admin")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "status", "exc_name"),
+    [
+        ("APPROVAL_STATE_CONFLICT", 409, "ConflictError"),
+        ("APPROVAL_REQUIRED", 403, "PermissionDeniedError"),
+        ("APPROVAL_QUOTA_EXCEEDED", 429, "ResourceExhaustedError"),
+    ],
+)
+async def test_approval_error_codes_map_to_general_classes(code, status, exc_name):
+    from openviking_sdk import errors
+
+    def handle(request):
+        return httpx.Response(
+            status, json={"status": "error", "error": {"code": code, "message": "nope"}}
+        )
+
+    client, async_client = _client(AsyncHTTPClient, handle)
+    try:
+        with pytest.raises(getattr(errors, exc_name)) as raised:
+            await client.approve_upload(APPROVAL_ID)
+        assert raised.value.code == code
+    finally:
+        await async_client.close()
