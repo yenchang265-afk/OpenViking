@@ -103,6 +103,8 @@ Each status change is a compare-and-set (`UPDATE … WHERE id=? AND status=?`). 
 > - Recovery also runs in the 15-minute sweep, for decisions older than 10 minutes, with an `allowed` status check under the claim lock. Commits are capped at 4 concurrent per pod; background commits are cancelled on shutdown.
 > - New `POST /api/v1/approvals/{id}/retry`. Reject is refused for a `commit_failed` record that already has a saved target. Expired items cannot be approved. An approver's `to` must be an exact URI the submitter can write to.
 
+> **P5 notes (2026-11-30):** Studio `/approvals` (`web-studio/src/features/workbench/approvals/`) calls the API through `ovClient.client` with no OpenAPI regeneration. The nav item is not a Studio feature toggle, so it is always visible, with a pending-count badge. The upload dialog maps a completed task whose result has `status: pending_approval` to "Waiting for approval". The policy form sits on Admin > Configuration. Verified in a real browser against a local branch server (API-key mode): queue, badge, preview, approve → committed, submitter view, policy form.
+
 > **Deferred from the P2 review (handle in P3):**
 > - The privacy summary (T7) is not computed yet; `privacy_summary` is `{}`.
 > - Held direct-path uploads (raw text) have no `task_id`; give them a task so AC1 holds everywhere.
