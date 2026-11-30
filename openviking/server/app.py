@@ -34,6 +34,7 @@ from openviking.server.routers import (
     acl_router,
     admin_router,
     agent_evolution_router,
+    approvals_router,
     bot_router,
     bot_studio_router,
     compile_router,
@@ -266,6 +267,7 @@ def create_app(
         app.state.server_runtime = runtime
         upload_sweep_task: Optional[asyncio.Task] = None
         approval_sweep_task: Optional[asyncio.Task] = None
+        approval_recovery_task: Optional[asyncio.Task] = None
         try:
             await runtime.start(bot_gateway_token)
             # Expire local temp uploads even when no new upload arrives to trigger it.
@@ -276,13 +278,22 @@ def create_app(
             from openviking.approval.reaper import run_approval_sweep_loop
 
             approval_sweep_task = asyncio.create_task(run_approval_sweep_loop(service))
+            # Finish approvals that a restart left approved/committing.
+            from openviking.approval.wiring import bind_identity_directory, recover_on_startup
+
+            bind_identity_directory(service, getattr(app.state, "api_key_manager", None))
+            approval_recovery_task = asyncio.create_task(recover_on_startup(service))
             yield
         finally:
-            for sweep_task in (upload_sweep_task, approval_sweep_task):
+            for sweep_task in (upload_sweep_task, approval_sweep_task, approval_recovery_task):
                 if sweep_task is not None:
                     sweep_task.cancel()
                     with suppress(asyncio.CancelledError):
                         await sweep_task
+            from openviking.approval.wiring import shutdown_approvals
+
+            with suppress(Exception):
+                await shutdown_approvals(service)
             await runtime.close()
 
     @asynccontextmanager
@@ -481,6 +492,7 @@ def create_app(
 
     # Register routers
     app.include_router(acl_router)
+    app.include_router(approvals_router)
     app.include_router(admin_router)
     app.include_router(agent_evolution_router)
     app.include_router(compile_router)

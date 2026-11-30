@@ -23,8 +23,15 @@ logger = get_logger(__name__)
 # A record directory without record.json may still be mid-staging; only remove
 # it once it is clearly abandoned.
 ORPHAN_GRACE = timedelta(hours=1)
+# COMMITTED is only set after the content is persisted, so leftover staging
+# (a failed delete after commit) is safe to purge too.
 _PURGE_STATUSES = frozenset(
-    {ApprovalStatus.REJECTED, ApprovalStatus.WITHDRAWN, ApprovalStatus.EXPIRED}
+    {
+        ApprovalStatus.REJECTED,
+        ApprovalStatus.WITHDRAWN,
+        ApprovalStatus.EXPIRED,
+        ApprovalStatus.COMMITTED,
+    }
 )
 
 
@@ -163,6 +170,9 @@ async def run_approval_sweep_loop(
         try:
             agfs = service.viking_fs._async_agfs
             totals = await ApprovalReaper(ApprovalStore(agfs), agfs).sweep_all()
+            from openviking.approval.wiring import ABANDONED_COMMIT_AGE_S, recover_commits
+
+            await recover_commits(service, min_age_seconds=ABANDONED_COMMIT_AGE_S)
             if any(totals.values()):
                 logger.info(
                     "approval sweep expired=%d purged=%d orphans=%d",

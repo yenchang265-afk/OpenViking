@@ -5,6 +5,7 @@
 from openviking.server.routers.acl import router as acl_router
 from openviking.server.routers.admin import router as admin_router
 from openviking.server.routers.agent_evolution import router as agent_evolution_router
+from openviking.server.routers.approvals import router as approvals_router
 from openviking.server.routers.bot import router as bot_router
 from openviking.server.routers.bot_studio import router as bot_studio_router
 from openviking.server.routers.compile import router as compile_router
@@ -34,6 +35,7 @@ from openviking.server.routers.webdav import router as webdav_router
 
 __all__ = [
     "acl_router",
+    "approvals_router",
     "admin_router",
     "agent_evolution_router",
     "bot_router",

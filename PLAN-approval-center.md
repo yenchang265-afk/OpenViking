@@ -91,6 +91,18 @@ Each status change is a compare-and-set (`UPDATE … WHERE id=? AND status=?`). 
 > - The reaper (`openviking/approval/reaper.py`) runs every 15 minutes on each pod.
 > - Records hold display forms only (`openviking/approval/redaction.py`): URLs lose userinfo, query and fragment; inline text becomes a hash label; paths keep only the file name. Parser `meta` is reduced to scalars. The request freezes the caller's own `to`/`parent` (not the reserved name), so the P3 commit re-resolves with unique suffixes.
 >
+> **P3 implementation notes (2026-11-30):**
+> - `ApprovalCommitter` (`openviking/approval/commit.py`) takes a per-record claim lock (`.commit`, taken without waiting), so only one pod commits a record at a time. It copies staging back into a fresh `viking://temp` root, rebuilds the `StagedParse`, and calls `_commit_staged_parse` as the submitter with post-processing inline.
+> - For auto-named targets, the committer reserves the unique name itself and saves it as `result_root_uri` before writing. A retry or recovery reuses that exact name.
+> - Approve only flips the record to `approved` and schedules the commit as a background task; clients poll the record. Startup recovery finishes `approved`/`committing` records.
+> - `response_from_result` returns HTTP 202 for any `pending_approval` result.
+> - Audit is one structured log line per decision (`approval decision action=...`); the record itself keeps `decided_by`/`decided_at`/`decision_note`.
+> - Review fixes: the commit runs in two steps. The source commit uses deferred post-processing, so whether content is permanent and who owns the lease are both known. A post-processing failure after the source is live yields `committed` with a warning, never a rejectable `commit_failed`.
+> - Retries re-reserve the saved name, so they never merge into a resource created there meanwhile.
+> - The submitter is re-resolved from the account store at commit time and is never more privileged than at submit; a deleted submitter yields `commit_failed`.
+> - Recovery also runs in the 15-minute sweep, for decisions older than 10 minutes, with an `allowed` status check under the claim lock. Commits are capped at 4 concurrent per pod; background commits are cancelled on shutdown.
+> - New `POST /api/v1/approvals/{id}/retry`. Reject is refused for a `commit_failed` record that already has a saved target. Expired items cannot be approved. An approver's `to` must be an exact URI the submitter can write to.
+
 > **Deferred from the P2 review (handle in P3):**
 > - The privacy summary (T7) is not computed yet; `privacy_summary` is `{}`.
 > - Held direct-path uploads (raw text) have no `task_id`; give them a task so AC1 holds everywhere.
