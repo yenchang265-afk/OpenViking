@@ -105,6 +105,8 @@ Each status change is a compare-and-set (`UPDATE … WHERE id=? AND status=?`). 
 
 > **P5 notes (2026-11-30):** Studio `/approvals` (`web-studio/src/features/workbench/approvals/`) calls the API through `ovClient.client` with no OpenAPI regeneration. The nav item is not a Studio feature toggle, so it is always visible, with a pending-count badge. The upload dialog maps a completed task whose result has `status: pending_approval` to "Waiting for approval". The policy form sits on Admin > Configuration. Verified in a real browser against a local branch server (API-key mode): queue, badge, preview, approve → committed, submitter view, policy form.
 
+> **P6 notes (2026-11-30):** `openviking/approval/guard.py` blocks gated users with 403 `APPROVAL_REQUIRED` on content write and batch-write, MCP `write`/`edit`, WebDAV `PUT`, fs `cp`/`mv` from outside a resource scope, and pack import into one. Moves and copies within resources are allowed. The guard sits at the entry points, not in VikingFS, so the approval commit, compile outputs and other server-internal writes are unaffected. Docs: `docs/{en,zh}/api/27-approvals.md`, overview tables, error codes and a note on the Resources page.
+
 > **Deferred from the P2 review (handle in P3):**
 > - The privacy summary (T7) is not computed yet; `privacy_summary` is `{}`.
 > - Held direct-path uploads (raw text) have no `task_id`; give them a task so AC1 holds everywhere.

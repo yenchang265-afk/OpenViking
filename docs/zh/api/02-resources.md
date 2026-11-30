@@ -140,6 +140,8 @@ Connector 要求精確的 `to` 目標，不支援 `wait=true`。`tos://` 來源�
 
 ## API 參考
 
+> **上傳審核。** 當帳戶的上傳審核政策適用於呼叫者時，`POST /api/v1/resources` 會回傳 HTTP 202，內容含 `status: "pending_approval"` 與 `approval_id`（`wait: false` 時為 `approval_required: true`），在管理員核准前不會匯入任何內容。請參閱[上傳審核](27-approvals.md)。
+
 ### add_resource
 
 向知識庫新增資源，支援本地檔案/目錄、URL 等多種來源。通過 `temp_file_id` 引用的上傳內容是一次性快照，因此不能與 `watch_interval > 0` 組合使用。

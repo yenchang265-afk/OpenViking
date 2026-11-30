@@ -270,6 +270,7 @@ export const sections: DocSection[] = [
       ]),
       g('Resources and retrieval APIs', '資源與檢索 API', [
         p('api/02-resources'),
+        p('api/27-approvals'),
         p('api/12-content'),
         p('api/03-filesystem'),
         p('api/06-retrieval'),

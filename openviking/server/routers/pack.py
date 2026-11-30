@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 from starlette.background import BackgroundTask
 
+from openviking.approval.guard import ensure_writes_not_gated
 from openviking.core.path_variables import resolve_path_variables
 from openviking.core.uri_validation import validate_request_viking_uri
 from openviking.server.auth import (
@@ -180,6 +181,7 @@ async def import_ovpack(
     parent = validate_request_viking_uri(
         resolve_path_variables(body.parent), ctx, field_name="parent"
     )
+    await ensure_writes_not_gated(ctx, [parent])
 
     resolved = await store.resolve_for_consume(body.temp_file_id, ctx)
     try:

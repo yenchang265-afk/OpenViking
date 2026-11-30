@@ -46,6 +46,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from openviking.approval.guard import ensure_writes_not_gated
 from openviking.core.path_variables import resolve_path_variables
 from openviking.core.retrieval_targets import default_target_directories
 from openviking.core.retrieval_types import SearchType
@@ -1855,6 +1856,7 @@ async def write(
     service = get_service()
     ctx = _get_ctx()
     uri = _resolve_mcp_workspace_uri(uri, ctx)
+    await ensure_writes_not_gated(ctx, [uri])
 
     result = await service.fs.write(
         uri=uri,
@@ -1897,6 +1899,7 @@ async def edit(
     service = get_service()
     ctx = _get_ctx()
     uri = _resolve_mcp_workspace_uri(uri, ctx)
+    await ensure_writes_not_gated(ctx, [uri])
 
     if not old_string:
         raise InvalidArgumentError("old_string must not be empty")

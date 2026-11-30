@@ -330,6 +330,9 @@ The current Rust CLI reports connection failures with exit code `1`; it does not
 | `UNAUTHENTICATED` | 401 | Missing or invalid API key |
 | `PERMISSION_DENIED` | 403 | Insufficient permissions |
 | `RESOURCE_EXHAUSTED` | 429 | Rate limit exceeded |
+| `APPROVAL_REQUIRED` | 403 | Upload approval is on and the content must go through the [approval queue](27-approvals.md) |
+| `APPROVAL_QUOTA_EXCEEDED` | 429 | The account's pending-approval storage limit is full |
+| `APPROVAL_STATE_CONFLICT` | 409 | The approval record no longer allows this action |
 | `FAILED_PRECONDITION` | 412 | Precondition failed |
 | `CONFLICT` | 409 | Operation conflicts with an in-progress task or existing state |
 | `DEADLINE_EXCEEDED` | 504 | Operation timed out |
@@ -384,6 +387,21 @@ This catalog follows the routes actually mounted by the server. Each group headi
 | DELETE | `/api/v1/fs` | Delete a resource |
 | POST | `/api/v1/fs/cp` | Copy a file or directory together with its vector records |
 | POST | `/api/v1/fs/mv` | Move or rename a resource |
+
+### [Approvals](27-approvals.md)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/approvals` | List upload approvals (approvers: the account; others: own) |
+| GET | `/api/v1/approvals/summary` | Count pending approvals |
+| GET | `/api/v1/approvals/{approval_id}` | Read one approval record |
+| GET | `/api/v1/approvals/{approval_id}/tree` | List the staged files of an upload |
+| GET | `/api/v1/approvals/{approval_id}/content` | Preview one staged file |
+| POST | `/api/v1/approvals/{approval_id}/approve` | Approve and import an upload (ADMIN, ROOT) |
+| POST | `/api/v1/approvals/{approval_id}/reject` | Reject an upload with a note (ADMIN, ROOT) |
+| POST | `/api/v1/approvals/{approval_id}/withdraw` | Withdraw your own pending upload |
+| POST | `/api/v1/approvals/{approval_id}/retry` | Re-run a failed import (ADMIN, ROOT) |
+| POST | `/api/v1/approvals/batch` | Approve or reject up to 100 uploads |
 
 ### [ACL](12-acl.md)
 
