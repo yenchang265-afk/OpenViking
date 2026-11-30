@@ -107,6 +107,12 @@ Each status change is a compare-and-set (`UPDATE … WHERE id=? AND status=?`). 
 
 > **P6 notes (2026-11-30):** `openviking/approval/guard.py` blocks gated users with 403 `APPROVAL_REQUIRED` on content write and batch-write, MCP `write`/`edit`, WebDAV `PUT`, fs `cp`/`mv` from outside a resource scope, and pack import into one. Moves and copies within resources are allowed. The guard sits at the entry points, not in VikingFS, so the approval commit, compile outputs and other server-internal writes are unaffected. Docs: `docs/{en,zh}/api/27-approvals.md`, overview tables, error codes and a note on the Resources page.
 
+> **P4 notes (2026-12-01):**
+> - MCP: `add_resource` reports "queued for approval" with the approval_id or task_id, and the signed-upload instructions mention the possible 202. There is a new read-only `get_approval` tool.
+> - CLI: `ov approvals list|show|approve|reject|withdraw|retry`, and `ov add-resource` prints a held-upload note.
+> - SDKs: Python, TypeScript and Go gained approval methods. Approval IDs are checked to be 32 hex characters on the client before they go into a URL path.
+> - The Go SDK's existing `upload_session_test.go` does not compile on `main` (an `addLocalUpload` arity mismatch); it was left as is, since the Go SDK has no CI.
+
 > **Deferred from the P2 review (handle in P3):**
 > - The privacy summary (T7) is not computed yet; `privacy_summary` is `{}`.
 > - Held direct-path uploads (raw text) have no `task_id`; give them a task so AC1 holds everywhere.

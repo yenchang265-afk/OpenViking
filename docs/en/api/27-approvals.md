@@ -102,6 +102,45 @@ curl -X POST "$SERVER_URL/api/v1/approvals/$APPROVAL_ID/approve" \
   -d '{"note": "Looks good"}'
 ```
 
+## Clients {#clients}
+
+**CLI**
+
+```bash
+ov approvals list --status pending
+ov approvals show <approval-id>
+ov approvals approve <approval-id> --note "Looks good"
+ov approvals reject <approval-id> --note "Not for this account"
+ov approvals withdraw <approval-id>
+```
+
+`ov add-resource` prints a note when the upload is held for approval.
+
+**Python SDK**
+
+```python
+page = client.list_approvals(status="pending")
+client.approve_upload(approval_id, note="Looks good")
+client.reject_upload(approval_id, "Not for this account")
+```
+
+**TypeScript SDK**
+
+```typescript
+const page = await client.listApprovals({ status: "pending" });
+await client.approveUpload(approvalId, { note: "Looks good" });
+await client.rejectUpload(approvalId, "Not for this account");
+```
+
+**Go SDK**
+
+```go
+page, err := client.ListApprovals(ctx, &openviking.ListApprovalsOptions{Status: "pending"})
+_, err = client.ApproveUpload(ctx, approvalID, &openviking.ApproveUploadOptions{Note: "Looks good"})
+```
+
+**MCP:** `add_resource` tells the agent when an upload was queued for approval, and the read-only `get_approval` tool lists held uploads or shows one by `approval_id`.
+
 ## Errors {#errors}
 
 | Code | HTTP | When |

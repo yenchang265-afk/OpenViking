@@ -102,6 +102,45 @@ curl -X POST "$SERVER_URL/api/v1/approvals/$APPROVAL_ID/approve" \
   -d '{"note": "Looks good"}'
 ```
 
+## 用戶端 {#clients}
+
+**CLI**
+
+```bash
+ov approvals list --status pending
+ov approvals show <approval-id>
+ov approvals approve <approval-id> --note "Looks good"
+ov approvals reject <approval-id> --note "Not for this account"
+ov approvals withdraw <approval-id>
+```
+
+上傳被暫存待審時，`ov add-resource` 會顯示提示。
+
+**Python SDK**
+
+```python
+page = client.list_approvals(status="pending")
+client.approve_upload(approval_id, note="Looks good")
+client.reject_upload(approval_id, "Not for this account")
+```
+
+**TypeScript SDK**
+
+```typescript
+const page = await client.listApprovals({ status: "pending" });
+await client.approveUpload(approvalId, { note: "Looks good" });
+await client.rejectUpload(approvalId, "Not for this account");
+```
+
+**Go SDK**
+
+```go
+page, err := client.ListApprovals(ctx, &openviking.ListApprovalsOptions{Status: "pending"})
+_, err = client.ApproveUpload(ctx, approvalID, &openviking.ApproveUploadOptions{Note: "Looks good"})
+```
+
+**MCP：** `add_resource` 會告知代理程式上傳已進入待審，唯讀的 `get_approval` 工具可列出待審上傳，或依 `approval_id` 顯示單筆狀態。
+
 ## 錯誤 {#errors}
 
 | 代碼 | HTTP | 發生時機 |
