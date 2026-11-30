@@ -38,7 +38,12 @@ from openviking.server.identity import RequestContext, Role
 from openviking.storage.errors import LockAcquisitionError
 from openviking.utils.ingest_options import IngestOptions
 from openviking.utils.resource_processor import StagedParse
-from openviking_cli.exceptions import ConflictError, NotFoundError, PermissionDeniedError
+from openviking_cli.exceptions import (
+    ConflictError,
+    NotFoundError,
+    OpenVikingError,
+    PermissionDeniedError,
+)
 from openviking_cli.session.user_id import UserIdentifier
 from openviking_cli.utils.logger import get_logger
 
@@ -61,6 +66,17 @@ def submitter_context(record: ApprovalRecord) -> RequestContext:
         role=str(submitter.get("role") or "user"),
         group_ids=tuple(str(group) for group in submitter.get("group_ids") or ()),
     )
+
+
+def public_error(exc: BaseException) -> str:
+    """A message safe to show API callers: OpenVikingError text, else generic.
+
+    Other exceptions may carry internal paths or backend details; those are
+    logged server-side only.
+    """
+    if isinstance(exc, OpenVikingError):
+        return exc.message[:_MAX_ERROR_LENGTH]
+    return "Internal error while committing this upload; see server logs"
 
 
 def _lower_role(frozen: str, current: str) -> str:
@@ -178,8 +194,9 @@ class ApprovalCommitter:
                 "approval post-processing failed approval_id=%s error_type=%s",
                 approval_id,
                 type(exc).__name__,
+                exc_info=True,
             )
-            warnings.append(f"Post-processing failed: {type(exc).__name__}: {exc}")
+            warnings.append(f"Post-processing failed: {public_error(exc)}")
         committed = await self._store.transition(
             account_id,
             approval_id,
@@ -364,12 +381,13 @@ class ApprovalCommitter:
             "approval commit failed approval_id=%s error_type=%s",
             record.id,
             type(exc).__name__,
+            exc_info=True,
         )
         return await self._store.transition(
             record.account_id,
             record.id,
             to=ApprovalStatus.COMMIT_FAILED,
-            updates={"error": f"{type(exc).__name__}: {exc}"[:_MAX_ERROR_LENGTH]},
+            updates={"error": public_error(exc)},
         )
 
     async def _release_after_failure(

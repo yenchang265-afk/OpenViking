@@ -173,7 +173,8 @@ async def test_post_process_failure_still_marks_committed(
     monkeypatch.setattr(processor, "finish_prepared_resource", original)
 
     assert record.status is ApprovalStatus.COMMITTED
-    assert any("semantic queue down" in warning for warning in record.warnings)
+    assert any("Post-processing failed" in warning for warning in record.warnings)
+    assert not any("semantic queue down" in warning for warning in record.warnings)
     assert await service.viking_fs.exists(record.result_root_uri, ctx=_ctx(Role.ROOT))
 
 
@@ -192,7 +193,8 @@ async def test_source_failure_is_commit_failed_and_frees_the_name(
     record = await _approve(service, approval_id)
 
     assert record.status is ApprovalStatus.COMMIT_FAILED
-    assert "disk full" in record.error
+    assert "disk full" not in record.error  # internal details stay in server logs
+    assert record.error
     assert record.result_root_uri
     assert not await service.viking_fs.exists(record.result_root_uri, ctx=_ctx(Role.ROOT))
     names = [

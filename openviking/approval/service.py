@@ -19,7 +19,7 @@ import asyncio
 import copy
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
 
-from openviking.approval.commit import ApprovalCommitter, submitter_context
+from openviking.approval.commit import ApprovalCommitter, public_error, submitter_context
 from openviking.approval.errors import ApprovalStateConflictError
 from openviking.approval.store import ApprovalRecord, ApprovalStatus, ApprovalStore
 from openviking.config.account_config import AccountApprovalConfig
@@ -252,7 +252,7 @@ class ApprovalService:
                         "id": approval_id,
                         "error": {
                             "code": getattr(exc, "code", "INTERNAL"),
-                            "message": getattr(exc, "message", None) or str(exc),
+                            "message": public_error(exc),
                         },
                     }
                 )

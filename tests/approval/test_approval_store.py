@@ -232,3 +232,11 @@ async def test_update_fields_requires_the_expected_status(store):
         await store.update_fields(
             ACCOUNT, record.id, expected=ApprovalStatus.COMMITTING, updates={"status": "x"}
         )
+
+
+def test_public_error_hides_internal_exception_text():
+    from openviking.approval.commit import public_error
+    from openviking_cli.exceptions import PermissionDeniedError
+
+    assert "/local/acct" not in public_error(OSError("cannot write /local/acct/_system/x"))
+    assert public_error(PermissionDeniedError("Submitter gone")) == "Submitter gone"
