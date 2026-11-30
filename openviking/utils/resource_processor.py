@@ -863,6 +863,7 @@ class ResourceProcessor:
         preacquired_lock = kwargs.pop("resource_lock", None)
         ingest_options = IngestOptions.from_search_tags(tags, mode=tag_mode)
         to_is_directory = bool(kwargs.pop("to_is_directory", False))
+        approval_hold = kwargs.pop("approval_hold", None)
         telemetry = get_current_telemetry()
 
         async def _set_stage(stage: str) -> None:
@@ -886,9 +887,13 @@ class ResourceProcessor:
                 prepared_resource=prepared_resource,
                 set_stage=_set_stage,
                 kwargs=kwargs,
+                force_agfs_artifact=approval_hold is not None,
             )
             if not isinstance(staged, StagedParse):
                 return staged
+            if approval_hold is not None:
+                # Held for approval: stage the parse and commit nothing.
+                return await approval_hold.stage(staged, ctx)
             return await self._commit_staged_parse(
                 staged,
                 path=path,
@@ -918,12 +923,15 @@ class ResourceProcessor:
         prepared_resource: Optional["LocalResource"],
         set_stage: Callable[[str], Awaitable[None]],
         kwargs: Dict[str, Any],
+        force_agfs_artifact: bool = False,
     ) -> Union["StagedParse", Dict[str, Any]]:
         """Parse the source and resolve its target without writing permanent content.
 
         Runs Phases 1 and 3 of :meth:`process_resource`. Returns the in-progress
         ``result`` dict when parsing or target resolution ends the import early,
         otherwise a :class:`StagedParse` for :meth:`_commit_staged_parse`.
+        ``force_agfs_artifact`` skips local-artifact mode so the parse lands in
+        AGFS temp, which approval staging requires.
         """
         strict = bool(kwargs.get("strict", False))
         parse_failures: List[Dict[str, Any]] = []
@@ -946,7 +954,7 @@ class ResourceProcessor:
             # instead of AGFS temp. The same synchronous request commits all
             # required bytes to formal AGFS before any async queue handoff.
             # The store is task-scoped; default AGFS mode leaves kwargs untouched.
-            output_store = self._build_parse_output_store()
+            output_store = None if force_agfs_artifact else self._build_parse_output_store()
             if output_store is not None:
                 kwargs.setdefault("parse_output_store", output_store)
             if path.startswith(("http://", "https://", "git@", "ssh://", "git://")):

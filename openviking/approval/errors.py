@@ -39,9 +39,10 @@ class ApprovalQuotaExceededError(OpenVikingError):
 class ApprovalRequiredError(OpenVikingError):
     """A gated user tried to write permanent content without approval (403)."""
 
-    def __init__(self, uri: Optional[str] = None):
+    def __init__(self, uri: Optional[str] = None, *, message: Optional[str] = None):
         super().__init__(
-            "Approval is required: upload this content with add_resource or add_skill "
+            message
+            or "Approval is required: upload this content with add_resource or add_skill "
             "so an administrator can approve it",
             code="APPROVAL_REQUIRED",
             details={"uri": uri} if uri else {},

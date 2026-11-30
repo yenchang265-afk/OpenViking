@@ -68,6 +68,11 @@ class AddResourceMsg:
     tag_mode: str = "replace"
     acl: Optional[Dict[str, Any]] = None
     internal_task: bool = False
+    # Set at submit when the Account's approval policy gates this upload: the
+    # SOURCE job stages the parse for approval instead of committing it.
+    hold_for_approval: bool = False
+    # The caller's own to/parent/create_parent, frozen for the approval commit.
+    approval_target: Optional[Dict[str, Any]] = None
 
     def __post_init__(self) -> None:
         inferred = (
@@ -245,4 +250,10 @@ class AddResourceMsg:
             tags=(list(data["tags"]) if isinstance(data.get("tags"), list) else None),
             tag_mode=str(data.get("tag_mode") or "replace"),
             internal_task=bool(data.get("internal_task", False)),
+            hold_for_approval=bool(data.get("hold_for_approval", False)),
+            approval_target=(
+                dict(data["approval_target"])
+                if isinstance(data.get("approval_target"), dict)
+                else None
+            ),
         )

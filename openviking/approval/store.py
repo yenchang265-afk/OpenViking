@@ -19,19 +19,26 @@ import asyncio
 import json
 import re
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, AsyncIterator, Dict, List, Mapping, Optional
 
 from openviking.approval.errors import ApprovalStateConflictError
 from openviking.pyagfs.exceptions import AGFSAlreadyExistsError, AGFSNotFoundError
 from openviking.storage.errors import LockAcquisitionError
 from openviking_cli.exceptions import ConflictError, InvalidArgumentError, NotFoundError
+from openviking_cli.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 APPROVALS_DIRNAME = "approvals"
 RECORD_FILENAME = "record.json"
 STAGING_DIRNAME = "artifact"
+# Written first when staging starts; the reaper ages abandoned directories by it
+# because directory modTime is unreliable across AGFS backends (S3 reports "now").
+CREATED_MARKER = ".created"
 LOCK_TIMEOUT_SECS = 5.0
 _ID_PATTERN = re.compile(r"[0-9a-f]{32}")
 _ACCOUNT_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]*")
@@ -276,18 +283,7 @@ class ApprovalStore:
         unknown = set(updates or {}) - _UPDATABLE_FIELDS
         if unknown:
             raise ValueError(f"Approval fields are not updatable: {sorted(unknown)}")
-        path = self.record_path(account_id, approval_id)
-        try:
-            lease = await self._agfs.pathlock_acquire_exact(path, timeout_secs=LOCK_TIMEOUT_SECS)
-        except LockAcquisitionError as exc:
-            raise ConflictError(
-                f"Approval {approval_id} is being changed by another request; retry",
-                resource=approval_id,
-            ) from exc
-        try:
-            current = await self._read(path)
-            if current is None:
-                raise NotFoundError(approval_id, "approval")
+        async with self._locked(account_id, approval_id) as current:
             if to not in _TRANSITIONS.get(current.status, frozenset()):
                 raise ApprovalStateConflictError(approval_id, current.status.value, to.value)
             changed = replace(current, status=to, **dict(updates or {}))
@@ -300,8 +296,63 @@ class ApprovalStore:
                 )
             await self._write(changed)
             return changed
+
+    @asynccontextmanager
+    async def _locked(self, account_id: str, approval_id: str) -> AsyncIterator[ApprovalRecord]:
+        """Hold the record's exact pathlock and yield its current state."""
+        path = self.record_path(account_id, approval_id)
+        try:
+            lease = await self._agfs.pathlock_acquire_exact(path, timeout_secs=LOCK_TIMEOUT_SECS)
+        except LockAcquisitionError as exc:
+            raise ConflictError(
+                f"Approval {approval_id} is being changed by another request; retry",
+                resource=approval_id,
+            ) from exc
+        try:
+            current = await self._read(path)
+            if current is None:
+                raise NotFoundError(approval_id, "approval")
+            yield current
         finally:
             await self._agfs.pathlock_release(lease)
+
+    async def update_fields(
+        self,
+        account_id: str,
+        approval_id: str,
+        *,
+        expected: ApprovalStatus,
+        updates: Mapping[str, Any],
+    ) -> ApprovalRecord:
+        """Change non-status fields while the record is still ``expected``."""
+        unknown = set(updates) - _UPDATABLE_FIELDS
+        if unknown:
+            raise ValueError(f"Approval fields are not updatable: {sorted(unknown)}")
+        async with self._locked(account_id, approval_id) as current:
+            if current.status is not expected:
+                raise ApprovalStateConflictError(approval_id, current.status.value, expected.value)
+            changed = replace(current, **dict(updates))
+            await self._write(changed)
+            return changed
+
+    async def mark_created(
+        self, account_id: str, approval_id: str, now: Optional[datetime] = None
+    ) -> None:
+        """Write the creation marker that orphan cleanup ages by."""
+        marker = f"{self.record_dir(account_id, approval_id)}/{CREATED_MARKER}"
+        await self._agfs.ensure_parent_dirs(marker)
+        stamp = (now or _utcnow()).isoformat().encode()
+        await self._agfs.write(marker, stamp, auto_pathlock=False)
+
+    async def created_at_marker(self, account_id: str, approval_id: str) -> Optional[datetime]:
+        """Return the creation marker's time, or ``None`` when absent or unreadable."""
+        marker = f"{self.record_dir(account_id, approval_id)}/{CREATED_MARKER}"
+        try:
+            raw = await self._agfs.read(marker)
+            text = raw.decode() if isinstance(raw, (bytes, bytearray)) else str(raw)
+            return datetime.fromisoformat(text.strip())
+        except (AGFSNotFoundError, ValueError):
+            return None
 
     async def delete_staging(self, account_id: str, approval_id: str) -> None:
         """Remove the staged upload and keep the record (idempotent)."""
@@ -318,16 +369,34 @@ class ApprovalStore:
     # -- io ------------------------------------------------------------------
 
     async def _read(self, path: str) -> Optional[ApprovalRecord]:
+        """Load one record; an unreadable record is logged and treated as absent.
+
+        Skipping (rather than raising) keeps one damaged file from blocking the
+        Account's quota checks, listings and reaper sweeps.
+        """
         try:
             raw = await self._agfs.read(path)
         except AGFSNotFoundError:
             return None
         if isinstance(raw, str):
             raw = raw.encode()
-        return ApprovalRecord.from_dict(json.loads(bytes(raw)))
+        try:
+            return ApprovalRecord.from_dict(json.loads(bytes(raw)))
+        except (ValueError, KeyError, TypeError) as exc:
+            logger.warning("unreadable approval record skipped error_type=%s", type(exc).__name__)
+            return None
 
     async def _write(self, record: ApprovalRecord) -> None:
+        """Replace ``record.json`` atomically (write a sibling, then rename)."""
         payload = json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True).encode()
-        await self._agfs.write(
-            self.record_path(record.account_id, record.id), payload, auto_pathlock=False
-        )
+        path = self.record_path(record.account_id, record.id)
+        scratch = f"{path}.tmp-{uuid.uuid4().hex}"
+        await self._agfs.write(scratch, payload, auto_pathlock=False)
+        try:
+            await self._agfs.mv(scratch, path, auto_pathlock=False)
+        except BaseException:
+            try:
+                await self._agfs.rm(scratch, force=True, auto_pathlock=False)
+            except Exception:
+                pass
+            raise

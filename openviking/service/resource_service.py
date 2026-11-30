@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from urllib.parse import urlparse
 from uuid import uuid4
 
+from openviking.approval.errors import ApprovalRequiredError
+from openviking.approval.staging import is_pending_approval
 from openviking.core.namespace import classify_uri, is_content_root_uri
 from openviking.observability.log_safety import safe_uri_for_log
 from openviking.parse.backend import ParserBackend, normalize_parser_backend
@@ -86,6 +88,7 @@ from openviking_cli.exceptions import (
 from openviking_cli.utils import get_logger
 
 if TYPE_CHECKING:
+    from openviking.approval.staging import ApprovalHold
     from openviking.connector.delegate import ConnectorDelegate
     from openviking.parse.accessors.base import LocalResource
     from openviking.resource.shared_source import SharedSource
@@ -98,6 +101,9 @@ logger = get_logger(__name__)
 
 _ADD_RESOURCE_ARGS_RESERVED_FIELDS = frozenset(
     {
+        "hold_for_approval",
+        "approval_hold",
+        "approval_target",
         "path",
         "ctx",
         "to",
@@ -169,7 +175,23 @@ _INTERNAL_INGESTION_FIELDS = frozenset(
         "target_validator",
         "on_task_created",
         "task_id",
+        "hold_for_approval",
+        "approval_hold",
+        "approval_target",
     }
+)
+
+
+# Processor options an approval commit replays; credentials are never frozen.
+_APPROVAL_REPLAY_KWARGS = (
+    "strict",
+    "ignore_dirs",
+    "include",
+    "exclude",
+    "directly_upload_media",
+    "preserve_structure",
+    "create_parent",
+    "source_name",
 )
 
 
@@ -605,6 +627,121 @@ class ResourceService:
             if inspect.isawaitable(result):
                 await result
 
+    async def _approval_policy(self, ctx: RequestContext) -> Optional[Any]:
+        from openviking.approval.policy import load_approval_policy
+
+        manager = getattr(self._resource_processor, "runtime_config_manager", None)
+        return await load_approval_policy(manager, ctx.account_id)
+
+    async def _approval_required(self, ctx: RequestContext, *, watch_refresh: bool) -> bool:
+        """Whether the Account's approval policy holds this resource upload."""
+        from openviking.approval.policy import ApprovalKind, requires_approval
+
+        policy = await self._approval_policy(ctx)
+        return requires_approval(policy, ctx, ApprovalKind.RESOURCE, watch_refresh=watch_refresh)
+
+    async def _ensure_approval_queue_has_room(self, ctx: RequestContext) -> None:
+        """Refuse a held upload up front when the pending quota is already used up.
+
+        The exact check (with the parsed size) runs again when staging. Two
+        concurrent submissions can still overshoot the quota by one upload.
+        """
+        from openviking.approval.errors import ApprovalQuotaExceededError
+        from openviking.approval.store import ApprovalStore
+        from openviking.config.account_config import AccountApprovalConfig
+
+        policy = await self._approval_policy(ctx) or AccountApprovalConfig(enabled=True)
+        store = ApprovalStore(self._viking_fs._async_agfs)
+        pending = await store.pending_bytes(ctx.account_id)
+        if pending >= policy.max_pending_bytes:
+            raise ApprovalQuotaExceededError(pending, 0, policy.max_pending_bytes)
+
+    async def _build_approval_hold(
+        self,
+        *,
+        ctx: RequestContext,
+        path: str,
+        to: str,
+        parent: str,
+        to_is_directory: Optional[bool],
+        reason: str,
+        instruction: str,
+        build_index: bool,
+        summarize: bool,
+        processing_mode: ProcessingMode,
+        parse_mode: ParseMode,
+        tags: Optional[List[str]],
+        tag_mode: str,
+        acl: AclSpec | dict[str, Any] | None,
+        allow_local_path_resolution: bool,
+        enforce_public_remote_targets: bool,
+        internal_task: bool,
+        task_id: str,
+        processor_kwargs: Dict[str, Any],
+    ) -> "ApprovalHold":
+        """Freeze the secret-free request so an approval can finish it later."""
+        from openviking.approval.redaction import display_source
+        from openviking.approval.staging import ApprovalHold
+        from openviking.approval.store import ApprovalStore
+        from openviking.config.account_config import AccountApprovalConfig
+
+        policy = await self._approval_policy(ctx)
+        # The decision was made at submit; keep holding even if the policy has
+        # since been switched off, using its last limits or the defaults.
+        policy = policy or AccountApprovalConfig(enabled=True)
+        if isinstance(acl, AclSpec):
+            acl = acl.model_dump(mode="json", exclude_none=True)
+        request = {
+            # Display form only: the commit replays the staged artifact, so the
+            # record never needs (and must never keep) tokens or inline text.
+            "source": display_source(path),
+            "to": to,
+            "parent": parent,
+            "to_is_directory": to_is_directory,
+            "reason": reason,
+            "instruction": instruction,
+            "build_index": build_index,
+            "summarize": summarize,
+            "processing_mode": str(getattr(processing_mode, "value", processing_mode)),
+            "parse_mode": parse_mode.value,
+            "tags": list(tags) if tags is not None else None,
+            "tag_mode": tag_mode,
+            "acl": acl,
+            "allow_local_path_resolution": allow_local_path_resolution,
+            "enforce_public_remote_targets": enforce_public_remote_targets,
+            "internal_task": internal_task,
+            **{
+                key: processor_kwargs[key]
+                for key in _APPROVAL_REPLAY_KWARGS
+                if processor_kwargs.get(key) is not None
+            },
+        }
+        if request.get("source_name"):
+            request["source_name"] = display_source(request["source_name"])
+        agfs = self._viking_fs._async_agfs
+        processor = self._resource_processor
+
+        async def cleanup(staged: Any, cleanup_ctx: RequestContext) -> None:
+            await processor._cleanup_parse_result_artifact(
+                staged.parse_result,
+                output_store=staged.output_store,
+                viking_fs=self._viking_fs,
+                ctx=cleanup_ctx,
+            )
+
+        return ApprovalHold(
+            store=ApprovalStore(agfs),
+            agfs=agfs,
+            policy=policy,
+            uri_to_path=lambda uri, uri_ctx: self._viking_fs._uri_to_path(uri, ctx=uri_ctx),
+            cleanup_artifact=cleanup,
+            origin="internal" if internal_task else "api",
+            request=request,
+            task_id=task_id,
+            source_name=display_source(processor_kwargs.get("source_name") or path),
+            requested_target=to or parent,
+        )
+
     async def _cleanup_reserved_target_if_empty(
         self,
         *,
@@ -932,6 +1069,8 @@ class ResourceService:
                     internal_task=msg.internal_task,
                     on_watch_ready=lambda task_id: setattr(msg, "watch_task_id", task_id),
                     task_id=msg.task_id,
+                    hold_for_approval=msg.hold_for_approval,
+                    approval_target=msg.approval_target,
                     **internal_kwargs,
                 )
             except BaseException:
@@ -943,7 +1082,7 @@ class ResourceService:
                     )
                 raise
             if (
-                result.get("status") == "error"
+                (result.get("status") == "error" or is_pending_approval(result))
                 and msg.cleanup_empty_target_on_failure
                 and resource_lock is not None
             ):
@@ -1221,6 +1360,8 @@ class ResourceService:
         is_active: Optional[bool] = None,
         task_id: Optional[str] = None,
         on_task_created: Optional[Callable[[Any], Awaitable[None]]] = None,
+        hold_for_approval: bool = False,
+        approval_target: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         from openviking.storage.queuefs.add_resource_msg import AddResourceMsg
 
@@ -1316,6 +1457,8 @@ class ResourceService:
                 understanding_response_id=plan.understanding_response_id,
                 understanding_file_id=plan.understanding_file_id,
                 internal_task=internal_task,
+                hold_for_approval=hold_for_approval,
+                approval_target=approval_target,
             )
 
             def transfer_staged_source() -> None:
@@ -1902,6 +2045,24 @@ class ResourceService:
                     "connector_auth_config requires a Connector import; the source or "
                     "parameters did not route to the Connector integration."
                 )
+        hold_for_approval = await self._approval_required(ctx, watch_refresh=not manage_watch)
+        if hold_for_approval and (delegate_to_connector or (manage_watch and watch_interval > 0)):
+            raise ApprovalRequiredError(
+                message=(
+                    "Approval is on for this account: Watches and Connector imports must be "
+                    "created by an administrator. Submit a one-off import instead."
+                )
+            )
+        # The caller's own target, before any name is reserved: approval replays
+        # it so an auto-named upload keeps the unique-suffix rule (never an
+        # exact ``to`` that would sync over another resource).
+        approval_target = (
+            {"to": target_to, "parent": target_parent, "create_parent": target_create_parent}
+            if hold_for_approval
+            else None
+        )
+        if hold_for_approval:
+            await self._ensure_approval_queue_has_room(ctx)
         if delegate_to_connector:
             resolved = connector.resolve_add_type(path, add_type)
             if resolved is None:  # pragma: no cover - should_delegate already resolved it
@@ -2059,6 +2220,8 @@ class ResourceService:
                 is_active=is_active,
                 task_id=task_id,
                 on_task_created=on_task_created,
+                hold_for_approval=hold_for_approval,
+                approval_target=approval_target,
             )
         else:
             result = await self._execute_resource_ingestion(
@@ -2085,12 +2248,21 @@ class ResourceService:
                 acl=acl,
                 task_id=task_id,
                 on_task_created=on_task_created,
+                hold_for_approval=hold_for_approval,
+                approval_target=approval_target,
                 **kwargs,
             )
+        if hold_for_approval and result.get("status") != "error":
+            result["approval_required"] = True
         get_current_telemetry().set("resource.flags.wait", wait)
         if not wait:
+            if hold_for_approval and result.get("status") != "error":
+                # Accepted, not imported: the reserved name will not exist.
+                result["status"] = "pending_approval"
+                result.pop("root_uri", None)
             return result
-        if result.get("status") == "error":
+        if result.get("status") == "error" or is_pending_approval(result):
+            # A held direct upload has no task to wait for.
             return result
         from openviking.service.task_tracker import TaskStatus, get_task_tracker
 
@@ -2153,6 +2325,8 @@ class ResourceService:
         acl: AclSpec | dict[str, Any] | None = None,
         task_id: Optional[str] = None,
         on_task_created: Optional[Callable[[Any], Awaitable[None]]] = None,
+        hold_for_approval: bool = False,
+        approval_target: Optional[Dict[str, Any]] = None,
         **kwargs,
     ) -> Dict[str, Any]:
         """Execute an already-routed resource ingestion."""
@@ -2189,6 +2363,29 @@ class ResourceService:
                 kwargs.setdefault("request_validator", ensure_public_remote_target)
             if resource_lock is not None:
                 kwargs["resource_lock"] = resource_lock
+            if hold_for_approval:
+                frozen_target = approval_target or {"to": target_to, "parent": target_parent}
+                kwargs["approval_hold"] = await self._build_approval_hold(
+                    ctx=ctx,
+                    path=path,
+                    to=str(frozen_target.get("to") or ""),
+                    parent=str(frozen_target.get("parent") or ""),
+                    to_is_directory=to_is_directory,
+                    reason=reason,
+                    instruction=instruction,
+                    build_index=build_index,
+                    summarize=summarize,
+                    processing_mode=processing_mode,
+                    parse_mode=mode,
+                    tags=tags,
+                    tag_mode=tag_mode,
+                    acl=acl,
+                    allow_local_path_resolution=allow_local_path_resolution,
+                    enforce_public_remote_targets=enforce_public_remote_targets,
+                    internal_task=internal_task,
+                    task_id=task_id or "",
+                    processor_kwargs=kwargs,
+                )
 
             result = await self._resource_processor.process_resource(
                 path=path,
@@ -2214,7 +2411,7 @@ class ResourceService:
             )
             prepared_resource = None
 
-            if result.get("status") == "error":
+            if result.get("status") == "error" or is_pending_approval(result):
                 return result
             prepared = result.pop("_post_process", None)
             deferred_lock = result.pop("_resource_lock", None)

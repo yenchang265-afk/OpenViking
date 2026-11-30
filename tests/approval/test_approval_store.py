@@ -178,3 +178,57 @@ def test_public_view_hides_internal_fields():
     assert "staging" not in str(view)
     assert view["status"] == "pending"
     assert view["expires_at"].startswith("2026-12-06")
+
+
+@pytest.mark.asyncio
+async def test_unreadable_record_is_skipped_not_fatal(store, agfs):
+    good = await store.create(_record(size=7))
+    bad_id = "b" * 32
+    await agfs.ensure_parent_dirs(store.record_path(ACCOUNT, bad_id))
+    await agfs.write(store.record_path(ACCOUNT, bad_id), b"{not json", auto_pathlock=False)
+
+    assert [r.id for r in await store.list(ACCOUNT)] == [good.id]
+    assert await store.get(ACCOUNT, bad_id) is None
+    assert await store.pending_bytes(ACCOUNT) == 7
+
+
+@pytest.mark.asyncio
+async def test_writes_leave_no_scratch_files(store, agfs):
+    record = await store.create(_record())
+    await store.transition(ACCOUNT, record.id, to=ApprovalStatus.APPROVED, actor="admin")
+
+    names = [e["name"] for e in await agfs.ls(store.record_dir(ACCOUNT, record.id))]
+    assert names == ["record.json"]
+
+
+@pytest.mark.asyncio
+async def test_creation_marker_round_trips(store):
+    record = _record()
+    await store.mark_created(ACCOUNT, record.id, now=NOW)
+    assert await store.created_at_marker(ACCOUNT, record.id) == NOW
+    assert await store.created_at_marker(ACCOUNT, "c" * 32) is None
+
+
+@pytest.mark.asyncio
+async def test_update_fields_requires_the_expected_status(store):
+    record = await store.create(_record())
+    await store.transition(ACCOUNT, record.id, to=ApprovalStatus.APPROVED, actor="admin")
+    await store.transition(ACCOUNT, record.id, to=ApprovalStatus.COMMITTING)
+
+    updated = await store.update_fields(
+        ACCOUNT,
+        record.id,
+        expected=ApprovalStatus.COMMITTING,
+        updates={"result_root_uri": "viking://resources/reports_1"},
+    )
+
+    assert updated.status is ApprovalStatus.COMMITTING
+    assert updated.result_root_uri == "viking://resources/reports_1"
+    with pytest.raises(ApprovalStateConflictError):
+        await store.update_fields(
+            ACCOUNT, record.id, expected=ApprovalStatus.PENDING, updates={"error": "x"}
+        )
+    with pytest.raises(ValueError):
+        await store.update_fields(
+            ACCOUNT, record.id, expected=ApprovalStatus.COMMITTING, updates={"status": "x"}
+        )

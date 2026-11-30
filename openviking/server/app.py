@@ -265,18 +265,24 @@ def create_app(
         runtime = ServerRuntime(app, service, config, owns_service=owns_service)
         app.state.server_runtime = runtime
         upload_sweep_task: Optional[asyncio.Task] = None
+        approval_sweep_task: Optional[asyncio.Task] = None
         try:
             await runtime.start(bot_gateway_token)
             # Expire local temp uploads even when no new upload arrives to trigger it.
             from openviking.server.temp_upload_store import run_local_upload_sweep_loop
 
             upload_sweep_task = asyncio.create_task(run_local_upload_sweep_loop(config))
+            # Expire pending approvals and purge staging no decision needs.
+            from openviking.approval.reaper import run_approval_sweep_loop
+
+            approval_sweep_task = asyncio.create_task(run_approval_sweep_loop(service))
             yield
         finally:
-            if upload_sweep_task is not None:
-                upload_sweep_task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await upload_sweep_task
+            for sweep_task in (upload_sweep_task, approval_sweep_task):
+                if sweep_task is not None:
+                    sweep_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await sweep_task
             await runtime.close()
 
     @asynccontextmanager
@@ -531,7 +537,8 @@ def create_app(
                 from openviking.server.oauth.mysql_store import MySQLOAuthStore
 
                 _route_store = MySQLOAuthStore(
-                    service_name=ov_cfg.service_name, params=ov_cfg.oauth.mysql,
+                    service_name=ov_cfg.service_name,
+                    params=ov_cfg.oauth.mysql,
                 )
             else:
                 _route_store = OAuthStore(_workspace / ov_cfg.oauth.db_filename)

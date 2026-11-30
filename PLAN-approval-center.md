@@ -62,9 +62,11 @@ When the gate fires, the parse artifact moves out of `viking://temp` into a dura
 - **Encryption**: the temp tree is already encrypted (`persist_temp_tree` copies bytes as they are), so an AGFS `cp` keeps that. Previews go through VikingFS reads under the account key.
 - Staged content never reaches the semantic or embedding queues, so it cannot show up in `find`/`search`.
 
-### 3.3 Approval record (SQL, next to the task store)
+### 3.3 Approval record (AGFS JSON, next to its staging)
 
-There is a new table `ov_approval_requests` with sqlite, mysql and postgres variants, and a migration in `openviking/service/sql/changes/0002_approval_requests.sql`, following the `task_store_sql` pattern.
+> **Changed during P2 (2026-11-29):** the record is a JSON file in AGFS, not a SQL table. That means no migration, it works with every task-store provider (`file`/sqlite/mysql/postgres), and the record sits next to its staged upload. Status changes take an exact AGFS pathlock on `record.json`, which is shared across pods, and then re-read, check the transition table and write: compare-and-set without SQL. Listing reads one small file per record, which is fine at approval-queue volume. `ApprovalStore` is the seam if a SQL store is ever needed. Code: `openviking/approval/store.py`.
+
+Layout: `/local/{account}/_system/approvals/{id}/record.json` plus `artifact/`. The fields are the same as the table below.
 
 | column | notes |
 |---|---|
@@ -80,6 +82,22 @@ There is a new table `ov_approval_requests` with sqlite, mysql and postgres vari
 Each status change is a compare-and-set (`UPDATE … WHERE id=? AND status=?`). This makes approve/reject idempotent and safe when two admins act at the same time.
 
 ### 3.4 Flow
+
+> **P2 implementation notes (2026-11-29):**
+> - The gate decision is made at **submit** (`ResourceService._submit_resource_ingestion`), where `manage_watch` reliably separates a new add from a Watch refresh. It travels to the SOURCE worker as `AddResourceMsg.hold_for_approval`, and callers cannot pass it.
+> - A held parse always lands in AGFS temp (local-artifact mode is skipped). `ApprovalHold.stage` measures it, checks the quota, raw-copies it to `_system/approvals/{id}/artifact` (the bytes stay encrypted and the submitter cannot change them), writes the record, and deletes the temp tree.
+> - Internal tasks (rule-source imports) are gated too; otherwise they would be a bypass.
+> - **Temporary P2 limit:** gated users get 403 `APPROVAL_REQUIRED` when they create a Watch or a Connector import. P3 lifts this by creating the Watch at commit time, as D5 intends. Refreshes of Watches that already exist still pass (`watch_refresh: auto`).
+> - The reaper (`openviking/approval/reaper.py`) runs every 15 minutes on each pod.
+> - Records hold display forms only (`openviking/approval/redaction.py`): URLs lose userinfo, query and fragment; inline text becomes a hash label; paths keep only the file name. Parser `meta` is reduced to scalars. The request freezes the caller's own `to`/`parent` (not the reserved name), so the P3 commit re-resolves with unique suffixes.
+>
+> **Deferred from the P2 review (handle in P3):**
+> - The privacy summary (T7) is not computed yet; `privacy_summary` is `{}`.
+> - Held direct-path uploads (raw text) have no `task_id`; give them a task so AC1 holds everywhere.
+> - Add `committed` to the reaper's purge set once the P3 commit marks it only after content is persisted.
+> - With `watch_refresh: gate`, each refresh round adds a full pending copy; replace the earlier pending record for the same Watch.
+> - Check whether a default-parent submit (`create_parent`) leaves an empty parent directory when held.
+> - `ApprovalStore.list` reads every record; add an archive area or index for terminal records if listing gets slow.
 
 ```
 submit ─▶ parse (Phase 1+3) ─▶ policy? ──no──▶ Phase 3.5 commit ─▶ post-process   (unchanged)
@@ -158,11 +176,11 @@ P0 spec ─▶ P1 split refactor ─▶ P2 store+policy+gate ─▶ P3 API+commi
 |---|---|---|
 | **P0** Spec | `SPEC-approval-center.md`: settle the §9 decisions | spec approved |
 | **P1** Refactor (no behaviour change) | T1 split `process_resource` into `parse_to_artifact` + `commit_artifact`; T2 same split for `SkillProcessor`; T3 `StagedParse` serialise/deserialise, including the local-artifact → AGFS upload | full existing test suite green; no API diff |
-| **P2** Gate | T4 `ApprovalPolicy` + config schema + `validate_config_input`; T5 SQL table, migrations (3 dialects) and store with CAS; T6 gate in `_execute_resource_ingestion` and the skill path; T7 staging move + privacy summary; T8 quota + reaper | with policy on, `add_resource` leaves nothing under `viking://resources`, and `find` returns nothing |
+| **P2** Gate | T4 `ApprovalPolicy` + config schema; T5 AGFS record store with pathlock CAS (see §3.3); T6 gate in `_execute_resource_ingestion` and the skill path; T7 staging move + privacy summary; T8 quota + reaper | with policy on, `add_resource` leaves nothing under `viking://resources`, and `find` returns nothing |
 | **P3** Decide | T9 approvals router + authz; T10 commit job (submitter ctx, target re-check, idempotent); T11 startup recovery; T12 audit events; T13 202 mapping | approve → content appears and is searchable; reject → staging is gone |
 | **P4** Clients | T14 MCP tool messages; T15 Rust CLI status + `ov approvals`; T16 Python/TS/Go SDKs; T17 compatibility test against an older CLI | each client shows the pending id |
 | **P5** Studio | T18 Approval Center page + nav badge; T19 detail drawer + preview + privacy flags; T20 upload-dialog state; T21 policy settings section; T22 Playwright E2E | a user's upload shows as pending, an admin approves it, and the user sees it committed |
-| **P6** Close bypasses + docs | T23 403 guards from §3.9; T24 `docs/en/api/xx-approvals.md`, guide, and the zh version; T25 deploy note: run the SQL migration before upgrading | bypass tests all return 403 for gated users |
+| **P6** Close bypasses + docs | T23 403 guards from §3.9; T24 `docs/en/api/xx-approvals.md`, guide, and the zh version; T25 deploy note (no migration needed: records live in AGFS) | bypass tests all return 403 for gated users |
 
 ## 5. Tests (TDD, 80%+ on new logic)
 
