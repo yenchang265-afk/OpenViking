@@ -160,6 +160,7 @@ async def test_preview_lists_and_reads_staged_files(client, service, act_as, sam
     tree = (await client.get(f"/api/v1/approvals/{approval_id}/tree")).json()["result"]
     files = [entry["path"] for entry in tree["entries"] if not entry["is_dir"]]
     assert files
+    assert not any(path.rsplit("/", 1)[-1] == ".artifact_manifest.json" for path in files)
     preview = await client.get(
         f"/api/v1/approvals/{approval_id}/content", params={"path": files[0]}
     )

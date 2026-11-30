@@ -324,6 +324,7 @@ const resources = {
         uploadingProgress: '上傳中 {{progress}}%',
         processing: '處理中',
         success: '處理成功',
+        pendingApproval: '等待審核',
         failed: '處理失敗',
       },
     },

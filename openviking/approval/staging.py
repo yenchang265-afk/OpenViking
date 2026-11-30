@@ -115,7 +115,9 @@ class ApprovalHold:
     # -- helpers ---------------------------------------------------------------
 
     async def _measure(self, root: str) -> tuple[int, int]:
-        """Return ``(total_bytes, file_count)`` of a raw AGFS tree."""
+        """Return ``(total_bytes, visible_file_count)`` of a raw AGFS tree."""
+        from openviking.utils.resource_processor import _PARSE_ARTIFACT_INTERNAL_NAMES
+
         total = 0
         count = 0
         pending = [root]
@@ -129,8 +131,10 @@ class ApprovalHold:
                 if entry.get("isDir"):
                     pending.append(child)
                 else:
+                    # Quota counts every byte; the file count shows what reviewers see.
                     total += int(entry.get("size") or 0)
-                    count += 1
+                    if name not in _PARSE_ARTIFACT_INTERNAL_NAMES:
+                        count += 1
         return total, count
 
     async def _check_quota(self, account_id: str, incoming: int) -> None:

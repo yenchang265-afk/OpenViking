@@ -33,6 +33,18 @@ function TaskStatusBadge({
     )
   }
 
+  if (status === 'pending_approval') {
+    return (
+      <Badge
+        data-task-status
+        variant="secondary"
+        className="bg-amber-500/12 text-amber-500"
+      >
+        {t('processingTasks.status.pendingApproval')}
+      </Badge>
+    )
+  }
+
   if (status === 'failed') {
     return (
       <Badge

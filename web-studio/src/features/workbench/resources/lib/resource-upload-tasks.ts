@@ -93,11 +93,15 @@ function getServerTaskName(record: TaskRecord): string {
   return record.task_id
 }
 
-function toUploadStatus(
-  status: TaskRecord['status'],
-): ResourceUploadTaskStatus {
+/** A held upload finishes its task without importing anything yet. */
+function isHeldForApproval(record: TaskRecord): boolean {
+  return getResultString(record, 'status') === 'pending_approval'
+}
+
+function toUploadStatus(record: TaskRecord): ResourceUploadTaskStatus {
+  const status = record.status
   if (status === 'completed') {
-    return 'success'
+    return isHeldForApproval(record) ? 'pending_approval' : 'success'
   }
   if (status === 'failed') {
     return 'failed'
@@ -125,7 +129,7 @@ function mergeServerTask(
   ) {
     return existing
   }
-  const status = toUploadStatus(record.status)
+  const status = toUploadStatus(record)
   const rootUri = getTaskRootUri(record) ?? existing?.rootUri ?? null
   const createdAt =
     existing?.createdAt ?? toEpochMillis(record.created_at, Date.now())
@@ -135,7 +139,10 @@ function mergeServerTask(
       ? existing.fileName
       : getServerTaskName(record)
   const isFinished =
-    status === 'success' || status === 'failed' || status === 'cancelled'
+    status === 'success' ||
+    status === 'pending_approval' ||
+    status === 'failed' ||
+    status === 'cancelled'
   const hasErrorStatus = status === 'failed' || status === 'cancelled'
   const recordErrorDetail =
     hasErrorStatus && typeof record.error === 'string' && record.error.trim()

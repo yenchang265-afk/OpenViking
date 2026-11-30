@@ -27,6 +27,7 @@ from openviking.core.namespace import is_content_root_uri
 from openviking.core.uri_validation import validate_content_target_uri
 from openviking.server.identity import RequestContext, Role
 from openviking.utils.path_safety import sanitize_relative_viking_path
+from openviking.utils.resource_processor import _PARSE_ARTIFACT_INTERNAL_NAMES
 from openviking_cli.exceptions import (
     InvalidArgumentError,
     NotFoundError,
@@ -128,7 +129,7 @@ class ApprovalService:
                 listing = []
             for entry in sorted(listing, key=lambda item: str(item.get("name"))):
                 name = str(entry.get("name") or "")
-                if name in {"", ".", ".."}:
+                if name in {"", ".", ".."} or name in _PARSE_ARTIFACT_INTERNAL_NAMES:
                     continue
                 rel = f"{rel_dir}/{name}" if rel_dir else name
                 is_dir = bool(entry.get("isDir"))

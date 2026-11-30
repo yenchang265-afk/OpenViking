@@ -101,7 +101,10 @@ def _hold(agfs, policy=None, cleaned=None, **request):
 
 @pytest.mark.asyncio
 async def test_stage_moves_artifact_and_records_pending(agfs, ctx):
-    temp_path = await _write_temp_tree(agfs, {"report/a.md": b"hello", "report/b.md": b"world!"})
+    temp_path = await _write_temp_tree(
+        agfs,
+        {"report/a.md": b"hello", "report/b.md": b"world!", ".artifact_manifest.json": b"{}"},
+    )
     cleaned: list[str] = []
     hold = _hold(agfs, cleaned=cleaned, task_id="task-1")
 
@@ -113,7 +116,7 @@ async def test_stage_moves_artifact_and_records_pending(agfs, ctx):
     assert record.status is ApprovalStatus.PENDING
     assert record.submitter_user_id == "alice"
     assert record.task_id == "task-1"
-    assert record.byte_size == 11 and record.file_count == 2
+    assert record.byte_size == 13 and record.file_count == 2
     assert record.requested_target == "viking://resources/report"
     assert record.params["request"]["tags"] == ["q4"]
     assert record.params["submitter"] == {"role": "user", "group_ids": []}

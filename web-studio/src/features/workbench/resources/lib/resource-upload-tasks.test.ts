@@ -236,3 +236,52 @@ describe('needsTaskPolling', () => {
     ).toBe(false)
   })
 })
+
+describe('uploads held for approval', () => {
+  const fallback = { cancelled: 'Cancelled', failed: 'Processing failed' }
+
+  it('maps a completed task with a pending_approval result', () => {
+    const [task] = mergeServerTasks(
+      [],
+      [
+        {
+          status: 'completed',
+          task_id: 'task-9',
+          task_type: 'add_resource',
+          result: { status: 'pending_approval', approval_id: 'a'.repeat(32) },
+        } as unknown as TaskRecord,
+      ],
+      fallback,
+    )
+
+    expect(task.status).toBe('pending_approval')
+    expect(task.progress).toBeNull()
+    expect(task.finishedAt).not.toBeNull()
+    expect(task.errorMessage).toBeNull()
+  })
+
+  it('keeps ordinary completed tasks as success', () => {
+    const [task] = mergeServerTasks(
+      [],
+      [
+        {
+          status: 'completed',
+          task_id: 'task-10',
+          task_type: 'add_resource',
+          result: { status: 'success', root_uri: 'viking://resources/a' },
+        } as unknown as TaskRecord,
+      ],
+      fallback,
+    )
+
+    expect(task.status).toBe('success')
+  })
+
+  it('never polls for a held upload', () => {
+    expect(
+      needsTaskPolling([
+        { ...previousTask(''), source: 'local', status: 'pending_approval' },
+      ]),
+    ).toBe(false)
+  })
+})
