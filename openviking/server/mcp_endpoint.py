@@ -2060,6 +2060,25 @@ def _resource_add_error(result: Any) -> _MCPToolFailure | None:
     return _mcp_failure(f"Error adding resource: {detail}")
 
 
+def _approval_hold_message(result: Any) -> Optional[str]:
+    """Explain a held upload: accepted, but not searchable until an admin approves it."""
+    if not isinstance(result, dict):
+        return None
+    if result.get("status") == "pending_approval":
+        approval_id = result.get("approval_id", "")
+        return (
+            f"Resource queued for approval (approval_id: {approval_id}). It is not "
+            "searchable until an account administrator approves it in the Approvals page."
+        )
+    if result.get("approval_required"):
+        task_id = result.get("task_id", "")
+        return (
+            f"Resource accepted and queued for approval (task_id: {task_id}). It is not "
+            "searchable until an account administrator approves it in the Approvals page."
+        )
+    return None
+
+
 @_mcp_error_results()
 @mcp.tool(annotations=_OPEN_WORLD_DESTRUCTIVE_TOOL_ANNOTATIONS)
 async def add_resource(
@@ -2221,6 +2240,9 @@ async def add_resource(
         error = _resource_add_error(result)
         if error is not None:
             return error
+        held = _approval_hold_message(result)
+        if held is not None:
+            return held
         root_uri = result.get("root_uri", "") if isinstance(result, dict) else ""
         if result.get("status") == "partial":
             return f"Resource partially imported: {root_uri}; failed_files={result.get('failed_files', [])}"
@@ -2274,6 +2296,9 @@ async def add_resource(
         error = _resource_add_error(result)
         if error is not None:
             return error
+        held = _approval_hold_message(result)
+        if held is not None:
+            return held
         root_uri = result.get("root_uri", "")
         task_id = result.get("task_id", "")
         if watch_interval > 0:
@@ -2342,6 +2367,10 @@ async def add_resource(
         "API key needed); the server ingests the file automatically once received — you "
         "do NOT need to call add_resource again.\n"
         "\n"
+        "If the account requires upload approval, the upload answers HTTP 202 with "
+        '"status": "pending_approval" and an approval_id: the file is held, and it '
+        "becomes searchable only after an account administrator approves it.\n"
+        "\n"
         "If the Business Context Platform server sits behind a private gateway or reverse proxy that "
         "requires extra request headers (e.g. `openviking_name`, tenant/vault headers, "
         "or a gateway API key), those headers are enforced on every request including "
@@ -2364,6 +2393,48 @@ async def add_resource(
         )
 
     return prose
+
+
+# -- approvals -------------------------------------------------------------
+
+
+def _format_approval(record: Dict[str, Any]) -> str:
+    line = (
+        f"- {record.get('id')}: {record.get('source_name') or 'upload'} "
+        f"[{record.get('status')}] by {record.get('submitter_user_id')}"
+    )
+    if record.get("result_root_uri"):
+        line += f" -> {record['result_root_uri']}"
+    if record.get("decision_note"):
+        line += f" (note: {record['decision_note']})"
+    if record.get("error"):
+        line += f" (error: {record['error']})"
+    return line
+
+
+@_mcp_error_results()
+@mcp.tool(annotations=_READ_ONLY_TOOL_ANNOTATIONS)
+async def get_approval(approval_id: str = "", status: str = "") -> str:
+    """Check uploads held for approval.
+
+    When the account requires upload approval, add_resource answers "queued for
+    approval" instead of importing. Use this tool to follow up: pass the
+    approval_id to see one upload's status (pending, committed, rejected, ...),
+    or omit it to list recent uploads (administrators see the account, other
+    users see their own). Optional status filters the list, e.g. "pending".
+    Approving and rejecting happen in the Studio Approvals page or the API.
+    """
+    from openviking.approval.wiring import approval_service_for
+
+    ctx = _get_ctx()
+    approvals = approval_service_for(get_service())
+    if approval_id.strip():
+        return _format_approval(await approvals.get(ctx, approval_id.strip()))
+    page = await approvals.list(ctx, status=status.strip() or None, limit=20)
+    items = page.get("items") or []
+    if not items:
+        return "No uploads found for approval."
+    return "Uploads held for approval:\n" + "\n".join(_format_approval(i) for i in items)
 
 
 # -- add_skill -------------------------------------------------------------
