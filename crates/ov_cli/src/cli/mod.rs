@@ -1,6 +1,7 @@
 //! Command-line schema and command capability rules.
 
 mod admin;
+mod approvals;
 mod config;
 mod mcps;
 pub(crate) mod preprocess;
@@ -12,6 +13,7 @@ mod system;
 mod upload;
 
 pub(crate) use admin::AdminCommands;
+pub(crate) use approvals::ApprovalCommands;
 pub(crate) use config::{
     ConfigAddCustomArgs, ConfigAddOvServiceArgs, ConfigAddTarget, ConfigCommands, ConfigDeleteArgs,
     ConfigEditArgs,
@@ -1153,6 +1155,11 @@ pub(crate) enum Commands {
     Task {
         #[command(subcommand)]
         action: TaskCommands,
+    },
+    /// [Status] Review uploads held for approval
+    Approvals {
+        #[command(subcommand)]
+        action: ApprovalCommands,
     },
     /// [Version] Manage workspace snapshots (commit, restore, show, diff, log)
     Snapshot {

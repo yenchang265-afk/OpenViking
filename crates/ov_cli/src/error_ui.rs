@@ -426,6 +426,12 @@ fn contextual_help_command(command: &str) -> Option<String> {
             &["show", "validate", "switch"],
         )),
         "task" => Some(task_help_command(program, &tokens)),
+        "approvals" => Some(group_help_command(
+            program,
+            root,
+            tokens.get(2).copied(),
+            &["list", "show", "approve", "reject", "withdraw", "retry"],
+        )),
         "admin" => Some(group_help_command(
             program,
             root,

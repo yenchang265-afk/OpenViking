@@ -161,6 +161,7 @@ fn is_plain_help_group(command: &str) -> bool {
         command,
         "config"
             | "task"
+            | "approvals"
             | "admin"
             | "system"
             | "session"
@@ -328,6 +329,7 @@ fn is_top_level_server_command(command: &str) -> bool {
         command,
         "add-resource"
             | "add-skill"
+            | "approvals"
             | "ls"
             | "tree"
             | "mkdir"
