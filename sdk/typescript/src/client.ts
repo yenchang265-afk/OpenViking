@@ -13,6 +13,8 @@ import { uploadViaSession } from "./upload-session.js";
 import type {
   AddResourceOptions,
   AclSpec,
+  ApprovalListOptions,
+  ApproveUploadOptions,
   BatchAddMessagesOptions,
   BatchWriteOperation,
   BatchWriteOptions,
@@ -79,6 +81,14 @@ const mergeExtra = (
   return body;
 };
 const pathPart = (value: string): string => encodeURIComponent(value);
+/** Approval IDs are 32 lowercase hex characters. */
+const approvalPath = (approvalId: string, action = ""): string => {
+  const id = approvalId.trim();
+  if (!/^[0-9a-f]{32}$/.test(id)) {
+    throw new TypeError("approvalId must be 32 lowercase hex characters");
+  }
+  return `/api/v1/approvals/${id}${action ? `/${action}` : ""}`;
+};
 
 /** Normalize a short OpenViking URI to the canonical `viking://` form. */
 export const normalizeURI = (uri: string): string =>
@@ -1284,6 +1294,72 @@ export class OpenVikingClient {
       `/api/v1/tasks/${pathPart(taskId)}/cancel`,
     ) as Promise<JsonObject>;
   }
+  /** List uploads held for approval (the account for ADMIN/ROOT, otherwise your own). */
+  listApprovals(options: ApprovalListOptions = {}): Promise<JsonObject> {
+    return this.request("GET", "/api/v1/approvals", {
+      query: {
+        status: options.status,
+        submitter: options.submitter,
+        kind: options.kind,
+        cursor: options.cursor,
+        limit: options.limit,
+      },
+    }) as Promise<JsonObject>;
+  }
+  /** Count pending approvals. */
+  approvalSummary(): Promise<JsonObject> {
+    return this.request(
+      "GET",
+      "/api/v1/approvals/summary",
+    ) as Promise<JsonObject>;
+  }
+  /** Read one held upload. */
+  getApproval(approvalId: string): Promise<JsonObject> {
+    return this.request("GET", approvalPath(approvalId)) as Promise<JsonObject>;
+  }
+  /** Approve a held upload (ADMIN/ROOT); the import runs in the background. */
+  approveUpload(
+    approvalId: string,
+    options: ApproveUploadOptions = {},
+  ): Promise<JsonObject> {
+    return this.request("POST", approvalPath(approvalId, "approve"), {
+      body: compact({
+        note: options.note || undefined,
+        to: options.to || undefined,
+        tags: options.tags,
+      }),
+    }) as Promise<JsonObject>;
+  }
+  /** Reject a held upload with a reason (ADMIN/ROOT). */
+  rejectUpload(approvalId: string, note: string): Promise<JsonObject> {
+    return this.request("POST", approvalPath(approvalId, "reject"), {
+      body: { note },
+    }) as Promise<JsonObject>;
+  }
+  /** Withdraw your own pending upload. */
+  withdrawUpload(approvalId: string): Promise<JsonObject> {
+    return this.request(
+      "POST",
+      approvalPath(approvalId, "withdraw"),
+    ) as Promise<JsonObject>;
+  }
+  /** Re-run a failed import (ADMIN/ROOT). */
+  retryApproval(approvalId: string): Promise<JsonObject> {
+    return this.request(
+      "POST",
+      approvalPath(approvalId, "retry"),
+    ) as Promise<JsonObject>;
+  }
+  /** Approve or reject up to 100 uploads; returns a result or error per ID. */
+  decideApprovals(
+    approvalIds: string[],
+    action: "approve" | "reject",
+    note = "",
+  ): Promise<JsonObject> {
+    return this.request("POST", "/api/v1/approvals/batch", {
+      body: { ids: approvalIds, action, note },
+    }) as Promise<JsonObject>;
+  }
   /** List background tasks. */
   listTasks(options: TaskListOptions = {}): Promise<unknown[]> {
     return this.request("GET", "/api/v1/tasks", {
@@ -1402,7 +1478,12 @@ export class OpenVikingClient {
     );
   }
   /** Return up to limit commits for branch/paths, newest first, skipping offset matches. */
-  gitLog(branch = "main", limit = 20, paths?: string[], offset = 0): Promise<JsonObject[]> {
+  gitLog(
+    branch = "main",
+    limit = 20,
+    paths?: string[],
+    offset = 0,
+  ): Promise<JsonObject[]> {
     return this.request("GET", "/api/v1/snapshot/log", {
       query: { branch, limit, offset, paths },
     });

@@ -444,6 +444,21 @@ export interface PreflightAssetOptions {
   extra?: JsonObject;
 }
 /** Background task filters. */
+/** Filters for listing uploads held for approval. */
+export interface ApprovalListOptions {
+  status?: string;
+  submitter?: string;
+  kind?: string;
+  cursor?: string;
+  limit?: number;
+}
+/** Optional changes and message when approving a held upload. */
+export interface ApproveUploadOptions {
+  note?: string;
+  /** Store at this exact resource URI instead of the requested location. */
+  to?: string;
+  tags?: string[];
+}
 export interface TaskListOptions {
   taskType?: string;
   status?: string;
