@@ -40,6 +40,10 @@ vi.mock('#/features/connection/hooks/use-studio-service', () => ({
     provider: state.provider,
   }),
 }))
+vi.mock(
+  '#/features/workbench/approvals/components/approvals-nav-badge',
+  () => ({ ApprovalsNavBadge: () => null }),
+)
 vi.mock('#/features/connection/hooks/use-studio-capabilities', () => ({
   useStudioCapabilities: () => ({}),
 }))

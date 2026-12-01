@@ -7,6 +7,7 @@ import base64
 import inspect
 import mimetypes
 import os
+import re
 import tempfile
 from enum import Enum
 from pathlib import Path
@@ -107,8 +108,15 @@ ERROR_CODE_TO_EXCEPTION = {
     "EMBEDDING_FAILED": EmbeddingFailedError,
     "VLM_FAILED": VLMFailedError,
     "SESSION_EXPIRED": SessionExpiredError,
+    # Upload approval codes map to their general class; the specific code is kept.
+    "APPROVAL_STATE_CONFLICT": ConflictError,
+    "APPROVAL_REQUIRED": PermissionDeniedError,
+    "APPROVAL_QUOTA_EXCEEDED": ResourceExhaustedError,
     "UNKNOWN": OpenVikingError,
 }
+_SPECIFIC_CODES = frozenset(
+    {"APPROVAL_STATE_CONFLICT", "APPROVAL_REQUIRED", "APPROVAL_QUOTA_EXCEEDED"}
+)
 
 GATEWAY_MARKER_HEADER = "X-VikingBot-Gateway"
 GATEWAY_TOKEN_HEADER = "X-Gateway-Token"
@@ -710,6 +718,8 @@ class AsyncHTTPClient:
             exception = exc_class(message)
         if details is not None:
             exception.details.update(details)
+        if code in _SPECIFIC_CODES:
+            exception.code = code
         raise exception
 
     def _zip_directory(self, dir_path: str) -> str:
@@ -2147,6 +2157,93 @@ class AsyncHTTPClient:
 
     async def cancel_task(self, task_id: str) -> Dict[str, Any]:
         response = await self._request("POST", f"/api/v1/tasks/{task_id}/cancel")
+        return self._handle_response(response)
+
+    # ============= Approvals =============
+
+    @staticmethod
+    def _approval_path(approval_id: str, action: str = "") -> str:
+        approval_id = (approval_id or "").strip()
+        if not re.fullmatch(r"[0-9a-f]{32}", approval_id):
+            raise ValueError("approval_id must be 32 lowercase hex characters")
+        return f"/api/v1/approvals/{approval_id}" + (f"/{action}" if action else "")
+
+    async def list_approvals(
+        self,
+        status: Optional[str] = None,
+        submitter: Optional[str] = None,
+        kind: Optional[str] = None,
+        cursor: Optional[str] = None,
+        limit: int = 50,
+    ) -> Dict[str, Any]:
+        """List uploads held for approval: ``{"items": [...], "next_cursor": ...}``.
+
+        ADMIN and ROOT see the account; other users see their own uploads.
+        """
+        params: Dict[str, Any] = {"limit": limit}
+        for key, value in (
+            ("status", status),
+            ("submitter", submitter),
+            ("kind", kind),
+            ("cursor", cursor),
+        ):
+            if value:
+                params[key] = value
+        response = await self._request("GET", "/api/v1/approvals", params=params)
+        return self._handle_response(response)
+
+    async def approval_summary(self) -> Dict[str, Any]:
+        response = await self._request("GET", "/api/v1/approvals/summary")
+        return self._handle_response(response)
+
+    async def get_approval(self, approval_id: str) -> Dict[str, Any]:
+        response = await self._request("GET", self._approval_path(approval_id))
+        return self._handle_response(response)
+
+    async def approve_upload(
+        self,
+        approval_id: str,
+        note: str = "",
+        to: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Approve a held upload (ADMIN/ROOT); the import then runs in the background."""
+        body: Dict[str, Any] = {}
+        if note:
+            body["note"] = note
+        if to:
+            body["to"] = to
+        if tags is not None:
+            body["tags"] = tags
+        response = await self._request(
+            "POST", self._approval_path(approval_id, "approve"), json=body
+        )
+        return self._handle_response(response)
+
+    async def reject_upload(self, approval_id: str, note: str) -> Dict[str, Any]:
+        """Reject a held upload with a reason (ADMIN/ROOT); its staged files are deleted."""
+        response = await self._request(
+            "POST", self._approval_path(approval_id, "reject"), json={"note": note}
+        )
+        return self._handle_response(response)
+
+    async def withdraw_upload(self, approval_id: str) -> Dict[str, Any]:
+        response = await self._request("POST", self._approval_path(approval_id, "withdraw"))
+        return self._handle_response(response)
+
+    async def retry_approval(self, approval_id: str) -> Dict[str, Any]:
+        response = await self._request("POST", self._approval_path(approval_id, "retry"))
+        return self._handle_response(response)
+
+    async def decide_approvals(
+        self, approval_ids: List[str], action: str, note: str = ""
+    ) -> Dict[str, Any]:
+        """Approve or reject up to 100 uploads; returns a result or error per ID."""
+        response = await self._request(
+            "POST",
+            "/api/v1/approvals/batch",
+            json={"ids": list(approval_ids), "action": action, "note": note},
+        )
         return self._handle_response(response)
 
     async def list_tasks(
@@ -3631,6 +3728,51 @@ class SyncHTTPClient:
 
     def cancel_task(self, task_id: str) -> Dict[str, Any]:
         return run_async(self._async_client.cancel_task(task_id))
+
+    def list_approvals(
+        self,
+        status: Optional[str] = None,
+        submitter: Optional[str] = None,
+        kind: Optional[str] = None,
+        cursor: Optional[str] = None,
+        limit: int = 50,
+    ) -> Dict[str, Any]:
+        return run_async(
+            self._async_client.list_approvals(
+                status=status, submitter=submitter, kind=kind, cursor=cursor, limit=limit
+            )
+        )
+
+    def approval_summary(self) -> Dict[str, Any]:
+        return run_async(self._async_client.approval_summary())
+
+    def get_approval(self, approval_id: str) -> Dict[str, Any]:
+        return run_async(self._async_client.get_approval(approval_id))
+
+    def approve_upload(
+        self,
+        approval_id: str,
+        note: str = "",
+        to: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        return run_async(
+            self._async_client.approve_upload(approval_id, note=note, to=to, tags=tags)
+        )
+
+    def reject_upload(self, approval_id: str, note: str) -> Dict[str, Any]:
+        return run_async(self._async_client.reject_upload(approval_id, note))
+
+    def withdraw_upload(self, approval_id: str) -> Dict[str, Any]:
+        return run_async(self._async_client.withdraw_upload(approval_id))
+
+    def retry_approval(self, approval_id: str) -> Dict[str, Any]:
+        return run_async(self._async_client.retry_approval(approval_id))
+
+    def decide_approvals(
+        self, approval_ids: List[str], action: str, note: str = ""
+    ) -> Dict[str, Any]:
+        return run_async(self._async_client.decide_approvals(approval_ids, action, note=note))
 
     def list_tasks(
         self,

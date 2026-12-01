@@ -960,7 +960,11 @@ async def update_skill(
     _ctx: RequestContext = Depends(get_request_context),
 ):
     """Replace an existing agent skill with new content."""
+    from openviking.approval.guard import SKILL_HOLD_UNAVAILABLE, ensure_upload_not_gated
+    from openviking.approval.policy import ApprovalKind
+
     service = get_service()
+    await ensure_upload_not_gated(_ctx, ApprovalKind.SKILL, message=SKILL_HOLD_UNAVAILABLE)
     root_uri = await _require_skill(service, _ctx, skill_name, request.target_uri)
 
     data = request.data

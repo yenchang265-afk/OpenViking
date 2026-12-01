@@ -1,3 +1,4 @@
+import { ApprovalPolicySection } from '#/features/admin/account-configuration/approval-policy'
 import { EvolutionSettingRow } from '#/features/admin/account-configuration/experience-setting'
 import { useAppConnection } from '#/features/connection/hooks/use-app-connection'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +19,7 @@ export function OpenVikingConfigurationPage() {
           {t('modes.accountConfiguration', { account: connection.accountId })}
         </h2>
         <EvolutionSettingRow key={identityScopeKey} />
+        <ApprovalPolicySection key={`approval-${identityScopeKey}`} />
       </div>
     </section>
   )

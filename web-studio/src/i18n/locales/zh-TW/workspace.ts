@@ -113,6 +113,9 @@ const workspace = {
       requestLogs: {
         title: '請求日誌',
       },
+      approvals: {
+        title: '審核',
+      },
       monitoring: {
         title: '監控',
       },

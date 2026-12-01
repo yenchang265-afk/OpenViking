@@ -46,6 +46,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from openviking.approval.guard import ensure_writes_not_gated
 from openviking.core.path_variables import resolve_path_variables
 from openviking.core.retrieval_targets import default_target_directories
 from openviking.core.retrieval_types import SearchType
@@ -1855,6 +1856,7 @@ async def write(
     service = get_service()
     ctx = _get_ctx()
     uri = _resolve_mcp_workspace_uri(uri, ctx)
+    await ensure_writes_not_gated(ctx, [uri])
 
     result = await service.fs.write(
         uri=uri,
@@ -1897,6 +1899,7 @@ async def edit(
     service = get_service()
     ctx = _get_ctx()
     uri = _resolve_mcp_workspace_uri(uri, ctx)
+    await ensure_writes_not_gated(ctx, [uri])
 
     if not old_string:
         raise InvalidArgumentError("old_string must not be empty")
@@ -2055,6 +2058,32 @@ def _resource_add_error(result: Any) -> _MCPToolFailure | None:
         or "resource processing failed"
     )
     return _mcp_failure(f"Error adding resource: {detail}")
+
+
+def _approval_hold_message(result: Any) -> Optional[str]:
+    """Explain a held upload: accepted, but not searchable until an admin approves it.
+
+    Synchronous holds carry an ``approval_id``; asynchronous submissions only
+    carry a ``task_id`` (the approval_id appears in the task result once parsing
+    finishes), so branch on the ID that is actually present.
+    """
+    if not isinstance(result, dict):
+        return None
+    if result.get("status") != "pending_approval" and not result.get("approval_required"):
+        return None
+    approval_id = str(result.get("approval_id") or "")
+    if approval_id:
+        return (
+            f"Resource queued for approval (approval_id: {approval_id}). It is not "
+            "searchable until an account administrator approves it. Check it with "
+            f'get_approval(approval_id="{approval_id}").'
+        )
+    task_id = str(result.get("task_id") or "")
+    return (
+        f"Resource accepted and queued for approval (task_id: {task_id}). It is not "
+        "searchable until an account administrator approves it. Check it with "
+        "get_approval(), which lists your held uploads with their task IDs."
+    )
 
 
 @_mcp_error_results()
@@ -2218,6 +2247,9 @@ async def add_resource(
         error = _resource_add_error(result)
         if error is not None:
             return error
+        held = _approval_hold_message(result)
+        if held is not None:
+            return held
         root_uri = result.get("root_uri", "") if isinstance(result, dict) else ""
         if result.get("status") == "partial":
             return f"Resource partially imported: {root_uri}; failed_files={result.get('failed_files', [])}"
@@ -2271,6 +2303,9 @@ async def add_resource(
         error = _resource_add_error(result)
         if error is not None:
             return error
+        held = _approval_hold_message(result)
+        if held is not None:
+            return held
         root_uri = result.get("root_uri", "")
         task_id = result.get("task_id", "")
         if watch_interval > 0:
@@ -2339,6 +2374,11 @@ async def add_resource(
         "API key needed); the server ingests the file automatically once received — you "
         "do NOT need to call add_resource again.\n"
         "\n"
+        "If the account requires upload approval, the upload answers HTTP 202 with "
+        '"status": "pending_approval" and a task_id: the file is held, and it becomes '
+        "searchable only after an account administrator approves it. Follow up with "
+        "the get_approval tool.\n"
+        "\n"
         "If the Business Context Platform server sits behind a private gateway or reverse proxy that "
         "requires extra request headers (e.g. `openviking_name`, tenant/vault headers, "
         "or a gateway API key), those headers are enforced on every request including "
@@ -2361,6 +2401,64 @@ async def add_resource(
         )
 
     return prose
+
+
+# -- approvals -------------------------------------------------------------
+
+
+_APPROVAL_TEXT_LIMIT = 200
+
+
+def _quoted(value: Any) -> str:
+    """Submitter-controlled text, quoted and truncated so it reads as data."""
+    text = " ".join(str(value or "").split())
+    if len(text) > _APPROVAL_TEXT_LIMIT:
+        text = text[:_APPROVAL_TEXT_LIMIT] + "..."
+    return json.dumps(text, ensure_ascii=False)
+
+
+def _format_approval(record: Dict[str, Any]) -> str:
+    line = (
+        f"- {record.get('id')}: {_quoted(record.get('source_name') or 'upload')} "
+        f"[{record.get('status')}] by {record.get('submitter_user_id')}"
+    )
+    if record.get("task_id"):
+        line += f" task={record['task_id']}"
+    if record.get("result_root_uri"):
+        line += f" -> {record['result_root_uri']}"
+    if record.get("decision_note"):
+        line += f" note={_quoted(record['decision_note'])}"
+    if record.get("error"):
+        line += f" error={_quoted(record['error'])}"
+    return line
+
+
+@_mcp_error_results()
+@mcp.tool(annotations=_READ_ONLY_TOOL_ANNOTATIONS)
+async def get_approval(approval_id: str = "", status: str = "") -> str:
+    """Check uploads held for approval.
+
+    When the account requires upload approval, add_resource answers "queued for
+    approval" instead of importing. Use this tool to follow up: pass the
+    approval_id to see one upload's status (pending, committed, rejected, ...),
+    or omit it to list recent uploads (administrators see the account, other
+    users see their own). Optional status filters the list, e.g. "pending".
+    Approving and rejecting happen in the Studio Approvals page or the API.
+    """
+    from openviking.approval.wiring import approval_service_for
+
+    ctx = _get_ctx()
+    approvals = approval_service_for(get_service())
+    if approval_id.strip():
+        return _format_approval(await approvals.get(ctx, approval_id.strip()))
+    page = await approvals.list(ctx, status=status.strip() or None, limit=20)
+    items = page.get("items") or []
+    if not items:
+        return "No uploads found for approval."
+    text = "Uploads held for approval:\n" + "\n".join(_format_approval(i) for i in items)
+    if page.get("next_cursor"):
+        text += "\nMore uploads exist; filter by status to narrow the list."
+    return text
 
 
 # -- add_skill -------------------------------------------------------------

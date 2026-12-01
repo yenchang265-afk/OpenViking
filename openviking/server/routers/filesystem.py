@@ -7,6 +7,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Body, Depends, Query
 from pydantic import BaseModel
 
+from openviking.approval.guard import ensure_transfer_not_gated
 from openviking.core.namespace import canonical_user_root
 from openviking.core.path_variables import resolve_path_variables
 from openviking.core.uri_validation import validate_request_viking_uri
@@ -343,6 +344,7 @@ async def cp(
     )
     _reject_managed_tools_uri("cp", [from_uri, to_uri], _ctx)
     reject_generic_skill_mutation(to_uri, "cp")
+    await ensure_transfer_not_gated(_ctx, from_uri, to_uri)
     try:
         result = await service.fs.cp(
             from_uri,
@@ -387,6 +389,7 @@ async def mv(
     _reject_managed_tools_uri("mv", [from_uri, to_uri], _ctx)
     reject_generic_skill_mutation(from_uri, "mv")
     reject_generic_skill_mutation(to_uri, "mv")
+    await ensure_transfer_not_gated(_ctx, from_uri, to_uri)
     try:
         await service.fs.mv(from_uri, to_uri, ctx=_ctx)
     except AGFSNotFoundError:

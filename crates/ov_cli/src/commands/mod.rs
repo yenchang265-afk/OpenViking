@@ -1,5 +1,6 @@
 pub mod acl;
 pub mod admin;
+pub mod approvals;
 pub mod chat;
 pub mod compile;
 pub mod content;

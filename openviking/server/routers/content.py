@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import Response as FastAPIResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from openviking.approval.guard import ensure_writes_not_gated
 from openviking.core.namespace import (
     is_hidden_by_actor_peer_view,
     may_include_hidden_actor_peers,
@@ -307,6 +308,7 @@ async def write(
     """Write text content to a file (replace, append, or create) and refresh semantics/vectors."""
     service = get_service()
     uri = validate_request_viking_uri(resolve_path_variables(request.uri), _ctx)
+    await ensure_writes_not_gated(_ctx, [uri])
     execution = await run_operation(
         operation="content.write",
         telemetry=request.telemetry,
@@ -346,6 +348,7 @@ async def batch_write(
         operation["uri"] = validate_request_viking_uri(
             resolve_path_variables(operation["uri"]), _ctx
         )
+    await ensure_writes_not_gated(_ctx, [root_uri, *(op["uri"] for op in operations)])
     execution = await run_operation(
         operation="content.batch_write",
         telemetry=request.telemetry,

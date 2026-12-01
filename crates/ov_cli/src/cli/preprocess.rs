@@ -161,6 +161,7 @@ fn is_plain_help_group(command: &str) -> bool {
         command,
         "config"
             | "task"
+            | "approvals"
             | "admin"
             | "system"
             | "session"
@@ -192,6 +193,10 @@ pub(crate) fn pre_parse_requires_cli_config_file(args: &[OsString]) -> bool {
         "config" => config_command_requires_cli_config_file(&tokens),
         "language" | "version" => false,
         "task" => known_task_command_requires_config(&tokens),
+        "approvals" => matches!(
+            tokens.get(1).map(String::as_str),
+            Some("list" | "ls" | "show" | "approve" | "reject" | "withdraw" | "retry")
+        ),
         "admin" => tokens
             .get(1)
             .map(|token| is_admin_subcommand(token))

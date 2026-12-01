@@ -14,6 +14,8 @@ import asyncio
 from pathlib import Path
 from typing import Any, Optional
 
+from openviking.approval.guard import SKILL_HOLD_UNAVAILABLE, ensure_upload_not_gated
+from openviking.approval.policy import ApprovalKind
 from openviking.server.dependencies import get_service
 from openviking.server.identity import RequestContext
 from openviking.server.telemetry import run_operation
@@ -45,6 +47,8 @@ async def install_skills(
     ``target_uri`` must already be validated as a skill root by the caller.
     """
     service = get_service()
+    if not list_only:
+        await ensure_upload_not_gated(ctx, ApprovalKind.SKILL, message=SKILL_HOLD_UNAVAILABLE)
     async with resolve_skill_source(
         data,
         names=names,

@@ -443,6 +443,21 @@ export interface PreflightAssetOptions {
   authConfig?: AssetGitAuth;
   extra?: JsonObject;
 }
+/** Filters for listing uploads held for approval. */
+export interface ApprovalListOptions {
+  status?: string;
+  submitter?: string;
+  kind?: string;
+  cursor?: string;
+  limit?: number;
+}
+/** Optional changes and message when approving a held upload. */
+export interface ApproveUploadOptions {
+  note?: string;
+  /** Store at this exact resource URI instead of the requested location. */
+  to?: string;
+  tags?: string[];
+}
 /** Background task filters. */
 export interface TaskListOptions {
   taskType?: string;

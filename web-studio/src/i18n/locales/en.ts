@@ -1,4 +1,5 @@
 import activity from './en/activity'
+import approvals from './en/approvals'
 import arranger from './en/arranger'
 import compile from './en/compile'
 import dataManagement from './en/data-management'
@@ -14,6 +15,7 @@ import workspace from './en/workspace'
 
 const en = {
   studio,
+  approvals,
   onboarding,
   arranger,
   gateway,

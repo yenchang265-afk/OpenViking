@@ -15,6 +15,8 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import PlainTextResponse
 from fastapi.responses import Response as FastAPIResponse
 
+from openviking.approval.errors import ApprovalRequiredError
+from openviking.approval.guard import ensure_writes_not_gated
 from openviking.server.auth import get_request_context
 from openviking.server.dependencies import get_service
 from openviking.server.identity import RequestContext
@@ -321,6 +323,10 @@ async def put(
 
     service = get_service()
     uri = _resource_uri(normalized_path)
+    try:
+        await ensure_writes_not_gated(_ctx, [uri])
+    except ApprovalRequiredError as exc:
+        return _error(403, exc.message)
     stat = await _safe_stat(service, uri, _ctx)
 
     parent_stat = await _ensure_parent_directory(service, uri, _ctx)

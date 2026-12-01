@@ -1,4 +1,5 @@
 import activity from './zh-TW/activity'
+import approvals from './zh-TW/approvals'
 import arranger from './zh-TW/arranger'
 import compile from './zh-TW/compile'
 import dataManagement from './zh-TW/data-management'
@@ -14,6 +15,7 @@ import workspace from './zh-TW/workspace'
 
 const zhTW = {
   arranger,
+  approvals,
   studio,
   onboarding,
   gateway,

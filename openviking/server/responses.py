@@ -66,11 +66,15 @@ def response_from_result(
             content=content,
         )
 
-    return Response(
+    content = Response(
         status="ok",
         result=result,
         telemetry=telemetry,
     ).model_dump(exclude_none=True)
+    if isinstance(result, dict) and result.get("status") == "pending_approval":
+        # Accepted but held for approval: nothing is committed yet.
+        return JSONResponse(status_code=202, content=content)
+    return content
 
 
 def error_response(

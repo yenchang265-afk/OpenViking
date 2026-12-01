@@ -325,6 +325,9 @@ JSON 輸出 - 錯誤：
 | `UNAUTHENTICATED` | 401 | 缺少或無效的 API Key |
 | `PERMISSION_DENIED` | 403 | 許可權不足 |
 | `RESOURCE_EXHAUSTED` | 429 | 超出速率限制 |
+| `APPROVAL_REQUIRED` | 403 | 已開啟上傳審核，內容必須經過[審核清單](27-approvals.md) |
+| `APPROVAL_QUOTA_EXCEEDED` | 429 | 帳戶的待審暫存上限已滿 |
+| `APPROVAL_STATE_CONFLICT` | 409 | 審核紀錄的狀態已不允許此操作 |
 | `FAILED_PRECONDITION` | 412 | 前置條件不滿足 |
 | `CONFLICT` | 409 | 操作與正在進行的任務或已有狀態衝突 |
 | `DEADLINE_EXCEEDED` | 504 | 操作超時 |
@@ -379,6 +382,21 @@ JSON 輸出 - 錯誤：
 | DELETE | `/api/v1/fs` | 刪除資源 |
 | POST | `/api/v1/fs/cp` | 複製檔案或目錄及其向量記錄 |
 | POST | `/api/v1/fs/mv` | 移動或重新命名資源 |
+
+### [上傳審核](27-approvals.md)
+
+| 方法 | 路徑 | 說明 |
+|--------|------|-------------|
+| GET | `/api/v1/approvals` | 列出上傳審核紀錄（審核者：整個帳戶；其他人：自己的） |
+| GET | `/api/v1/approvals/summary` | 統計待審數量 |
+| GET | `/api/v1/approvals/{approval_id}` | 讀取單筆審核紀錄 |
+| GET | `/api/v1/approvals/{approval_id}/tree` | 列出上傳的暫存檔案 |
+| GET | `/api/v1/approvals/{approval_id}/content` | 預覽單一暫存檔案 |
+| POST | `/api/v1/approvals/{approval_id}/approve` | 核准並匯入上傳內容（ADMIN、ROOT） |
+| POST | `/api/v1/approvals/{approval_id}/reject` | 附備註退回上傳內容（ADMIN、ROOT） |
+| POST | `/api/v1/approvals/{approval_id}/withdraw` | 撤回自己的待審上傳 |
+| POST | `/api/v1/approvals/{approval_id}/retry` | 重新執行失敗的匯入（ADMIN、ROOT） |
+| POST | `/api/v1/approvals/batch` | 一次核准或退回最多 100 筆上傳 |
 
 ### [ACL](12-acl.md)
 

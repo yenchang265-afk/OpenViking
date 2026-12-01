@@ -23,6 +23,7 @@ import {
   PanelsTopLeftIcon,
   ScrollTextIcon,
   SearchIcon,
+  ShieldCheckIcon,
   SparklesIcon,
   WorkflowIcon,
 } from 'lucide-react'
@@ -109,6 +110,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: 'operations',
     titleKey: 'navigation.requestLogs.title',
     to: '/request-logs',
+  },
+  {
+    icon: ShieldCheckIcon,
+    id: 'approvals',
+    section: 'operations',
+    titleKey: 'navigation.approvals.title',
+    to: '/approvals',
   },
   {
     icon: ListChecksIcon,

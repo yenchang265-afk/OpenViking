@@ -18,7 +18,7 @@ identity and credentials.
 
 from __future__ import annotations
 
-from typing import ClassVar, Dict, List, Optional
+from typing import ClassVar, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, field_validator, model_validator
 
@@ -69,6 +69,48 @@ class AccountMcpToolsConfig(BaseModel):
                     )
             normalized[user_id] = sorted(set(tools))
         return normalized
+
+
+MAX_APPROVAL_EXEMPT_USERS = 1000
+
+
+class AccountApprovalConfig(BaseModel):
+    """Approve-before-persist policy for uploaded context.
+
+    When enabled, uploads by gated users are parsed into a private staging
+    area and become permanent only after an ADMIN or ROOT approves them.
+    ROOT is never gated. ``scope="non_admin"`` gates every role except ADMIN
+    and ROOT; ``scope="all"`` also gates ADMIN.
+    """
+
+    enabled: bool = RuntimeField(default=False)
+    scope: Literal["all", "non_admin"] = RuntimeField(default="non_admin")
+    exempt_users: List[str] = RuntimeField(default_factory=list)
+    gated_kinds: List[Literal["resource", "skill"]] = RuntimeField(
+        default_factory=lambda: ["resource", "skill"]
+    )
+    watch_refresh: Literal["auto", "gate"] = RuntimeField(default="auto")
+    allow_self_approval: bool = RuntimeField(default=False)
+    ttl_days: int = RuntimeField(default=7, ge=1, le=90)
+    max_pending_bytes: int = RuntimeField(default=5 * 1024**3, gt=0)
+
+    @field_validator("exempt_users")
+    @classmethod
+    def validate_exempt_users(cls, value: List[str]) -> List[str]:
+        if len(value) > MAX_APPROVAL_EXEMPT_USERS:
+            raise ValueError(
+                f"approval.exempt_users must not exceed {MAX_APPROVAL_EXEMPT_USERS} entries"
+            )
+        for user_id in value:
+            error = validate_user_id(user_id)
+            if error:
+                raise ValueError(error)
+        return sorted(set(value))
+
+    @field_validator("gated_kinds")
+    @classmethod
+    def normalize_gated_kinds(cls, value: List[str]) -> List[str]:
+        return sorted(set(value))
 
 
 class AccountMemoryConfig(BaseModel):
@@ -182,6 +224,7 @@ class AccountConfig(BaseModel):
     )
     acl: Optional[AccountAclSettings] = RuntimeField(default=None)
     mcp_tools: Optional[AccountMcpToolsConfig] = RuntimeField(default=None)
+    approval: Optional[AccountApprovalConfig] = RuntimeField(default=None)
 
     ttl: Optional[TTLConfig] = RuntimeField(default=None)
 

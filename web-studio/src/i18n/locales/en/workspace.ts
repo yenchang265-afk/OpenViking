@@ -115,6 +115,9 @@ const workspace = {
       requestLogs: {
         title: 'Request Logs',
       },
+      approvals: {
+        title: 'Approvals',
+      },
       monitoring: {
         title: 'Monitoring',
       },

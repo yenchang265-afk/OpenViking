@@ -28,6 +28,7 @@ export type ResourceUploadTaskStatus =
   | 'uploading'
   | 'processing'
   | 'success'
+  | 'pending_approval'
   | 'failed'
 
 export type ResourceUploadTask = {
@@ -388,7 +389,10 @@ export function ResourceUploadProvider({
       return
     }
 
-    if (remoteTask.status === 'success') {
+    if (
+      remoteTask.status === 'success' ||
+      remoteTask.status === 'pending_approval'
+    ) {
       scope.setRemoteState(remoteOwner, (prev) =>
         prev.taskId === remoteTask.serverTaskId
           ? { ...prev, phase: 'done', error: null }
@@ -447,7 +451,7 @@ export function ResourceUploadProvider({
       }
 
       scope.remoteCompletionCallbacks.delete(task.serverTaskId)
-      if (task.status === 'success') {
+      if (task.status === 'success' || task.status === 'pending_approval') {
         callbacks.onCompleted?.()
       } else {
         callbacks.onFailed?.()
@@ -470,11 +474,15 @@ export function ResourceUploadProvider({
       scope.notifiedServerTaskIds.add(task.serverTaskId)
       if (task.status === 'success') {
         toast.success(task.fileName)
+      } else if (task.status === 'pending_approval') {
+        toast.info(
+          `${task.fileName}: ${t('processingTasks.status.pendingApproval')}`,
+        )
       } else if (task.status === 'failed') {
         toast.error(task.errorMessage || task.fileName, { duration: 5000 })
       }
     }
-  }, [isSourceCurrent, scope, tasks])
+  }, [isSourceCurrent, scope, t, tasks])
 
   const activeTaskCount = React.useMemo(
     () => tasks.filter((task) => isUploadStatusActive(task.status)).length,

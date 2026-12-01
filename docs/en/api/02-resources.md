@@ -141,6 +141,8 @@ Resource incremental updates are implemented via the **Watch Task** mechanism:
 
 ## API Reference
 
+> **Upload approval.** When the account's upload approval policy gates the caller, `POST /api/v1/resources` answers HTTP 202 with `status: "pending_approval"` and an `approval_id` (or `approval_required: true` for `wait: false`), and nothing is imported until an administrator approves it. See [Approvals](27-approvals.md).
+
 ### add_resource
 
 Add a resource to the knowledge base. The SDK supports local files/directories, URLs, and other sources. Raw HTTP calls accept remote URLs through `path` or uploaded local files through `temp_file_id`. Uploaded content is a static snapshot, so it cannot be combined with `watch_interval > 0`.

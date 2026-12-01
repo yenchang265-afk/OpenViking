@@ -81,7 +81,15 @@ const SEARCH_CONTEXT: &[HelpCommand] = help_commands![
 ];
 
 const CONFIG_STATUS: &[HelpCommand] = help_commands![
-    "config", "language", "health", "status", "observer", "wait", "task", "version",
+    "config",
+    "language",
+    "health",
+    "status",
+    "observer",
+    "wait",
+    "task",
+    "approvals",
+    "version",
 ];
 
 const IMPORT_EXPORT_SESSIONS: &[HelpCommand] = help_commands![
@@ -996,6 +1004,28 @@ const COMMAND_HELP_SPECS: &[CommandHelpSpec] = &[
                 description: "Check backend health.",
             },
         ],
+    },
+    CommandHelpSpec {
+        path: &["approvals"],
+        purpose: "Review uploads held by the account's upload approval policy.",
+        examples: &[
+            HelpItem {
+                label: "ov approvals list --status pending",
+                description: "List uploads waiting for review.",
+            },
+            HelpItem {
+                label: "ov approvals approve <approval-id> --note \"ok\"",
+                description: "Approve and import an upload (ADMIN/ROOT).",
+            },
+            HelpItem {
+                label: "ov approvals reject <approval-id> --note \"reason\"",
+                description: "Reject an upload; its staged files are deleted.",
+            },
+        ],
+        next_steps: &[HelpItem {
+            label: "ov approvals show <approval-id>",
+            description: "Check whether an approved upload finished importing.",
+        }],
     },
     CommandHelpSpec {
         path: &["task"],

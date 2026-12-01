@@ -172,6 +172,23 @@ pub struct HttpClient {
     base: BaseClient,
 }
 
+/// Approval IDs are 32 lowercase hex characters; reject anything else before
+/// it reaches a URL path.
+fn approval_path_id(approval_id: &str) -> Result<&str> {
+    let trimmed = approval_id.trim();
+    if trimmed.len() == 32
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        Ok(trimmed)
+    } else {
+        Err(Error::Client(
+            "approval ID must be 32 lowercase hex characters".to_string(),
+        ))
+    }
+}
+
 impl HttpClient {
     pub fn new(
         base_url: impl Into<String>,
@@ -1587,6 +1604,51 @@ impl HttpClient {
         self.post(&path, &serde_json::json!({})).await
     }
 
+    // ============ Approval Methods ============
+
+    pub async fn list_approvals(
+        &self,
+        status: Option<&str>,
+        submitter: Option<&str>,
+        kind: Option<&str>,
+        cursor: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<serde_json::Value> {
+        let mut params: Vec<(String, String)> = Vec::new();
+        for (name, value) in [
+            ("status", status),
+            ("submitter", submitter),
+            ("kind", kind),
+            ("cursor", cursor),
+        ] {
+            if let Some(value) = value {
+                params.push((name.to_string(), value.to_string()));
+            }
+        }
+        if let Some(limit) = limit {
+            params.push(("limit".to_string(), limit.to_string()));
+        }
+        self.get("/api/v1/approvals", &params).await
+    }
+
+    pub async fn get_approval(&self, approval_id: &str) -> Result<serde_json::Value> {
+        let path = format!("/api/v1/approvals/{}", approval_path_id(approval_id)?);
+        self.get(&path, &[]).await
+    }
+
+    pub async fn decide_approval(
+        &self,
+        approval_id: &str,
+        action: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let path = format!(
+            "/api/v1/approvals/{}/{action}",
+            approval_path_id(approval_id)?
+        );
+        self.post(&path, body).await
+    }
+
     pub async fn list_tasks(
         &self,
         task_type: Option<&str>,
@@ -2962,5 +3024,19 @@ mod tests {
         });
 
         (format!("http://{addr}"), request_rx)
+    }
+}
+
+#[cfg(test)]
+mod approval_id_tests {
+    use super::approval_path_id;
+
+    #[test]
+    fn accepts_only_hex_ids() {
+        assert!(approval_path_id("0123456789abcdef0123456789abcdef").is_ok());
+        assert!(approval_path_id(" 0123456789abcdef0123456789abcdef ").is_ok());
+        assert!(approval_path_id("../../admin").is_err());
+        assert!(approval_path_id("0123456789ABCDEF0123456789ABCDEF").is_err());
+        assert!(approval_path_id("abc").is_err());
     }
 }

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as AgentExperienceRouteRouteImport } from './routes/agent-experience/route'
+import { Route as ApprovalsRouteRouteImport } from './routes/approvals/route'
 import { Route as ArrangerRouteRouteImport } from './routes/arranger/route'
 import { Route as ConfigRouteImport } from './routes/config'
 import { Route as DirectoryRouteRouteImport } from './routes/directory/route'
@@ -86,6 +87,11 @@ const AdminRouteRoute = AdminRouteRouteImport.update({
 const AgentExperienceRouteRoute = AgentExperienceRouteRouteImport.update({
   id: '/agent-experience',
   path: '/agent-experience',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApprovalsRouteRoute = ApprovalsRouteRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArrangerRouteRoute = ArrangerRouteRouteImport.update({
@@ -402,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/agent-experience': typeof AgentExperienceRouteRouteWithChildren
+  '/approvals': typeof ApprovalsRouteRoute
   '/arranger': typeof ArrangerRouteRoute
   '/directory': typeof DirectoryRouteRoute
   '/filesystem': typeof FilesystemRouteRoute
@@ -465,6 +472,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/approvals': typeof ApprovalsRouteRoute
   '/arranger': typeof ArrangerRouteRoute
   '/directory': typeof DirectoryRouteRoute
   '/filesystem': typeof FilesystemRouteRoute
@@ -526,6 +534,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/agent-experience': typeof AgentExperienceRouteRouteWithChildren
+  '/approvals': typeof ApprovalsRouteRoute
   '/arranger': typeof ArrangerRouteRoute
   '/directory': typeof DirectoryRouteRoute
   '/filesystem': typeof FilesystemRouteRoute
@@ -593,6 +602,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/agent-experience'
+    | '/approvals'
     | '/arranger'
     | '/directory'
     | '/filesystem'
@@ -656,6 +666,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/approvals'
     | '/arranger'
     | '/directory'
     | '/filesystem'
@@ -716,6 +727,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/agent-experience'
+    | '/approvals'
     | '/arranger'
     | '/directory'
     | '/filesystem'
@@ -782,6 +794,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   AgentExperienceRouteRoute: typeof AgentExperienceRouteRouteWithChildren
+  ApprovalsRouteRoute: typeof ApprovalsRouteRoute
   ArrangerRouteRoute: typeof ArrangerRouteRoute
   DirectoryRouteRoute: typeof DirectoryRouteRoute
   FilesystemRouteRoute: typeof FilesystemRouteRoute
@@ -833,6 +846,13 @@ declare module '@tanstack/react-router' {
       path: '/agent-experience'
       fullPath: '/agent-experience'
       preLoaderRoute: typeof AgentExperienceRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/approvals': {
+      id: '/approvals'
+      path: '/approvals'
+      fullPath: '/approvals'
+      preLoaderRoute: typeof ApprovalsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/arranger': {
@@ -1410,6 +1430,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRouteRoute: AdminRouteRouteWithChildren,
   AgentExperienceRouteRoute: AgentExperienceRouteRouteWithChildren,
+  ApprovalsRouteRoute: ApprovalsRouteRoute,
   ArrangerRouteRoute: ArrangerRouteRoute,
   DirectoryRouteRoute: DirectoryRouteRoute,
   FilesystemRouteRoute: FilesystemRouteRoute,

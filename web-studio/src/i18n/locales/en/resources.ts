@@ -338,6 +338,7 @@ const resources = {
         uploadingProgress: 'Uploading {{progress}}%',
         processing: 'Processing',
         success: 'Processed',
+        pendingApproval: 'Waiting for approval',
         failed: 'Processing failed',
       },
     },

@@ -2,8 +2,8 @@
 
 use crate::CliContext;
 use crate::cli::{
-    AttrsCommands, Commands, CompileCommands, McpCommands, SkillCommands, TaskCommands,
-    UploadCliOptions, WatchCommands,
+    ApprovalCommands, AttrsCommands, Commands, CompileCommands, McpCommands, SkillCommands,
+    TaskCommands, UploadCliOptions, WatchCommands,
 };
 use crate::commands;
 use crate::config;
@@ -377,6 +377,57 @@ pub(super) async fn dispatch(
         Commands::Wait => {
             let client = ctx.get_client();
             commands::system::wait(&client, ctx.output_format, ctx.compact).await
+        }
+        Commands::Approvals { action } => {
+            let client = ctx.get_client();
+            let (format, compact) = (ctx.output_format, ctx.compact);
+            match action {
+                ApprovalCommands::List {
+                    status,
+                    submitter,
+                    kind,
+                    cursor,
+                    limit,
+                } => {
+                    let filters = commands::approvals::ListFilters {
+                        status: status.as_deref(),
+                        submitter: submitter.as_deref(),
+                        kind: kind.as_deref(),
+                        cursor: cursor.as_deref(),
+                        limit,
+                    };
+                    commands::approvals::list(&client, filters, format, compact).await
+                }
+                ApprovalCommands::Show { approval_id } => {
+                    commands::approvals::show(&client, &approval_id, format, compact).await
+                }
+                ApprovalCommands::Approve {
+                    approval_id,
+                    note,
+                    to,
+                } => {
+                    commands::approvals::approve(
+                        &client,
+                        &approval_id,
+                        note.as_deref(),
+                        to.as_deref(),
+                        format,
+                        compact,
+                    )
+                    .await
+                }
+                ApprovalCommands::Reject { approval_id, note } => {
+                    commands::approvals::reject(&client, &approval_id, &note, format, compact).await
+                }
+                ApprovalCommands::Withdraw { approval_id } => {
+                    commands::approvals::action(&client, &approval_id, "withdraw", format, compact)
+                        .await
+                }
+                ApprovalCommands::Retry { approval_id } => {
+                    commands::approvals::action(&client, &approval_id, "retry", format, compact)
+                        .await
+                }
+            }
         }
         Commands::Task { action } => match action {
             TaskCommands::Status { task_id } => {

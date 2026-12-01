@@ -3,6 +3,7 @@ import type { NavItem, NavSubItem } from '#/app/navigation/workbench-navigation'
 import { StudioHeader } from '#/app/layouts/studio-header'
 import { StudioManagementNavigation } from '#/app/navigation/studio-management-navigation'
 import { shouldShowGatewayNavigation } from '#/app/navigation/visibility'
+import { ApprovalsNavBadge } from '#/features/workbench/approvals/components/approvals-nav-badge'
 import {
   NAV_ITEMS,
   NAV_SECTIONS,
@@ -223,6 +224,9 @@ export function StudioLayout({ children }: { children: React.ReactNode }) {
                                   <Icon />
                                   <span>{title}</span>
                                 </SidebarMenuButton>
+                                {item.id === 'approvals' ? (
+                                  <ApprovalsNavBadge />
+                                ) : null}
                               </SidebarMenuItem>
                             )
                           })}
