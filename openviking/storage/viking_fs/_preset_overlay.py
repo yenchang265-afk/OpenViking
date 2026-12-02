@@ -15,7 +15,7 @@ written into it.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional
 
 from openviking.core.context import ContextLevel
 from openviking.pyagfs.async_client import AsyncAGFSClient
@@ -116,6 +116,38 @@ def _sorted_entries(
 def _page(items: List[Any], offset: int, limit: Optional[int]) -> List[Any]:
     items = items[offset:] if offset else items
     return items if limit is None else items[:limit]
+
+
+def _window(offset: int, limit: Optional[int]) -> Optional[int]:
+    """How many leading entries one page needs from storage."""
+    return None if limit is None else offset + limit
+
+
+def _merge_window(
+    real: List[Dict[str, Any]],
+    added: List[Dict[str, Any]],
+    order: Callable[[List[Dict[str, Any]]], List[Dict[str, Any]]],
+    offset: int,
+    limit: Optional[int],
+) -> List[Dict[str, Any]]:
+    """Merge virtual entries into the stored prefix and return one page.
+
+    ``real`` holds the first ``offset + limit`` stored entries, in the same
+    order ``order`` produces. When storage had more, a virtual entry sorting
+    after the last stored one may still have unread stored entries before it
+    (or be stored itself), so the merged list is cut there. The cut list still
+    holds at least ``offset + limit`` entries, and every page is a slice of
+    one global order.
+    """
+    if not added:
+        return _page(real, offset, limit)
+    merged = order([*real, *added])
+    window = _window(offset, limit)
+    if window is not None and real and len(real) >= window:
+        last = real[-1]
+        cut = next(index for index, entry in enumerate(merged) if entry is last)
+        merged = merged[: cut + 1]
+    return _page(merged, offset, limit)
 
 
 class PresetOverlayAGFSClient(AsyncAGFSClient):
@@ -247,13 +279,9 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             )
         user_root, rel = split
         child_dirs = _preset_children(rel)
-        try:
-            if child_dirs or not rel:
-                entries = await super().ls(
-                    path, sort_by=sort_by, sort_order=sort_order, fs_ctx=fs_ctx
-                )
-            else:
-                # A leaf preset directory may hold many files: page in storage.
+        if rel and not child_dirs:
+            # A leaf preset directory may hold many files: keep paging in storage.
+            try:
                 return await super().ls(
                     path,
                     offset=offset,
@@ -262,26 +290,49 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                     sort_order=sort_order,
                     fs_ctx=fs_ctx,
                 )
+            except Exception as exc:
+                if not is_not_found_error(exc):
+                    raise
+                mod_time = await self._anchor_mod_time(user_root)
+                if mod_time is None:
+                    raise
+                summaries = [
+                    self._summary_info(user_root, rel, n, mod_time) for n in _SUMMARY_LEVELS
+                ]
+                return _page(_sorted_entries(summaries, sort_by, sort_order), offset, limit)
+
+        window = _window(offset, limit)
+        try:
+            real = await super().ls(
+                path, limit=window, sort_by=sort_by, sort_order=sort_order, fs_ctx=fs_ctx
+            )
         except Exception as exc:
             if not rel or not is_not_found_error(exc):
                 raise
             if await self._anchor_mod_time(user_root) is None:
                 raise
-            entries = []
-
-        present = {entry.get("name") for entry in entries}
+            real = []
+        present = {entry.get("name") for entry in real}
         missing_dirs = [name for name in child_dirs if name not in present]
         missing_summaries = [name for name in _SUMMARY_LEVELS if name not in present] if rel else []
-        if not missing_dirs and not missing_summaries:
-            return _page(entries, offset, limit)
-        mod_time = await self._anchor_mod_time(user_root)
-        if mod_time is None:
-            return _page(entries, offset, limit)
-        added = [_dir_info(name, mod_time) for name in missing_dirs] + [
-            _file_info(name, len(_summary_bytes(user_root, rel, name)), mod_time)
-            for name in missing_summaries
-        ]
-        return _page(_sorted_entries([*entries, *added], sort_by, sort_order), offset, limit)
+        added: List[Dict[str, Any]] = []
+        if missing_dirs or missing_summaries:
+            mod_time = await self._anchor_mod_time(user_root)
+            if mod_time is not None:
+                added = [_dir_info(name, mod_time) for name in missing_dirs] + [
+                    self._summary_info(user_root, rel, name, mod_time) for name in missing_summaries
+                ]
+        return _merge_window(
+            real,
+            added,
+            lambda entries: _sorted_entries(entries, sort_by, sort_order),
+            offset,
+            limit,
+        )
+
+    @staticmethod
+    def _summary_info(user_root: str, rel: Rel, filename: str, mod_time: str) -> Dict[str, Any]:
+        return _file_info(filename, len(_summary_bytes(user_root, rel, filename)), mod_time)
 
     async def tree_directory(
         self,
@@ -314,10 +365,10 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             )
         base = path.rstrip("/")
         try:
-            entries = await super().tree_directory(
+            real = await super().tree_directory(
                 path,
                 show_hidden,
-                None,
+                _window(offset, node_limit),
                 level_limit,
                 sort_by=sort_by,
                 sort_order=sort_order,
@@ -329,33 +380,19 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                 raise
             if await self._anchor_mod_time(split[0]) is None:
                 raise
-            entries = []
+            real = []
 
-        if split is not None:
-            user_roots = [split[0]]
-        else:
-            user_roots = [
-                entry["path"].rstrip("/")
-                for entry in entries
-                if entry.get("info", {}).get("isDir") and "/" not in entry.get("rel_path", "")
-            ]
-        present = {entry["path"].rstrip("/") for entry in entries}
+        present = {entry["path"].rstrip("/") for entry in real}
         added: List[Dict[str, Any]] = []
-        for user_root in user_roots:
-            candidates = self._tree_candidates(
+        for user_root, mod_time in await self._tree_user_roots(split, real):
+            for candidate_path, rel, filename in self._tree_candidates(
                 user_root, base, present, level_limit, show_hidden, directories_only
-            )
-            if not candidates:
-                continue
-            mod_time = await self._anchor_mod_time(user_root)
-            if mod_time is None:
-                continue
-            for candidate_path, rel, filename in candidates:
+            ):
                 name = candidate_path.rsplit("/", 1)[-1]
                 info = (
                     _dir_info(name, mod_time)
                     if filename is None
-                    else _file_info(name, len(_summary_bytes(user_root, rel, filename)), mod_time)
+                    else self._summary_info(user_root, rel, filename, mod_time)
                 )
                 added.append(
                     {
@@ -365,9 +402,27 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                         "extra": {},
                     }
                 )
-        if not added:
-            return _page(entries, offset, node_limit)
-        return _page(_dfs_order(base, [*entries, *added], sort_by, sort_order), offset, node_limit)
+        return _merge_window(
+            real,
+            added,
+            lambda entries: _dfs_order(base, entries, sort_by, sort_order),
+            offset,
+            node_limit,
+        )
+
+    async def _tree_user_roots(
+        self, split: Optional[tuple[str, Rel]], real: List[Dict[str, Any]]
+    ) -> List[tuple[str, str]]:
+        """(user root, modTime) pairs whose preset directories the tree may show."""
+        if split is not None:
+            mod_time = await self._anchor_mod_time(split[0])
+            return [] if mod_time is None else [(split[0], mod_time)]
+        # Users container: only user roots inside the read window.
+        return [
+            (entry["path"].rstrip("/"), str(entry["info"].get("modTime", "")))
+            for entry in real
+            if entry.get("info", {}).get("isDir") and "/" not in entry.get("rel_path", "")
+        ]
 
     async def glob_directory(
         self,

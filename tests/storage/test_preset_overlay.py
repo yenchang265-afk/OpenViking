@@ -27,6 +27,7 @@ class FakeRagfs:
 
     def __init__(self, files: dict[str, bytes]):
         self.files = dict(files)
+        self.calls: list[tuple[str, str, int, int | None]] = []
 
     def _is_dir(self, path: str) -> bool:
         prefix = path.rstrip("/") + "/"
@@ -69,6 +70,7 @@ class FakeRagfs:
         return entries
 
     def ls(self, path, ctx=None, offset=0, limit=None, sort_by=None, sort_order="asc"):
+        self.calls.append(("ls", path, offset, limit))
         entries = self._children(path)
         return entries[offset:] if limit is None else entries[offset : offset + limit]
 
@@ -92,6 +94,7 @@ class FakeRagfs:
         directories_only=False,
         ctx=None,
     ):
+        self.calls.append(("tree", path, offset, node_limit))
         base = path.rstrip("/")
         out: list[dict] = []
 
@@ -270,3 +273,56 @@ async def test_glob_in_virtual_dir_matches_nothing():
     page = await fs.glob_directory(f"{ROOT}/memories/cases", "*.md")
 
     assert page == {"entries": [], "next_token": None}
+
+
+def _many_users_fs(users: int) -> PresetOverlayAGFSClient:
+    files = {}
+    for index in range(users):
+        home = f"/local/acme/user/u{index:02d}"
+        files[f"{home}/.abstract.md"] = b"a"
+        files[f"{home}/memories/soul.md"] = b"soul"
+        files[f"{home}/sessions/s{index}/messages.jsonl"] = b"{}"
+    return PresetOverlayAGFSClient(FakeRagfs(files))
+
+
+async def _all_pages(read_page, page_size: int) -> list:
+    entries, offset = [], 0
+    while True:
+        page = await read_page(offset, page_size)
+        entries.extend(page)
+        if len(page) < page_size:
+            return entries
+        offset += len(page)
+
+
+async def test_tree_pages_match_unpaged_tree_and_read_bounded_prefixes():
+    fs = _many_users_fs(12)
+    container = "/local/acme/user"
+
+    unpaged = await fs.tree_directory(container, level_limit=3)
+    fs._client.calls.clear()
+    paged = await _all_pages(
+        lambda offset, size: fs.tree_directory(
+            container, level_limit=3, offset=offset, node_limit=size
+        ),
+        7,
+    )
+
+    assert [e["rel_path"] for e in paged] == [e["rel_path"] for e in unpaged]
+    tree_calls = [call for call in fs._client.calls if call[0] == "tree"]
+    assert tree_calls and all(limit is not None for *_, limit in tree_calls)
+    # Each page reads at most the window it serves, never the whole subtree.
+    assert max(limit for *_, limit in tree_calls) < len(unpaged) + 7
+    assert tree_calls[0][3] == 7
+
+
+async def test_ls_pages_match_unpaged_listing_and_read_bounded_prefixes():
+    fs = _fs({f"{ROOT}/notes/{index}.md": b"x" for index in range(3)})
+
+    unpaged = await fs.ls(ROOT)
+    fs._client.calls.clear()
+    paged = await _all_pages(lambda offset, size: fs.ls(ROOT, offset=offset, limit=size), 2)
+
+    assert [e["name"] for e in paged] == [e["name"] for e in unpaged]
+    ls_limits = [limit for kind, path, _, limit in fs._client.calls if kind == "ls"]
+    assert ls_limits and None not in ls_limits
