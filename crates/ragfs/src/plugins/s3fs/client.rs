@@ -15,7 +15,8 @@ use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use aws_sdk_s3::Client;
 use bytes::Bytes;
 use futures::stream::{self, StreamExt, TryStreamExt};
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::future::Future;
 use std::io::SeekFrom;
@@ -399,6 +400,43 @@ fn decode_hex_nibble(byte: u8) -> Option<u8> {
         b'a'..=b'f' => Some(byte - b'a' + 10),
         _ => None,
     }
+}
+
+/// One page of raw keys from ListObjectsV2.
+struct KeysPage {
+    keys: Vec<String>,
+    /// Last key of this page when more keys follow.
+    next_start_after: Option<String>,
+}
+
+/// Add every directory key under `prefix` that `keys` name or imply: marker keys
+/// themselves and each intermediate folder of an object key.
+fn collect_directory_keys<'a>(
+    prefix: &str,
+    keys: impl IntoIterator<Item = &'a String>,
+    directories: &mut BTreeSet<String>,
+) {
+    for key in keys {
+        let Some(relative) = key.strip_prefix(prefix) else {
+            continue;
+        };
+        for (index, _) in relative.match_indices('/') {
+            directories.insert(format!("{prefix}{}", &relative[..=index]));
+        }
+    }
+}
+
+/// Group directory keys by depth, deepest first, so a folder is only deleted
+/// after everything inside it.
+fn directory_keys_deepest_first(directories: BTreeSet<String>) -> Vec<Vec<String>> {
+    let mut by_depth: BTreeMap<Reverse<usize>, Vec<String>> = BTreeMap::new();
+    for key in directories {
+        by_depth
+            .entry(Reverse(key.matches('/').count()))
+            .or_default()
+            .push(key);
+    }
+    by_depth.into_values().collect()
 }
 
 /// Directory marker mode
@@ -1654,47 +1692,86 @@ impl S3Client {
             format!("{}/", dir_key)
         };
 
-        // List and delete all objects under prefix
+        // Delete objects page by page, but keep every directory key (markers and
+        // the folders implied by object keys) for last. Stores with real folders,
+        // such as SeaweedFS, ignore deleting a `dir/` marker while the folder still
+        // holds objects and then keep the empty folder visible.
+        let mut directories = BTreeSet::new();
+        let mut start_after: Option<String> = None;
         loop {
-            // Scoped so the slot is released before delete_objects takes its own.
-            let listed = {
-                let _slot = self.acquire_slot().await?;
-                self.client
-                    .list_objects_v2()
-                    .bucket(&self.bucket)
-                    .prefix(&prefix)
-                    .max_keys(1000)
-                    .customize()
-                    .config_override(self.resilience.metadata_override())
-                    .send()
-                    .await
-            };
-            let resp = listed.map_err(|e| {
+            let page = self.list_keys_page(&prefix, start_after.take()).await?;
+            let (markers, files): (Vec<String>, Vec<String>) =
+                page.keys.into_iter().partition(|key| key.ends_with('/'));
+            collect_directory_keys(&prefix, markers.iter().chain(&files), &mut directories);
+            self.delete_objects(&files).await?;
+            match page.next_start_after {
+                Some(key) => start_after = Some(key),
+                None => break,
+            }
+        }
+
+        // The directory's own key, unless it is the bare bucket root.
+        if prefix != "/" {
+            directories.insert(prefix);
+        }
+        for level in directory_keys_deepest_first(directories) {
+            self.delete_objects(&level).await?;
+        }
+        Ok(())
+    }
+
+    /// List every key under `prefix`, directory markers included.
+    pub async fn list_all_keys(&self, prefix: &str) -> Result<Vec<String>> {
+        let mut keys = Vec::new();
+        let mut start_after: Option<String> = None;
+        loop {
+            let page = self.list_keys_page(prefix, start_after.take()).await?;
+            keys.extend(page.keys);
+            match page.next_start_after {
+                Some(key) => start_after = Some(key),
+                None => return Ok(keys),
+            }
+        }
+    }
+
+    /// One ListObjectsV2 page of raw keys under `prefix`, without a delimiter.
+    ///
+    /// Pages by `start_after` (the last key seen) rather than a continuation
+    /// token, so deleting the listed keys between pages is safe on every store.
+    async fn list_keys_page(&self, prefix: &str, start_after: Option<String>) -> Result<KeysPage> {
+        let _slot = self.acquire_slot().await?;
+        let resp = self
+            .client
+            .list_objects_v2()
+            .bucket(&self.bucket)
+            .prefix(prefix)
+            .max_keys(1000)
+            .set_start_after(start_after)
+            .customize()
+            .config_override(self.resilience.metadata_override())
+            .send()
+            .await
+            .map_err(|e| {
                 format_sdk_s3_error(
                     "ListObjectsV2",
                     &format!("bucket={} prefix={prefix}", self.bucket),
                     &e,
                 )
             })?;
-
-            let contents = resp.contents();
-            if contents.is_empty() {
-                break;
-            }
-
-            let keys: Vec<String> = contents
-                .iter()
-                .filter_map(|obj: &aws_sdk_s3::types::Object| obj.key().map(|k| k.to_string()))
-                .collect();
-
-            self.delete_objects(&keys).await?;
-
-            if contents.len() < 1000 {
-                break;
-            }
-        }
-
-        Ok(())
+        let keys: Vec<String> = resp
+            .contents()
+            .iter()
+            .filter_map(|obj| obj.key().map(str::to_string))
+            .collect();
+        let next_start_after = if resp.is_truncated().unwrap_or(false) {
+            keys.last().cloned()
+        } else {
+            None
+        };
+        Ok(KeysPage {
+            keys,
+            next_start_after,
+        })
     }
 
     /// Create a directory marker object
@@ -1728,6 +1805,44 @@ mod tests {
     use super::*;
     use crate::core::Error;
     use aws_sdk_s3::error::{ConnectorError, ErrorMetadata, ProvideErrorMetadata};
+
+    fn strings(keys: &[&str]) -> Vec<String> {
+        keys.iter().map(|k| k.to_string()).collect()
+    }
+
+    #[test]
+    fn directory_keys_include_markers_and_implied_folders() {
+        let keys = strings(&["ov/d/", "ov/d/a.md", "ov/d/sub/deep/b.md", "ov/d/empty/"]);
+        let mut directories = BTreeSet::new();
+        collect_directory_keys("ov/d/", &keys, &mut directories);
+        assert_eq!(
+            directories.into_iter().collect::<Vec<_>>(),
+            strings(&["ov/d/empty/", "ov/d/sub/", "ov/d/sub/deep/"])
+        );
+    }
+
+    #[test]
+    fn directory_keys_ignore_keys_outside_the_prefix() {
+        let keys = strings(&["ov/other/x/y.md"]);
+        let mut directories = BTreeSet::new();
+        collect_directory_keys("ov/d/", &keys, &mut directories);
+        assert!(directories.is_empty());
+    }
+
+    #[test]
+    fn directory_keys_are_grouped_deepest_first() {
+        let directories: BTreeSet<String> = strings(&["ov/d/", "ov/d/a/", "ov/d/b/", "ov/d/a/x/"])
+            .into_iter()
+            .collect();
+        assert_eq!(
+            directory_keys_deepest_first(directories),
+            vec![
+                strings(&["ov/d/a/x/"]),
+                strings(&["ov/d/a/", "ov/d/b/"]),
+                strings(&["ov/d/"]),
+            ]
+        );
+    }
 
     #[derive(Debug)]
     struct FakeServiceError {

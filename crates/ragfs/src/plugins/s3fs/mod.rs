@@ -912,31 +912,26 @@ impl FileSystem for S3FileSystem {
         // Directory rename: copy all children + delete originals
         if self.client.directory_exists(&old_normalized).await? {
             let old_prefix = format!("{}/", self.client.build_key(&old_normalized));
-            let new_prefix_base = self.client.build_key(&new_normalized);
+            let new_prefix = format!("{}/", self.client.build_key(&new_normalized));
+            let marker_data = self.client.marker_mode().marker_data();
 
-            // List all objects under old prefix
-            let listing = self.client.list_objects(&old_prefix, None).await?;
-
-            // Copy directory marker
-            let old_dir_key = format!("{}/", self.client.build_key(&old_normalized));
-            let new_dir_key = format!("{}/", new_prefix_base);
-
-            if self.client.head_object(&old_dir_key).await?.is_some() {
-                self.client.copy_object(&old_dir_key, &new_dir_key).await?;
+            // Raw listing, markers included, so empty subdirectories move too.
+            for key in self.client.list_all_keys(&old_prefix).await? {
+                let relative = key.strip_prefix(&old_prefix).unwrap_or(&key);
+                let new_key = format!("{new_prefix}{relative}");
+                if key.ends_with('/') {
+                    // Write markers instead of copying them: SeaweedFS answers
+                    // HEAD/LIST for a folder's `dir/` key but CopyObject on it fails.
+                    if let Some(data) = &marker_data {
+                        self.client.put_object(&new_key, data.clone()).await?;
+                    }
+                } else {
+                    self.client.copy_object(&key, &new_key).await?;
+                }
             }
 
-            // Copy all children
-            for obj in &listing.files {
-                let relative = obj.key.strip_prefix(&old_prefix).unwrap_or(&obj.key);
-                let new_key = format!("{}/{}", new_prefix_base, relative);
-                self.client.copy_object(&obj.key, &new_key).await?;
-            }
-
-            // Delete old directory
+            // Removes the old objects first and the old directory keys last.
             self.client.delete_directory(&old_normalized).await?;
-
-            // Also delete the old directory marker
-            let _ = self.client.delete_object(&old_dir_key).await;
 
             // Invalidate caches
             self.dir_cache.invalidate_prefix(&old_normalized).await;
