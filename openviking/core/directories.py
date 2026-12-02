@@ -298,7 +298,9 @@ class DirectoryInitializer:
             (*account_children, *user_children),
             lease_ref=lease_ref,
         )
-        memory_count = await self._initialize_user_contents(user_root, lease_ref=lease_ref)
+        memory_count = await self._initialize_user_contents(
+            user_root, _created_root(created, user_root), lease_ref=lease_ref
+        )
         user_count = sum(target.scope == "user" for target in created)
         return len(created) - user_count, user_count + memory_count
 
@@ -324,37 +326,26 @@ class DirectoryInitializer:
         created = await self._initialize_directory_trees(
             (user_root,), user_children, lease_ref=lease_ref
         )
-        memory_count = await self._initialize_user_contents(user_root, lease_ref=lease_ref)
+        memory_count = await self._initialize_user_contents(
+            user_root, _created_root(created, user_root), lease_ref=lease_ref
+        )
         return len(created) + memory_count
 
     async def _initialize_user_contents(
-        self, user_root: _DirectoryTarget, *, lease_ref: Any = None
+        self, user_root: _DirectoryTarget, root_created: bool, *, lease_ref: Any = None
     ) -> int:
+        """Write the user's starter files and count the provisioned memory directories.
+
+        Memory directories are preset, so VikingFS serves them without storing
+        anything; memory updates index the summaries derived from their content.
+        """
         ctx = user_root.ctx
-        directories = [
-            _DirectoryTarget(
-                uri=f"{user_root.uri}/{parent.path}/{child.path}",
-                parent_uri=f"{user_root.uri}/{parent.path}",
-                definition=child,
-                scope=user_root.scope,
-                ctx=ctx,
-            )
-            for parent in user_root.definition.children
-            for child in parent.children
-        ]
-        # Seed browsing descriptions here. Memory updates index the summaries derived from content.
-        results = await asyncio.gather(
-            *(self._ensure_agfs_directory(target, lease_ref=lease_ref) for target in directories),
-            return_exceptions=True,
-        )
-        created, error = self._partition_directory_results(results)
-        if error is not None:
-            raise error
+        memory_directories = sum(len(parent.children) for parent in user_root.definition.children)
         viking_fs = self._get_viking_fs()
         await ensure_agent_file(viking_fs, ctx, lease_ref=lease_ref)
         if self.user_config_defaults.preset_global_policy:
             await ensure_global_policy_file(viking_fs, ctx, lease_ref=lease_ref)
-        return len(created)
+        return memory_directories if root_created else 0
 
     async def _initialize_directory_trees(
         self,
@@ -370,16 +361,49 @@ class DirectoryInitializer:
         )
         created, error = self._partition_directory_results(results)
         if error is None:
+            stored = [target for target in children if not _is_virtual_user_directory(target)]
             results = await asyncio.gather(
-                *(self._ensure_agfs_directory(target, lease_ref=lease_ref) for target in children),
+                *(self._ensure_agfs_directory(target, lease_ref=lease_ref) for target in stored),
                 return_exceptions=True,
             )
             created_children, error = self._partition_directory_results(results)
             created.extend(created_children)
+            if error is None:
+                created.extend(await self._provision_virtual_directories(children, created))
         await self._ensure_directory_l0_l1_vectors(created)
         if error is not None:
             raise error
         return created
+
+    async def _provision_virtual_directories(
+        self, children: Sequence[_DirectoryTarget], created: Sequence[_DirectoryTarget]
+    ) -> list[_DirectoryTarget]:
+        """Preset subdirectories of user roots created in this batch, for vector seeding.
+
+        They are not written: VikingFS serves preset user directories from code.
+        Their vectors use any stored summary, otherwise the built-in text.
+        """
+        new_roots = {target.uri for target in created if target.scope == "user"}
+        targets = [
+            target
+            for target in children
+            if _is_virtual_user_directory(target) and target.parent_uri in new_roots
+        ]
+        return list(await asyncio.gather(*(self._with_stored_texts(t) for t in targets)))
+
+    async def _with_stored_texts(self, target: _DirectoryTarget) -> _DirectoryTarget:
+        viking_fs = self._get_viking_fs()
+        texts = {}
+        for name, default in (
+            ("abstract", target.definition.abstract),
+            ("overview", target.definition.overview),
+        ):
+            try:
+                raw = await viking_fs.read_file(f"{target.uri}/.{name}.md", ctx=target.ctx)
+                texts[name] = body_for_preview(raw)
+            except (FileNotFoundError, NotFoundError, AbstractOverviewFormatError):
+                texts[name] = default
+        return replace(target, definition=replace(target.definition, **texts))
 
     @staticmethod
     def _account_directory_targets(
@@ -594,6 +618,15 @@ class DirectoryInitializer:
         if scope in {"user", "session"}:
             return user_space_fragment(ctx)
         return ""
+
+
+def _is_virtual_user_directory(target: _DirectoryTarget) -> bool:
+    """Preset directories below a user root are served by VikingFS, never stored."""
+    return target.scope == "user" and target.parent_uri != "viking://user"
+
+
+def _created_root(created: Sequence[_DirectoryTarget], user_root: _DirectoryTarget) -> bool:
+    return any(target.uri == user_root.uri for target in created)
 
 
 def preset_directory_uris(ctx: RequestContext) -> frozenset[str]:

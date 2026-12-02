@@ -37,7 +37,6 @@ from openviking.core.namespace import (
     may_include_hidden_actor_peers,
 )
 from openviking.core.retrieval_targets import resolve_retrieval_targets
-from openviking.pyagfs import AsyncAGFSClient
 from openviking.pyagfs.exceptions import (
     AGFSClientError,
     AGFSDirectoryNotEmptyError,
@@ -75,6 +74,7 @@ from openviking.storage.viking_fs._base import (
 )
 from openviking.storage.viking_fs._grep import _GrepMixin
 from openviking.storage.viking_fs._ops import _OpsMixin
+from openviking.storage.viking_fs._preset_overlay import PresetOverlayAGFSClient
 from openviking.storage.viking_fs._semantic import _SemanticMixin
 from openviking.storage.viking_fs._snapshot import _SnapshotMixin
 from openviking.storage.viking_fs._sync import SyncDiff, _SyncMixin
@@ -136,7 +136,8 @@ class VikingFS(
         vector_config_resolver: Optional[Any] = None,
     ):
         self.agfs = agfs
-        self._async_agfs = AsyncAGFSClient(agfs)
+        # Preset user directories are served from code until something is stored in them.
+        self._async_agfs = PresetOverlayAGFSClient(agfs)
         self.query_embedder = query_embedder
         self.rerank_config = rerank_config
         self.vector_store = vector_store
