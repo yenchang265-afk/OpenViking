@@ -4719,6 +4719,7 @@ async def test_user_point_read_sees_peer_process_writes_without_a_list(
     finally:
         await writer.close()
 
+
 async def test_studio_features_root_permissions_validation_and_persistence(
     lightweight_admin_client,
     lightweight_admin_app,
@@ -4909,3 +4910,62 @@ async def test_acl_principals_are_account_scoped(acl_account_client, monkeypatch
     assert response.status_code == 200, response.text
     with pytest.raises(OpenVikingError, match="File not found"):
         await fs.read(uri, ctx=other)
+
+
+async def test_prune_preset_summaries_removes_stored_default_summaries(
+    admin_app, admin_client: httpx.AsyncClient, admin_service: OpenVikingService
+):
+    """Default preset summaries stored before the overlay are removed; reads stay the same."""
+    from openviking.core.context import ContextLevel
+    from openviking.core.directories import PRESET_DIRECTORIES
+    from openviking.storage.abstract_overview import render_abstract_overview
+
+    acct, user = "default", _uid()
+    user_key = await admin_app.state.api_key_manager.register_user(acct, user, "user")
+    ctx = RequestContext(user=UserIdentifier(acct, user), role=Role.ROOT)
+    user_root = PRESET_DIRECTORIES["user"]
+    tools = next(c for c in user_root.children if c.path == "tools")
+    # Store the summaries the way users initialized before the overlay did.
+    for rel, definition in (("", user_root), ("/tools", tools)):
+        uri = f"viking://user/{user}{rel}"
+        for name, level, text in (
+            (".abstract.md", ContextLevel.ABSTRACT, definition.abstract),
+            (".overview.md", ContextLevel.OVERVIEW, definition.overview),
+        ):
+            await _agfs_write(
+                admin_service,
+                f"/local/{acct}/user/{user}{rel}/{name}",
+                render_abstract_overview(level, uri, text, {}),
+            )
+    agfs = admin_service.viking_fs._async_agfs
+    tools_path = f"/local/{acct}/user/{user}/tools"
+    assert {e["name"] for e in await agfs.ls_stored(tools_path)} == {".abstract.md", ".overview.md"}
+    url = f"/api/v1/admin/accounts/{acct}/users/{user}/prune-preset-summaries"
+
+    dry = await admin_client.post(url, params={"dry_run": True}, headers=root_headers())
+    assert dry.status_code == 200, dry.text
+    assert dry.json()["result"]["removed_files"] == 2
+    assert len(await agfs.ls_stored(tools_path)) == 2
+
+    resp = await admin_client.post(url, headers=root_headers())
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["result"] == {
+        "account_id": acct,
+        "user_id": user,
+        "dry_run": False,
+        "removed_files": 2,
+        "removed_dirs": 1,
+        "kept_files": 0,
+    }
+    with pytest.raises(AGFSNotFoundError):
+        await agfs.ls_stored(tools_path)
+    abstract = await admin_service.viking_fs.abstract(f"viking://user/{user}/tools", ctx=ctx)
+    assert abstract.strip() == tools.abstract.strip()
+
+    missing = await admin_client.post(
+        f"/api/v1/admin/accounts/{acct}/users/{_uid()}/prune-preset-summaries",
+        headers=root_headers(),
+    )
+    assert missing.status_code == 404, missing.text
+    denied = await admin_client.post(url, headers={"X-API-Key": user_key})
+    assert denied.status_code == 403, denied.text

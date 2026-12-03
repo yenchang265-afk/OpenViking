@@ -1153,6 +1153,41 @@ async def get_user(
     return Response(status="ok", result={"user_id": user_id, "role": user["role"]})
 
 
+@router.post("/accounts/{account_id}/users/{user_id}/prune-preset-summaries")
+@require_auth_root_or_admin
+async def prune_user_preset_summaries(
+    request: Request,
+    account_id: str = Path(..., description="Account ID"),
+    user_id: str = Path(..., description="User ID"),
+    dry_run: bool = Query(False, description="Report what would be removed without removing it"),
+    ctx: RequestContext = Depends(get_request_context),
+):
+    """Remove the user's stored preset directory summaries that repeat the built-in text.
+
+    Users created before preset directories were served from code store every
+    preset directory with its default summaries. Removing them changes no read:
+    the same text is served without being stored. Edited summaries and any other
+    content stay.
+    """
+    _check_account_access(ctx, account_id)
+    await _reject_non_root_global_target(request, ctx, account_id, user_id)
+    if await _get_api_key_manager(request).get_user_membership(account_id, user_id) is None:
+        raise NotFoundError(user_id, "user")
+    user_ctx = RequestContext(user=UserIdentifier(account_id, user_id), role=Role.USER)
+    report = await get_service().prune_default_user_summaries(user_ctx, dry_run=dry_run)
+    return Response(
+        status="ok",
+        result={
+            "account_id": account_id,
+            "user_id": user_id,
+            "dry_run": dry_run,
+            "removed_files": len(report.removed_files),
+            "removed_dirs": len(report.removed_dirs),
+            "kept_files": len(report.kept_files),
+        },
+    )
+
+
 @router.get("/accounts/{account_id}/users/{user_id}/settings")
 @require_auth_role(Role.ROOT, Role.ADMIN, Role.USER)
 async def get_user_settings(
@@ -1537,6 +1572,7 @@ async def remove_group_members(
         account_id, group_id, body.user_ids
     )
     return Response(status="ok", result={"removed": removed})
+
 
 @router.patch("/studio/features")
 @require_auth_root

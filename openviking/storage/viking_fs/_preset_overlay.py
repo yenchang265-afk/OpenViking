@@ -356,6 +356,12 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
 
     # -- listings ----------------------------------------------------------
 
+    async def ls_stored(
+        self, path: str, *, fs_ctx: Dict[str, str] | None = None
+    ) -> List[Dict[str, Any]]:
+        """List only what storage holds, without virtual preset entries."""
+        return await super().ls(path, fs_ctx=fs_ctx)
+
     async def ls(
         self,
         path: str = "/",

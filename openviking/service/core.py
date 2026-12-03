@@ -57,6 +57,11 @@ from openviking.storage.queuefs.queue_manager import QueueManager, init_queue_ma
 from openviking.storage.queuefs.reindex_processor import ReindexProcessor
 from openviking.storage.queuefs.session_commit_processor import SessionCommitProcessor
 from openviking.storage.viking_fs import VikingFS, init_viking_fs
+from openviking.storage.viking_fs._preset_overlay import PresetOverlayAGFSClient
+from openviking.storage.viking_fs._preset_prune import (
+    PresetPruneReport,
+    prune_default_preset_summaries,
+)
 from openviking.storage.vikingdb_manager import VikingDBManager
 from openviking.system_assets.reconcile import AccountLister, SystemAssetReconciler
 from openviking.system_assets.sync import SystemAssetSynchronizer
@@ -1371,5 +1376,37 @@ class OpenVikingService:
                 return await self._directory_initializer.initialize_user_directories(
                     ctx, lease_ref=lease
                 )
+        finally:
+            await guard.close()
+
+    async def prune_default_user_summaries(
+        self, ctx: RequestContext, *, dry_run: bool = False
+    ) -> PresetPruneReport:
+        """Remove the user's stored preset summaries that repeat the built-in text.
+
+        Runs under one user Tree lease, so no write lands in a preset directory
+        while it is checked and pruned.
+        """
+        self._ensure_initialized()
+        agfs = self._viking_fs._async_agfs
+        if not isinstance(agfs, PresetOverlayAGFSClient):
+            return PresetPruneReport()
+        uri = canonical_user_root(ctx)
+        path = self._viking_fs._uri_to_path(uri, ctx=ctx)
+        guard = PathLockGuard(agfs)
+        try:
+            try:
+                lease = await guard.acquire(lambda: agfs.pathlock_acquire_tree(path))
+            except LockAcquisitionError as exc:
+                raise ResourceBusyError(
+                    f"User workspace is busy and cannot be pruned now: {ctx.user.user_id}",
+                    uri=uri,
+                ) from exc
+            return await prune_default_preset_summaries(
+                agfs,
+                path,
+                fs_ctx=self._viking_fs._pathlock_fs_ctx(ctx, lease),
+                dry_run=dry_run,
+            )
         finally:
             await guard.close()

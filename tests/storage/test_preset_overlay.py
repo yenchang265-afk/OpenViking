@@ -4,10 +4,12 @@ import io
 
 import pytest
 
+from openviking.core.context import ContextLevel
 from openviking.core.directories import PRESET_DIRECTORIES
 from openviking.pyagfs import AGFSNotFoundError
-from openviking.storage.abstract_overview import body_for_preview
+from openviking.storage.abstract_overview import body_for_preview, render_abstract_overview
 from openviking.storage.viking_fs._preset_overlay import PresetOverlayAGFSClient
+from openviking.storage.viking_fs._preset_prune import prune_default_preset_summaries
 
 ROOT = "/local/acme/user/alice"
 ROOT_MTIME = "2026-12-01T00:00:00Z"
@@ -103,6 +105,18 @@ class FakeRagfs:
         self._require_parent(path)
         self.files[path] = data.read() if hasattr(data, "read") else bytes(data)
         return "ok"
+
+    def rm(self, path, ctx=None, recursive=False, **_):
+        path = path.rstrip("/")
+        if path in self.files:
+            del self.files[path]
+            return {}
+        if not self._is_dir(path):
+            raise _NotFound(f"not found: {path}")
+        if self._children(path) and not recursive:
+            raise OSError(f"directory not empty: {path}")
+        self.dirs.discard(path)
+        return {}
 
     def ensure_parent_dirs(self, path, ctx=None, **_):
         parts = path.rstrip("/").split("/")[:-1]
@@ -400,3 +414,95 @@ async def test_write_for_unknown_user_still_fails():
         await fs.write("/local/acme/user/bob/memories/cases/c1.md", b"case")
     with pytest.raises(AGFSNotFoundError):
         await fs.mkdir("/local/acme/user/bob/sessions/s1")
+
+
+# -- pruning stored default summaries ----------------------------------------
+
+_WRITE_CONTEXT = {
+    "generated_by": {"component": "VikingFS.write_context", "trigger": "context_write"}
+}
+
+
+def _stored_default(rel: tuple[str, ...], filename: str) -> bytes:
+    """A summary as the pre-overlay initializer stored it."""
+    definition = _definition(*rel)
+    level, text = (
+        (ContextLevel.ABSTRACT, definition.abstract)
+        if filename == ".abstract.md"
+        else (ContextLevel.OVERVIEW, definition.overview)
+    )
+    uri = "/".join(("viking://user/alice", *rel)) + "/"
+    return render_abstract_overview(level, uri, text, _WRITE_CONTEXT).encode()
+
+
+def _old_user_files() -> dict[str, bytes]:
+    """Every preset directory stored with its default summaries, as before the overlay."""
+    rels = [(name,) for name in USER_DIRS] + [("memories", name) for name in MEMORY_DIRS]
+    return {
+        f"{ROOT}/{'/'.join(rel)}/{filename}": _stored_default(rel, filename)
+        for rel in rels
+        for filename in (".abstract.md", ".overview.md")
+    }
+
+
+async def test_prune_removes_default_preset_summaries_and_keeps_reads_unchanged():
+    fs = _fs(_old_user_files())
+    before = await fs.read(f"{ROOT}/memories/cases/.abstract.md")
+
+    report = await prune_default_preset_summaries(fs, ROOT)
+
+    stored = set(fs._client.files)
+    assert stored == {f"{ROOT}/.abstract.md", f"{ROOT}/.overview.md", f"{ROOT}/memories/soul.md"}
+    assert len(report.removed_files) == 26
+    assert set(report.removed_dirs) == {
+        *(f"{ROOT}/{name}" for name in USER_DIRS if name != "memories"),
+        *(f"{ROOT}/memories/{name}" for name in MEMORY_DIRS),
+    }
+    after = await fs.read(f"{ROOT}/memories/cases/.abstract.md")
+    assert body_for_preview(after.decode()) == body_for_preview(before.decode())
+    assert [e["name"] for e in await fs.ls(ROOT)][: len(USER_DIRS)] == USER_DIRS
+
+
+async def test_prune_keeps_edited_summaries_and_other_content():
+    files = _old_user_files()
+    files[f"{ROOT}/tools/.overview.md"] = render_abstract_overview(
+        ContextLevel.OVERVIEW, "viking://user/alice/tools/", "My own tools.", _WRITE_CONTEXT
+    ).encode()
+    files[f"{ROOT}/memories/preferences/likes-tea.md"] = b"tea"
+    fs = _fs(files)
+
+    report = await prune_default_preset_summaries(fs, ROOT)
+
+    stored = set(fs._client.files)
+    assert f"{ROOT}/tools/.overview.md" in stored
+    assert f"{ROOT}/tools/.abstract.md" not in stored
+    assert f"{ROOT}/memories/preferences/likes-tea.md" in stored
+    assert f"{ROOT}/memories/preferences/.abstract.md" not in stored
+    assert report.kept_files == (f"{ROOT}/tools/.overview.md",)
+    assert f"{ROOT}/tools" not in report.removed_dirs
+    assert f"{ROOT}/memories/preferences" not in report.removed_dirs
+    assert await fs.read(f"{ROOT}/tools/.overview.md") == files[f"{ROOT}/tools/.overview.md"]
+
+
+async def test_prune_dry_run_reports_without_removing():
+    files = _old_user_files()
+    fs = _fs(files)
+
+    report = await prune_default_preset_summaries(fs, ROOT, dry_run=True)
+
+    assert fs._client.files.keys() == {
+        f"{ROOT}/.abstract.md",
+        f"{ROOT}/.overview.md",
+        f"{ROOT}/memories/soul.md",
+        *files,
+    }
+    assert len(report.removed_files) == 26
+    assert len(report.removed_dirs) == 12
+
+
+async def test_prune_of_unknown_user_does_nothing():
+    fs = _fs(_old_user_files())
+
+    report = await prune_default_preset_summaries(fs, "/local/acme/user/bob")
+
+    assert report.removed_files == () and report.removed_dirs == ()
