@@ -133,14 +133,21 @@ async def test_initialize_account_workspace_batches_preset_directories(monkeypat
         *expected_agent_uris,
         *expected_user_uris,
     }
-    expected_uris = indexed_uris | expected_memory_uris
+    # Preset user subdirectories stay virtual: only the user root is stored.
+    expected_uris = {
+        "viking://resources",
+        "viking://resources/assets",
+        *expected_agent_uris,
+        user_root,
+        f"{memory_root}/preferences",
+    }
     assert account_count == 7
     assert user_count == len(expected_user_uris | expected_memory_uris)
     assert set(viking_fs.contexts) == expected_uris
-    for uri in expected_agent_uris | expected_memory_uris:
+    for uri in expected_agent_uris | {user_root}:
         assert viking_fs.contexts[uri]["abstract"]
         assert viking_fs.contexts[uri]["overview"]
-    assert viking_fs.contexts[f"{memory_root}/preferences"]["overview"] == existing_overview
+    assert viking_fs.contexts[f"{memory_root}/preferences"] == {"overview": existing_overview}
     assert viking_fs.contexts["viking://agent/tools"]["abstract"] == "Existing tool configuration"
     assert len(vikingdb.get_calls) == 1
 
@@ -209,11 +216,28 @@ async def test_initialize_user_directories_ignores_actor_peer_view_for_preset_st
     }
     assert count == len(expected_uris)
     root_path = agfs._resolve(viking_fs._uri_to_path(user_root, ctx=ctx))
+    # Only the user root and real content are stored; preset subdirectories are virtual.
     assert {str(path.relative_to(root_path)) for path in root_path.rglob("*.md")} == {
-        f"{uri.removeprefix(user_root + '/')}/{filename}" if uri != user_root else filename
-        for uri in expected_uris
-        for filename in (".abstract.md", ".overview.md")
-    } | {"memories/soul.md"}
+        ".abstract.md",
+        ".overview.md",
+        "memories/soul.md",
+    }
+    reader = RequestContext(user=ctx.user, role=Role.USER)
+    cases = f"{user_root}/memories/cases"
+    cases_definition = next(
+        child
+        for child in next(
+            c for c in PRESET_DIRECTORIES["user"].children if c.path == "memories"
+        ).children
+        if child.path == "cases"
+    )
+    assert (await viking_fs.stat(cases, ctx=reader))["isDir"]
+    assert await viking_fs.abstract(cases, ctx=reader) == cases_definition.abstract.strip()
+    listed = {entry["name"] for entry in await viking_fs.ls(user_root, ctx=reader)}
+    assert {child.path for child in PRESET_DIRECTORIES["user"].children} <= listed
+    vectorized = {message.context_data["uri"] for message in vikingdb.embedding_messages}
+    memory_uris = {f"{user_root}/memories/{name}" for name in MEMORY_DIRECTORIES}
+    assert vectorized == {uri for uri in expected_uris - memory_uris if not is_session_uri(uri)}
     assert (root_path / "memories/soul.md").read_text() == (
         SYSTEM_ASSETS_DIR / "memory" / "soul.md"
     ).read_text()
@@ -265,7 +289,7 @@ async def test_system_assets_sync_only_for_account_initialization(monkeypatch):
     assert await service.initialize_account_workspace(ctx) == (7, user_count)
     agfs.pathlock_acquire_tree.assert_awaited_once_with("/local/acme", timeout_secs=10.0)
     agfs.pathlock_release.assert_awaited_once_with(lease)
-    assert viking_fs.write_leases == [lease] * (7 + user_count)
+    assert viking_fs.write_leases == [lease] * (7 + 1)
     await initializer.initialize_account_directories(ctx)
     await initializer.initialize_user_directories(ctx)
 
@@ -278,7 +302,7 @@ async def test_system_assets_sync_only_for_account_initialization(monkeypatch):
     assert await service.initialize_account_workspace(ctx, lease_ref=lease) == (7, user_count)
     agfs.pathlock_acquire_tree.assert_not_awaited()
     agfs.pathlock_release.assert_not_awaited()
-    assert viking_fs.write_leases == [lease] * (7 + user_count)
+    assert viking_fs.write_leases == [lease] * (7 + 1)
 
     for error in (OSError("asset write failed"), asyncio.CancelledError()):
         synchronizer.sync.side_effect = error
@@ -292,7 +316,7 @@ async def test_system_assets_sync_only_for_account_initialization(monkeypatch):
     agfs.pathlock_release.reset_mock()
     assert await service.initialize_user_directories(ctx) == user_count
     agfs.pathlock_acquire_tree.assert_awaited_once_with("/local/acme/user/alice")
-    assert viking_fs.write_leases == [lease] * user_count
+    assert viking_fs.write_leases == [lease]
     agfs.pathlock_release.assert_awaited_once_with(lease)
 
     for error in (OSError("directory read failed"), asyncio.CancelledError()):
