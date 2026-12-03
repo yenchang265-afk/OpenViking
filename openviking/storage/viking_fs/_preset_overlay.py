@@ -5,17 +5,19 @@
 Every user space gets the same preset directories (``memories/preferences``,
 ``sessions``, ``tools``, ...) with fixed L0/L1 text. Storing them costs two
 objects per directory per user, which dominates the object count of an object
-store backend. This client keeps them virtual: while a user root exists, its
-preset descendants and their ``.abstract.md`` / ``.overview.md`` read as
-present with the built-in text. Anything really stored wins, and writes go
-straight to storage, so a preset directory becomes real once something is
-written into it.
+store backend. This client keeps them virtual: once a user root is initialized
+(its ``.abstract.md`` is stored), its preset descendants and their
+``.abstract.md`` / ``.overview.md`` read as present with the built-in text.
+Anything really stored wins, and writes go to storage: a write into a preset
+directory first stores the preset parents it needs, so the directory becomes
+real once something is written into it.
 """
 
 from __future__ import annotations
 
+import asyncio
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, Iterable, List, Optional
 
 from openviking.core.context import ContextLevel
 from openviking.pyagfs.async_client import AsyncAGFSClient
@@ -162,9 +164,15 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             raise
 
     async def _anchor_mod_time(self, user_root: str) -> Optional[str]:
-        """modTime of an existing user root, or None when the user root is absent."""
-        info = await self._real_stat(user_root)
-        if not info or not info.get("isDir", info.get("is_dir")):
+        """modTime of an initialized user root, or None.
+
+        Initialization stores the root's ``.abstract.md``; a root that only holds
+        sessions was never initialized and gets no preset directories.
+        """
+        info, summary = await asyncio.gather(
+            self._real_stat(user_root), self._real_stat(f"{user_root}/.abstract.md")
+        )
+        if not info or not info.get("isDir", info.get("is_dir")) or summary is None:
             return None
         return str(info.get("modTime", ""))
 
@@ -254,6 +262,97 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         if data is None:
             raise exc
         return data[offset:] if size < 0 else data[offset : offset + size]
+
+    # -- writes ------------------------------------------------------------
+
+    async def _parent_is_virtual(self, path: str) -> bool:
+        """Whether ``path``'s parent is a preset directory that reads as present but is not stored."""
+        parent = path.rstrip("/").rpartition("/")[0]
+        directory = self._preset_dir(parent)
+        if directory is None or await self._real_stat(parent) is not None:
+            return False
+        return await self._anchor_mod_time(directory[0]) is not None
+
+    async def _store_virtual_parents(self, path: str, fs_ctx: Dict[str, str] | None) -> None:
+        await super().ensure_parent_dirs(path, fs_ctx=fs_ctx)
+
+    async def _with_stored_parents(
+        self, path: str, fs_ctx: Dict[str, str] | None, call: Callable[[], Awaitable[Any]]
+    ) -> Any:
+        """Run ``call``; if it fails because a virtual parent is not stored, store it and retry once.
+
+        Backends such as the local one refuse to create an entry whose parent is
+        missing, while ``stat`` reports a virtual preset parent as present.
+        """
+        try:
+            return await call()
+        except Exception as exc:
+            if not is_not_found_error(exc) or not await self._parent_is_virtual(path):
+                raise
+        await self._store_virtual_parents(path, fs_ctx)
+        return await call()
+
+    async def mkdir(
+        self, path: str, mode: str = "755", *, fs_ctx: Dict[str, str] | None = None
+    ) -> Dict[str, Any]:
+        return await self._with_stored_parents(
+            path,
+            fs_ctx,
+            lambda: super(PresetOverlayAGFSClient, self).mkdir(path, mode, fs_ctx=fs_ctx),
+        )
+
+    async def write(
+        self,
+        path: str,
+        data: Any,
+        max_retries: int = 3,
+        *,
+        fs_ctx: Dict[str, str] | None = None,
+        auto_pathlock: bool = True,
+    ) -> str:
+        def call() -> Awaitable[str]:
+            return super(PresetOverlayAGFSClient, self).write(
+                path, data, max_retries, fs_ctx=fs_ctx, auto_pathlock=auto_pathlock
+            )
+
+        if isinstance(data, (bytes, bytearray, memoryview)):
+            return await self._with_stored_parents(path, fs_ctx, call)
+        # A stream cannot be replayed after a failed attempt: prepare the parent first.
+        if await self._parent_is_virtual(path):
+            await self._store_virtual_parents(path, fs_ctx)
+        return await call()
+
+    async def write_file_from_path(
+        self,
+        path: str,
+        local_path: Any,
+        *,
+        fs_ctx: Dict[str, str] | None = None,
+        auto_pathlock: bool = True,
+    ) -> int:
+        return await self._with_stored_parents(
+            path,
+            fs_ctx,
+            lambda: super(PresetOverlayAGFSClient, self).write_file_from_path(
+                path, local_path, fs_ctx=fs_ctx, auto_pathlock=auto_pathlock
+            ),
+        )
+
+    async def mv(
+        self,
+        old_path: str,
+        new_path: str,
+        *,
+        fs_ctx: Dict[str, str] | None = None,
+        auto_pathlock: bool = True,
+    ) -> Dict[str, Any]:
+        return await self._with_stored_parents(
+            new_path,
+            fs_ctx,
+            lambda: super(PresetOverlayAGFSClient, self).mv(
+                old_path, new_path, fs_ctx=fs_ctx, auto_pathlock=auto_pathlock
+            ),
+        )
 
     # -- listings ----------------------------------------------------------
 
@@ -418,11 +517,13 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             mod_time = await self._anchor_mod_time(split[0])
             return [] if mod_time is None else [(split[0], mod_time)]
         # Users container: only user roots inside the read window.
-        return [
-            (entry["path"].rstrip("/"), str(entry["info"].get("modTime", "")))
+        roots = [
+            entry["path"].rstrip("/")
             for entry in real
             if entry.get("info", {}).get("isDir") and "/" not in entry.get("rel_path", "")
         ]
+        mod_times = await asyncio.gather(*(self._anchor_mod_time(root) for root in roots))
+        return [(root, mod) for root, mod in zip(roots, mod_times, strict=True) if mod is not None]
 
     async def glob_directory(
         self,

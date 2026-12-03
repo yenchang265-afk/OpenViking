@@ -1,5 +1,7 @@
 """Preset user directories read as present without being stored."""
 
+import io
+
 import pytest
 
 from openviking.core.directories import PRESET_DIRECTORIES
@@ -27,11 +29,13 @@ class FakeRagfs:
 
     def __init__(self, files: dict[str, bytes]):
         self.files = dict(files)
+        self.dirs: set[str] = set()
         self.calls: list[tuple[str, str, int, int | None]] = []
 
     def _is_dir(self, path: str) -> bool:
-        prefix = path.rstrip("/") + "/"
-        return any(key.startswith(prefix) for key in self.files)
+        path = path.rstrip("/")
+        prefix = path + "/"
+        return path in self.dirs or any(key.startswith(prefix) for key in [*self.files, *self.dirs])
 
     def _info(self, path: str) -> dict:
         name = path.rstrip("/").rsplit("/", 1)[-1]
@@ -63,7 +67,9 @@ class FakeRagfs:
             raise _NotFound(f"not found: {path}")
         prefix = path.rstrip("/") + "/"
         names = {
-            key[len(prefix) :].split("/", 1)[0] for key in self.files if key.startswith(prefix)
+            key[len(prefix) :].split("/", 1)[0]
+            for key in [*self.files, *self.dirs]
+            if key.startswith(prefix)
         }
         entries = [self._info(prefix + name) for name in names]
         entries.sort(key=lambda e: (not e["isDir"], _listing_key(e["name"])))
@@ -81,6 +87,28 @@ class FakeRagfs:
         return data[offset:] if size < 0 else data[offset : offset + size]
 
     cat = read
+
+    def _require_parent(self, path: str) -> None:
+        # Like the local backend: the parent must already be stored.
+        parent = path.rstrip("/").rsplit("/", 1)[0]
+        if not self._is_dir(parent):
+            raise _NotFound(f"not found: {parent}")
+
+    def mkdir(self, path, ctx=None, **_):
+        self._require_parent(path)
+        self.dirs.add(path.rstrip("/"))
+        return {}
+
+    def write(self, path, data, ctx=None, **_):
+        self._require_parent(path)
+        self.files[path] = data.read() if hasattr(data, "read") else bytes(data)
+        return "ok"
+
+    def ensure_parent_dirs(self, path, ctx=None, **_):
+        parts = path.rstrip("/").split("/")[:-1]
+        for end in range(2, len(parts) + 1):
+            self.dirs.add("/".join(parts[:end]))
+        return {}
 
     def tree_directory(
         self,
@@ -326,3 +354,49 @@ async def test_ls_pages_match_unpaged_listing_and_read_bounded_prefixes():
     assert [e["name"] for e in paged] == [e["name"] for e in unpaged]
     ls_limits = [limit for kind, path, _, limit in fs._client.calls if kind == "ls"]
     assert ls_limits and None not in ls_limits
+
+
+async def test_user_root_without_summaries_gets_no_preset_dirs():
+    # A user root that holds only sessions was never initialized.
+    fs = _fs({"/local/acme/user/bob/sessions/s1/messages.jsonl": b"{}"})
+
+    with pytest.raises(AGFSNotFoundError):
+        await fs.stat("/local/acme/user/bob/memories")
+    names = [e["name"] for e in await fs.ls("/local/acme/user/bob")]
+    tree = await fs.tree_directory("/local/acme/user", level_limit=2, directories_only=True)
+
+    assert names == ["sessions"]
+    assert [e["rel_path"] for e in tree] == [
+        "alice",
+        *(f"alice/{name}" for name in USER_DIRS),
+        "bob",
+        "bob/sessions",
+    ]
+
+
+async def test_mkdir_inside_virtual_dir_stores_its_parents():
+    fs = _fs()
+
+    await fs.mkdir(f"{ROOT}/sessions/s1")
+
+    assert f"{ROOT}/sessions/s1" in fs._client.dirs
+    assert (await fs.stat(f"{ROOT}/sessions/s1"))["isDir"]
+
+
+async def test_write_inside_virtual_dir_stores_its_parents():
+    fs = _fs()
+
+    await fs.write(f"{ROOT}/memories/cases/c1.md", b"case")
+    await fs.write(f"{ROOT}/tools/t1.md", io.BytesIO(b"tool"))
+
+    assert await fs.read(f"{ROOT}/memories/cases/c1.md") == b"case"
+    assert await fs.read(f"{ROOT}/tools/t1.md") == b"tool"
+
+
+async def test_write_for_unknown_user_still_fails():
+    fs = _fs()
+
+    with pytest.raises(AGFSNotFoundError):
+        await fs.write("/local/acme/user/bob/memories/cases/c1.md", b"case")
+    with pytest.raises(AGFSNotFoundError):
+        await fs.mkdir("/local/acme/user/bob/sessions/s1")
