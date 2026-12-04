@@ -1385,15 +1385,41 @@ class OpenVikingService:
     ) -> Optional[PresetPruneReport]:
         """Remove the user's stored preset summaries that repeat the built-in text.
 
-        Returns None when the user has no stored home. Runs under one user Tree
-        lease, so no write lands in a preset directory while it is checked and
-        pruned.
+        Returns None when the user has no stored home.
+        """
+        return await self._prune_preset_root(ctx, canonical_user_root(ctx), dry_run=dry_run)
+
+    async def prune_default_account_summaries(
+        self, ctx: RequestContext, *, dry_run: bool = False
+    ) -> PresetPruneReport:
+        """Remove the account's stored preset summaries that repeat the built-in text.
+
+        Covers ``viking://agent`` and ``viking://resources``; ``ctx`` selects the
+        account. User homes are pruned one by one.
+        """
+        reports = [
+            await self._prune_preset_root(ctx, uri, dry_run=dry_run)
+            for uri in ("viking://agent", "viking://resources")
+        ]
+        found = [report for report in reports if report is not None]
+        return PresetPruneReport(
+            removed_files=tuple(p for r in found for p in r.removed_files),
+            removed_dirs=tuple(p for r in found for p in r.removed_dirs),
+            kept_files=tuple(p for r in found for p in r.kept_files),
+        )
+
+    async def _prune_preset_root(
+        self, ctx: RequestContext, uri: str, *, dry_run: bool
+    ) -> Optional[PresetPruneReport]:
+        """Prune one scope root under its Tree lease; None when the root is not stored.
+
+        The lease keeps any write from landing in a preset directory while it is
+        checked and pruned.
         """
         self._ensure_initialized()
         agfs = self._viking_fs._async_agfs
         if not isinstance(agfs, PresetOverlayAGFSClient):
             return PresetPruneReport()
-        uri = canonical_user_root(ctx)
         path = self._viking_fs._uri_to_path(uri, ctx=ctx)
         try:
             await agfs.stat(path)
@@ -1407,8 +1433,7 @@ class OpenVikingService:
                 lease = await guard.acquire(lambda: agfs.pathlock_acquire_tree(path))
             except LockAcquisitionError as exc:
                 raise ResourceBusyError(
-                    f"User workspace is busy and cannot be pruned now: {ctx.user.user_id}",
-                    uri=uri,
+                    f"Workspace is busy and cannot be pruned now: {uri}", uri=uri
                 ) from exc
             return await prune_default_preset_summaries(
                 agfs,

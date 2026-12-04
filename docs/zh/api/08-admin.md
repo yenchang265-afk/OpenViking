@@ -2091,6 +2091,34 @@ curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/users/bob/prune-p
 
 若要清理整個帳號的使用者，先以 `GET /api/v1/admin/accounts/{account_id}/users` 列出使用者，再逐一呼叫此端點。
 
+### prune_account_preset_summaries
+
+帳號的預設目錄（`agent/skills`、`agent/endpoints`、`agent/tools`、`agent/payments`、`resources/assets`）
+同樣由程式碼直接提供，新帳號只會儲存 `viking://agent` 與 `viking://resources` 根目錄摘要。此端點會移除舊帳號
+已儲存的預設副本。規則與 `prune_preset_summaries` 相同：只移除未修改的預設摘要，以及因此變空的預設目錄；
+根目錄摘要與其他內容都會保留，讀取結果不變，向量記錄保留，每個根目錄在其目錄樹的 lease 下清理。
+
+- 需要 ROOT 或該帳號的 ADMIN。帳號不存在時回傳 `404`。
+- `dry_run=true` 只回報數量，不做刪除。
+
+```bash
+curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/prune-preset-summaries?dry_run=true" \
+  -H "X-API-Key: <root-or-admin-key>"
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "account_id": "acme",
+    "dry_run": true,
+    "removed_files": 10,
+    "removed_dirs": 5,
+    "kept_files": 0
+  }
+}
+```
+
 ---
 
 ### 預留遷移入口

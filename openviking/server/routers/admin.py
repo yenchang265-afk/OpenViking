@@ -1190,6 +1190,37 @@ async def prune_user_preset_summaries(
     )
 
 
+@router.post("/accounts/{account_id}/prune-preset-summaries")
+@require_auth_root_or_admin
+async def prune_account_preset_summaries(
+    request: Request,
+    account_id: str = Path(..., description="Account ID"),
+    dry_run: bool = Query(False, description="Report what would be removed without removing it"),
+    ctx: RequestContext = Depends(get_request_context),
+):
+    """Remove the account's stored preset summaries (agent, resources) that repeat the built-in text.
+
+    Accounts created before preset directories were served from code store
+    every preset directory with its default summaries. Removing them changes no
+    read. Edited summaries and any other content stay. User homes are pruned
+    with the per-user endpoint.
+    """
+    _check_account_access(ctx, account_id)
+    await _check_account_exists(request, account_id)
+    account_ctx = RequestContext(user=UserIdentifier(account_id, ctx.user.user_id), role=Role.ADMIN)
+    report = await get_service().prune_default_account_summaries(account_ctx, dry_run=dry_run)
+    return Response(
+        status="ok",
+        result={
+            "account_id": account_id,
+            "dry_run": dry_run,
+            "removed_files": len(report.removed_files),
+            "removed_dirs": len(report.removed_dirs),
+            "kept_files": len(report.kept_files),
+        },
+    )
+
+
 @router.get("/accounts/{account_id}/users/{user_id}/settings")
 @require_auth_role(Role.ROOT, Role.ADMIN, Role.USER)
 async def get_user_settings(

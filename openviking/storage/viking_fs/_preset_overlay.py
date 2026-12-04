@@ -1,13 +1,16 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
-"""Serve the preset user directories without storing them.
+"""Serve the preset directories without storing them.
 
 Every user space gets the same preset directories (``memories/preferences``,
-``sessions``, ``tools``, ...) with fixed L0/L1 text. Storing them costs two
-objects per directory per user, which dominates the object count of an object
-store backend. This client keeps them virtual: once a user root is initialized
-(its ``.abstract.md`` is stored), its preset descendants and their
-``.abstract.md`` / ``.overview.md`` read as present with the built-in text.
+``sessions``, ``tools``, ...) and every account the same ``agent/skills``,
+``resources/assets``, ... with fixed L0/L1 text. Storing them costs two objects
+per directory per user or account, which dominates the object count of an
+object store backend. This client keeps them virtual: once a scope root
+(``/local/{account}/user/{user}``, ``/local/{account}/agent``,
+``/local/{account}/resources``) is initialized (its ``.abstract.md`` is
+stored), its preset descendants and their ``.abstract.md`` / ``.overview.md``
+read as present with the built-in text.
 Anything really stored wins, and writes go to storage: a write into a preset
 directory first stores the preset parents it needs, so the directory becomes
 real once something is written into it.
@@ -35,9 +38,9 @@ _GENERATED_BY = {"generated_by": {"component": "PresetOverlay", "trigger": "pres
 Rel = tuple[str, ...]
 
 
-@lru_cache(maxsize=1)
-def _user_preset_tree() -> Dict[Rel, "DirectoryDefinition"]:
-    """Preset directories below a user root, keyed by their relative parts."""
+@lru_cache(maxsize=None)
+def _scope_preset_tree(scope: str) -> Dict[Rel, "DirectoryDefinition"]:
+    """Preset directories below a scope root, keyed by their relative parts."""
     from openviking.core.directories import PRESET_DIRECTORIES
 
     tree: Dict[Rel, DirectoryDefinition] = {}
@@ -48,39 +51,57 @@ def _user_preset_tree() -> Dict[Rel, "DirectoryDefinition"]:
             tree[rel] = child
             walk(child, rel)
 
-    if "user" in PRESET_DIRECTORIES:
-        walk(PRESET_DIRECTORIES["user"], ())
+    if scope in PRESET_DIRECTORIES:
+        walk(PRESET_DIRECTORIES[scope], ())
     return tree
 
 
-def _preset_children(rel: Rel) -> List[str]:
-    return [key[-1] for key in _user_preset_tree() if len(key) == len(rel) + 1 and key[:-1] == rel]
+def _root_parts(root: str) -> List[str]:
+    """``/local/{account}/user/{user}`` -> ["user", "{user}"]; ``/local/{account}/agent`` -> ["agent"]."""
+    return [part for part in root.split("/") if part][2:]
 
 
-def _split_user_path(path: str) -> Optional[tuple[str, Rel]]:
-    """``/local/{account}/user/{user}/a/b`` -> (``/local/{account}/user/{user}``, ("a", "b"))."""
+def preset_tree(root: str) -> Dict[Rel, "DirectoryDefinition"]:
+    """Preset directories below the scope root ``root``."""
+    return _scope_preset_tree(_root_parts(root)[0])
+
+
+def _preset_children(root: str, rel: Rel) -> List[str]:
+    return [key[-1] for key in preset_tree(root) if len(key) == len(rel) + 1 and key[:-1] == rel]
+
+
+def _split_scope_path(path: str) -> Optional[tuple[str, Rel]]:
+    """Split a path below a scope root that has preset directories.
+
+    ``/local/{account}/user/{user}/a/b`` -> (``/local/{account}/user/{user}``, ("a", "b"));
+    ``/local/{account}/agent/a`` -> (``/local/{account}/agent``, ("a",)).
+    """
     parts = [part for part in path.split("/") if part]
-    if len(parts) < 4 or parts[0] != "local" or parts[2] != "user":
+    if len(parts) < 3 or parts[0] != "local" or not _scope_preset_tree(parts[2]):
         return None
-    return "/" + "/".join(parts[:4]), tuple(parts[4:])
+    depth = 4 if parts[2] == "user" else 3
+    if len(parts) < depth:
+        return None
+    return "/" + "/".join(parts[:depth]), tuple(parts[depth:])
 
 
-def _is_users_container(path: str) -> bool:
+def _is_container(path: str) -> bool:
+    """Paths above the scope roots: ``/local``, ``/local/{account}``, ``/local/{account}/user``."""
     parts = [part for part in path.split("/") if part]
-    return len(parts) == 3 and parts[0] == "local" and parts[2] == "user"
+    if not parts or parts[0] != "local":
+        return False
+    return len(parts) <= 2 or (len(parts) == 3 and parts[2] == "user")
 
 
-def _user_dir_uri(user_root: str, rel: Rel) -> str:
-    return "/".join(("viking://user", user_root.rsplit("/", 1)[-1], *rel))
+def _dir_uri(root: str, rel: Rel) -> str:
+    return "viking://" + "/".join((*_root_parts(root), *rel))
 
 
-def _summary_bytes(user_root: str, rel: Rel, filename: str) -> bytes:
-    definition = _user_preset_tree()[rel]
+def _summary_bytes(root: str, rel: Rel, filename: str) -> bytes:
+    definition = preset_tree(root)[rel]
     level = _SUMMARY_LEVELS[filename]
     text = definition.abstract if level == ContextLevel.ABSTRACT else definition.overview
-    return render_abstract_overview(
-        level, _user_dir_uri(user_root, rel), text, _GENERATED_BY
-    ).encode()
+    return render_abstract_overview(level, _dir_uri(root, rel), text, _GENERATED_BY).encode()
 
 
 def _dir_info(name: str, mod_time: str) -> Dict[str, Any]:
@@ -153,7 +174,7 @@ def _merge_window(
 
 
 class PresetOverlayAGFSClient(AsyncAGFSClient):
-    """``AsyncAGFSClient`` that serves missing preset user directories from code."""
+    """``AsyncAGFSClient`` that serves missing preset directories from code."""
 
     async def _real_stat(self, path: str) -> Optional[Dict[str, Any]]:
         try:
@@ -164,10 +185,10 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             raise
 
     async def _anchor_mod_time(self, user_root: str) -> Optional[str]:
-        """modTime of an initialized user root, or None.
+        """modTime of an initialized scope root, or None.
 
         Initialization stores the root's ``.abstract.md``; a root that only holds
-        sessions was never initialized and gets no preset directories.
+        sessions or uploads was never initialized and gets no preset directories.
         """
         info, summary = await asyncio.gather(
             self._real_stat(user_root), self._real_stat(f"{user_root}/.abstract.md")
@@ -176,10 +197,14 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             return None
         return str(info.get("modTime", ""))
 
+    async def is_initialized(self, root: str) -> bool:
+        """Whether the scope root is initialized, so its preset directories are served."""
+        return await self._anchor_mod_time(root) is not None
+
     @staticmethod
     def _preset_dir(path: str) -> Optional[tuple[str, Rel]]:
-        split = _split_user_path(path)
-        if split is None or split[1] not in _user_preset_tree():
+        split = _split_scope_path(path)
+        if split is None or split[1] not in preset_tree(split[0]):
             return None
         return split
 
@@ -372,8 +397,8 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         sort_order: str = "asc",
         fs_ctx: Dict[str, str] | None = None,
     ) -> List[Dict[str, Any]]:
-        split = _split_user_path(path)
-        if split is None or (split[1] and split[1] not in _user_preset_tree()):
+        split = _split_scope_path(path)
+        if split is None or (split[1] and split[1] not in preset_tree(split[0])):
             return await super().ls(
                 path,
                 offset=offset,
@@ -383,7 +408,7 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                 fs_ctx=fs_ctx,
             )
         user_root, rel = split
-        child_dirs = _preset_children(rel)
+        child_dirs = _preset_children(user_root, rel)
         if rel and not child_dirs:
             # A leaf preset directory may hold many files: keep paging in storage.
             try:
@@ -452,9 +477,9 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         directories_only: bool = False,
         fs_ctx: Dict[str, str] | None = None,
     ) -> list[Dict[str, Any]]:
-        split = _split_user_path(path)
-        in_scope = _is_users_container(path) or (
-            split is not None and (not split[1] or split[1] in _user_preset_tree())
+        split = _split_scope_path(path)
+        in_scope = _is_container(path) or (
+            split is not None and (not split[1] or split[1] in preset_tree(split[0]))
         )
         if not in_scope:
             return await super().tree_directory(
@@ -518,15 +543,16 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
     async def _tree_user_roots(
         self, split: Optional[tuple[str, Rel]], real: List[Dict[str, Any]]
     ) -> List[tuple[str, str]]:
-        """(user root, modTime) pairs whose preset directories the tree may show."""
+        """(scope root, modTime) pairs whose preset directories the tree may show."""
         if split is not None:
             mod_time = await self._anchor_mod_time(split[0])
             return [] if mod_time is None else [(split[0], mod_time)]
-        # Users container: only user roots inside the read window.
+        # Container: only scope roots inside the read window.
         roots = [
             entry["path"].rstrip("/")
             for entry in real
-            if entry.get("info", {}).get("isDir") and "/" not in entry.get("rel_path", "")
+            if entry.get("info", {}).get("isDir")
+            and _split_scope_path(entry["path"]) == (entry["path"].rstrip("/"), ())
         ]
         mod_times = await asyncio.gather(*(self._anchor_mod_time(root) for root in roots))
         return [(root, mod) for root, mod in zip(roots, mod_times, strict=True) if mod is not None]
@@ -581,7 +607,7 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             depth = len([part for part in candidate.split("/") if part]) - base_depth
             return level_limit is None or depth <= level_limit
 
-        for rel in _user_preset_tree():
+        for rel in preset_tree(user_root):
             directory = "/".join((user_root, *rel))
             if visible(directory):
                 found.append((directory, rel, None))

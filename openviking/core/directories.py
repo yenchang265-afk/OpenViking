@@ -361,7 +361,7 @@ class DirectoryInitializer:
         )
         created, error = self._partition_directory_results(results)
         if error is None:
-            stored = [target for target in children if not _is_virtual_user_directory(target)]
+            stored = [target for target in children if not _is_virtual_directory(target)]
             results = await asyncio.gather(
                 *(self._ensure_agfs_directory(target, lease_ref=lease_ref) for target in stored),
                 return_exceptions=True,
@@ -378,16 +378,16 @@ class DirectoryInitializer:
     async def _provision_virtual_directories(
         self, children: Sequence[_DirectoryTarget], created: Sequence[_DirectoryTarget]
     ) -> list[_DirectoryTarget]:
-        """Preset subdirectories of user roots created in this batch, for vector seeding.
+        """Preset subdirectories of scope roots created in this batch, for vector seeding.
 
-        They are not written: VikingFS serves preset user directories from code.
+        They are not written: VikingFS serves preset directories from code.
         Their vectors use any stored summary, otherwise the built-in text.
         """
-        new_roots = {target.uri for target in created if target.scope == "user"}
+        new_roots = {target.uri for target in created if not _is_virtual_directory(target)}
         targets = [
             target
             for target in children
-            if _is_virtual_user_directory(target) and target.parent_uri in new_roots
+            if _is_virtual_directory(target) and target.parent_uri in new_roots
         ]
         return list(await asyncio.gather(*(self._with_stored_texts(t) for t in targets)))
 
@@ -620,9 +620,13 @@ class DirectoryInitializer:
         return ""
 
 
-def _is_virtual_user_directory(target: _DirectoryTarget) -> bool:
-    """Preset directories below a user root are served by VikingFS, never stored."""
-    return target.scope == "user" and target.parent_uri != "viking://user"
+def _is_virtual_directory(target: _DirectoryTarget) -> bool:
+    """Preset directories below a scope root are served by VikingFS, never stored.
+
+    Scope roots are ``viking://agent``, ``viking://resources`` (no parent) and
+    each ``viking://user/{user}`` (parent ``viking://user``).
+    """
+    return target.parent_uri is not None and target.parent_uri != "viking://user"
 
 
 def _created_root(created: Sequence[_DirectoryTarget], user_root: _DirectoryTarget) -> bool:
