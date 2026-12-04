@@ -10,6 +10,12 @@ from openviking.pyagfs import AGFSNotFoundError
 from openviking.storage.abstract_overview import body_for_preview, render_abstract_overview
 from openviking.storage.viking_fs._preset_overlay import PresetOverlayAGFSClient
 from openviking.storage.viking_fs._preset_prune import prune_default_preset_summaries
+from openviking.storage.viking_fs._virtual_search import (
+    compile_glob,
+    compile_grep,
+    grep_file,
+    rel_path_key,
+)
 
 ROOT = "/local/acme/user/alice"
 ROOT_MTIME = "2026-12-01T00:00:00Z"
@@ -163,9 +169,80 @@ class FakeRagfs:
         out = out[offset:]
         return out if node_limit is None else out[:node_limit]
 
-    def glob_directory(self, path, pattern, ctx=None, **_):
-        self._children(path)
-        return {"entries": [], "next_token": None}
+    def glob_directory(
+        self,
+        path,
+        pattern,
+        show_hidden=False,
+        page_size=None,
+        level_limit=None,
+        continuation_token=None,
+        ctx=None,
+    ):
+        self.calls.append(("glob", path, pattern, page_size))
+        entries = self.tree_directory(path, show_hidden=show_hidden, level_limit=level_limit)
+        matcher = compile_glob(pattern)
+        matched = sorted(
+            (
+                {
+                    "path": e["path"],
+                    "rel_path": e["rel_path"],
+                    "name": e["info"]["name"],
+                    "is_dir": e["info"]["isDir"],
+                }
+                for e in entries
+                if matcher(e["rel_path"])
+            ),
+            key=lambda e: rel_path_key(e["rel_path"]),
+        )
+        start = int(continuation_token.split(":")[1]) if continuation_token else 0
+        end = len(matched) if page_size is None else min(len(matched), start + page_size)
+        token = f"fake:{end}" if end < len(matched) else None
+        return {"entries": matched[start:end], "next_token": token}
+
+    def grep(
+        self,
+        path,
+        pattern,
+        recursive=True,
+        case_insensitive=False,
+        stream=False,
+        node_limit=None,
+        exclude_path=None,
+        level_limit=None,
+        before_context=0,
+        after_context=0,
+        ctx=None,
+    ):
+        self.calls.append(("grep", path, pattern, node_limit))
+        base = path.rstrip("/")
+        if base in self.files:
+            files = [(base, base.rsplit("/", 1)[-1])]
+        else:
+            files = [
+                (e["path"], e["rel_path"])
+                for e in self.tree_directory(base, show_hidden=True, level_limit=level_limit)
+                if not e["info"]["isDir"]
+            ]
+        regex = compile_grep(pattern, case_insensitive)
+        matches: list[dict] = []
+        for file_path, rel in files:
+            if exclude_path and (
+                file_path == exclude_path or file_path.startswith(exclude_path.rstrip("/") + "/")
+            ):
+                continue
+            left = None if node_limit is None else node_limit - len(matches)
+            if left is not None and left <= 0:
+                break
+            matches += grep_file(
+                rel,
+                self.files[file_path],
+                regex,
+                before_context=before_context,
+                after_context=after_context,
+                limit=left,
+            )
+        return {"matches": matches, "count": len(matches)}
 
 
 def _fs(extra: dict[str, bytes] | None = None) -> PresetOverlayAGFSClient:

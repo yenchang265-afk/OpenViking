@@ -8,7 +8,7 @@ OpenViking 提供類 Unix 的檔案系統操作來管理上下文。
 
 `viking://system` 的檔案系統和內容 API 對所有角色開放讀取；ROOT 和 ADMIN
 只能修改 `viking://system/memory/memory_templates/custom/` 下的具體資產。
-`builtin/` 內建模板和 `viking://system/compile/example-skills/` 官方示例由服務自動同步，
+`builtin/` 內建模板和 `viking://system/compile/example-skills/` 官方示例由伺服器映像檔直接提供，
 API 不允許寫入、追加、刪除、移動或覆蓋複製，也不能通過操作其父目錄繞過限制。
 自定義模板也可以通過[模板管理 API](08-admin.md)釋出。
 

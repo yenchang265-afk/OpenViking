@@ -5000,10 +5000,11 @@ async def test_prune_preset_summaries_accepts_an_unregistered_user_home(
 async def test_prune_account_preset_summaries_removes_stored_default_summaries(
     admin_app, admin_client: httpx.AsyncClient, admin_service: OpenVikingService
 ):
-    """Account preset summaries (viking://agent, viking://resources) stored before the overlay go."""
+    """Account preset summaries and builtin asset copies stored before the overlay go."""
     from openviking.core.context import ContextLevel
     from openviking.core.directories import PRESET_DIRECTORIES
     from openviking.storage.abstract_overview import render_abstract_overview
+    from openviking.system_assets import SYSTEM_ASSETS_DIR
 
     acct = "default"
     user_key = await admin_app.state.api_key_manager.register_user(acct, _uid(), "user")
@@ -5021,13 +5022,19 @@ async def test_prune_account_preset_summaries_removes_stored_default_summaries(
                 f"/local/{acct}/agent{rel}/{name}",
                 render_abstract_overview(level, f"viking://agent{rel}", text, {}),
             )
+    # Builtin assets the synchronizer used to copy into the account: one as
+    # packaged, one edited since.
+    skills = "compile/example-skills"
+    daily = (SYSTEM_ASSETS_DIR / skills / "daily-report/SKILL.md").read_text("utf-8")
+    await _agfs_write(admin_service, f"/local/{acct}/system/{skills}/daily-report/SKILL.md", daily)
+    await _agfs_write(admin_service, f"/local/{acct}/system/{skills}/llm-wiki/SKILL.md", "edited")
     agfs = admin_service.viking_fs._async_agfs
     payments_path = f"/local/{acct}/agent/payments"
     url = f"/api/v1/admin/accounts/{acct}/prune-preset-summaries"
 
     dry = await admin_client.post(url, params={"dry_run": True}, headers=root_headers())
     assert dry.status_code == 200, dry.text
-    assert dry.json()["result"]["removed_files"] == 2
+    assert dry.json()["result"]["removed_files"] == 3
     assert len(await agfs.ls_stored(payments_path)) == 2
 
     resp = await admin_client.post(url, headers=root_headers())
@@ -5035,14 +5042,19 @@ async def test_prune_account_preset_summaries_removes_stored_default_summaries(
     assert resp.json()["result"] == {
         "account_id": acct,
         "dry_run": False,
-        "removed_files": 2,
-        "removed_dirs": 1,
-        "kept_files": 0,
+        "removed_files": 3,
+        "removed_dirs": 2,
+        "kept_files": 1,
     }
     with pytest.raises(AGFSNotFoundError):
         await agfs.ls_stored(payments_path)
     abstract = await admin_service.viking_fs.abstract("viking://agent/payments", ctx=ctx)
     assert abstract.strip() == payments.abstract.strip()
+    assert not await agfs.is_stored(f"/local/{acct}/system/{skills}/daily-report")
+    served = await admin_service.viking_fs.read_file_bytes(
+        f"viking://system/{skills}/daily-report/SKILL.md", ctx=ctx
+    )
+    assert served.decode("utf-8") == daily
 
     missing = await admin_client.post(
         f"/api/v1/admin/accounts/{_uid()}/prune-preset-summaries", headers=root_headers()

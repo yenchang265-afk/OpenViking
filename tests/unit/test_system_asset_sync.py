@@ -19,13 +19,17 @@ from scripts.build_support.system_assets_manifest import write_system_assets_man
 
 
 class _FakeAGFS:
-    def __init__(self, files=None):
+    def __init__(self, files=None, *, initialized=True):
         self.directories = set()
         self.files = {
             "/local/acme/" + uri.removeprefix("viking://"): content
             for uri, content in (files or {}).items()
         }
+        if initialized:  # the account's agent root is anchored
+            self.directories.add("/local/acme/agent")
+            self.files["/local/acme/agent/.abstract.md"] = b"agent"
         self.writes = []
+        self.removed = []
         self.sync_locks = 0
         self.held = False
 
@@ -52,7 +56,17 @@ class _FakeAGFS:
         return self.files[path]
 
     def stat(self, path, ctx=None):
+        if path in self.directories:
+            return {"name": path.rsplit("/", 1)[-1], "size": 0, "isDir": True}
         return {"size": len(self.read(path)), "isDir": False}
+
+    def rm(self, path, ctx=None):
+        assert self.held or ctx.get("lease_ref") == "account-init"
+        assert ctx.get("disable_auto_pathlock") == "true" or ctx.get("lease_ref") == "account-init"
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        del self.files[path]
+        self.removed.append(path)
 
     def write(self, path, content, ctx=None):
         assert self.held or ctx.get("lease_ref") == "account-init"
@@ -62,7 +76,7 @@ class _FakeAGFS:
 
 
 @pytest.mark.asyncio
-async def test_system_asset_sync_converges_managed_roots_without_touching_custom(tmp_path):
+async def test_system_asset_sync_removes_stored_copies_without_touching_custom(tmp_path):
     compile_source = tmp_path / "compile/example-skills/demo/SKILL.md"
     reference_source = tmp_path / "compile/example-skills/demo/references/guide.bin"
     memory_source = tmp_path / "memory/memory_templates/builtin/profile.yaml"
@@ -94,42 +108,45 @@ async def test_system_asset_sync_converges_managed_roots_without_touching_custom
     )
     paths = {
         uri: viking_fs._uri_to_path(uri, ctx=ctx)
-        for uri in (
-            compile_target,
-            reference_target,
-            memory_target,
-            stale_target,
-            custom_target,
-        )
+        for uri in (compile_target, reference_target, memory_target, stale_target, custom_target)
     }
 
+    # Identical and outdated copies both go: the image serves the package.
     assert await synchronizer.sync(ctx, lease_ref={"lease_ref": "account-init"}) == 2
     assert agfs.sync_locks == 0
     assert all(
         viking_fs._uri_to_path(uri, ctx=ctx) in agfs.directories for uri in SYSTEM_FIXED_DIRECTORIES
     )
     assert viking_fs._uri_to_path(SYSTEM_COMPILE_GLOBAL_ROOT, ctx=ctx) not in agfs.directories
-    assert sorted(agfs.writes) == sorted([paths[reference_target], paths[memory_target]])
-    assert agfs.files[paths[reference_target]] == b"\x00guide"
-    assert agfs.files[paths[memory_target]] == b"new profile"
+    assert sorted(agfs.removed) == sorted([paths[compile_target], paths[memory_target]])
+    assert agfs.writes == []
+    assert paths[reference_target] not in agfs.files  # never copied in
     assert agfs.files[paths[stale_target]] == b"keep"
     assert agfs.files[paths[custom_target]] == b"custom"
 
-    agfs.writes.clear()
+    agfs.removed.clear()
     assert await synchronizer.sync(ctx) == 0
-    assert agfs.writes == []
+    assert agfs.removed == []
     assert agfs.sync_locks == 1
     assert not agfs.held
 
-    previous_digest = synchronizer.manifest_digest
-    compile_source.write_bytes(b"updated skill")
-    write_system_assets_manifest(tmp_path)
-    updated = SystemAssetSynchronizer(viking_fs=viking_fs, assets_dir=tmp_path)
-    assert updated.manifest_digest != previous_digest
-    assert await updated.sync(ctx) == 1
-    assert agfs.files[paths[compile_target]] == b"updated skill"
-    assert agfs.files[paths[custom_target]] == b"custom"
-    assert not agfs.held
+
+@pytest.mark.asyncio
+async def test_system_asset_sync_keeps_copies_of_an_uninitialized_account(tmp_path):
+    source = tmp_path / "compile/example-skills/demo/SKILL.md"
+    source.parent.mkdir(parents=True)
+    (tmp_path / "memory/memory_templates/builtin").mkdir(parents=True)
+    source.write_bytes(b"skill")
+    target = f"{SYSTEM_EXAMPLE_SKILLS_ROOT}/demo/SKILL.md"
+    agfs = _FakeAGFS({target: b"skill"}, initialized=False)
+    viking_fs = VikingFS(agfs=agfs)
+    synchronizer = SystemAssetSynchronizer(viking_fs=viking_fs, assets_dir=tmp_path)
+    ctx = RequestContext(user=UserIdentifier("acme", "admin"), role=Role(Role.ADMIN))
+
+    # Nothing serves the package there, so the stored copy is the only one.
+    assert await synchronizer.sync(ctx) == 0
+    assert agfs.removed == []
+    assert await viking_fs.read_file_bytes(target, ctx=ctx) == b"skill"
 
 
 @pytest.fixture
@@ -139,7 +156,9 @@ def concurrent_asset_sync(tmp_path):
     (tmp_path / "memory/memory_templates/builtin").mkdir(parents=True)
     for index in range(9):
         (source / f"{index}.md").write_bytes(b"packaged")
-    agfs = _FakeAGFS({f"{SYSTEM_EXAMPLE_SKILLS_ROOT}/demo/0.md": b"packaged"})
+    agfs = _FakeAGFS(
+        {f"{SYSTEM_EXAMPLE_SKILLS_ROOT}/demo/{index}.md": b"stored" for index in range(1, 9)}
+    )
     viking_fs = VikingFS(agfs=agfs)
     synchronizer = SystemAssetSynchronizer(viking_fs=viking_fs, assets_dir=tmp_path)
     ctx = RequestContext(user=UserIdentifier("acme", "admin"), role=Role(Role.ADMIN))
@@ -147,12 +166,10 @@ def concurrent_asset_sync(tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["check", "write"])
+@pytest.mark.parametrize("stage", ["check", "remove"])
 async def test_system_asset_sync_bounds_each_io_stage(concurrent_asset_sync, monkeypatch, stage):
     agfs, viking_fs, synchronizer, ctx = concurrent_asset_sync
-    target, method = (
-        (viking_fs, "read_file_bytes") if stage == "check" else (viking_fs._async_agfs, "write")
-    )
+    target, method = (viking_fs._async_agfs, "is_stored" if stage == "check" else "rm")
     original = getattr(target, method)
     started, release = asyncio.Event(), asyncio.Event()
     active = peak = 0
@@ -174,11 +191,11 @@ async def test_system_asset_sync_bounds_each_io_stage(concurrent_asset_sync, mon
     try:
         await asyncio.wait_for(started.wait(), 5)
         assert agfs.held
-        assert not agfs.writes
+        assert not agfs.removed
         release.set()
         assert await asyncio.wait_for(task, 5) == 8
         assert peak == 4
-        assert len(agfs.writes) == 8
+        assert len(agfs.removed) == 8
         assert not agfs.held
         assert await synchronizer.sync(ctx) == 0
     finally:
@@ -187,15 +204,13 @@ async def test_system_asset_sync_bounds_each_io_stage(concurrent_asset_sync, mon
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["check", "write"])
+@pytest.mark.parametrize("stage", ["check", "remove"])
 @pytest.mark.parametrize("cancel", [False, True])
 async def test_system_asset_sync_settles_io_before_unlock(
     concurrent_asset_sync, monkeypatch, stage, cancel
 ):
     agfs, viking_fs, synchronizer, ctx = concurrent_asset_sync
-    target, method = (
-        (viking_fs, "read_file_bytes") if stage == "check" else (viking_fs._async_agfs, "write")
-    )
+    target, method = (viking_fs._async_agfs, "is_stored" if stage == "check" else "rm")
     original = getattr(target, method)
     started, release, fail = asyncio.Event(), asyncio.Event(), asyncio.Event()
     calls = finished = 0
@@ -240,7 +255,7 @@ async def test_system_asset_sync_settles_io_before_unlock(
         assert calls == finished == 4
         assert not agfs.held
         if stage == "check":
-            assert not agfs.writes
+            assert not agfs.removed
     finally:
         release.set()
         fail.set()

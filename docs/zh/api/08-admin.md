@@ -2098,6 +2098,15 @@ curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/users/bob/prune-p
 已儲存的預設副本。規則與 `prune_preset_summaries` 相同：只移除未修改的預設摘要，以及因此變空的預設目錄；
 根目錄摘要與其他內容都會保留，讀取結果不變，向量記錄保留，每個根目錄在其目錄樹的 lease 下清理。
 
+內建系統資產（`viking://system/memory/memory_templates/builtin` 下的記憶模板與
+`viking://system/compile/example-skills` 下的範例技能）在帳號的 `viking://agent` 根目錄初始化後同樣由映像檔直接提供，
+系統資產同步也不再把它們複製進帳號。同一次呼叫會移除內容仍與封裝檔案完全相同的已儲存副本，以及因此變空的封裝目錄；
+修改過的副本計入 `kept_files`。固定的系統目錄會保留。這部分在 `viking://system` 目錄樹的 lease 下執行。
+
+已儲存的副本（不論是否修改過）只會覆蓋封裝檔案到下一次系統資產同步為止（建立帳號、伺服器啟動時同步預設帳號，或封裝版本變更時），
+同步會移除所有封裝資產的已儲存副本，正如過去會覆寫它們。因此刪除內建資產不會讓它消失，封裝檔案會重新顯示。
+`viking://agent` 根目錄尚未初始化的帳號會保留已儲存的副本，因為映像檔不會在那裡提供資產。
+
 - 需要 ROOT 或該帳號的 ADMIN。帳號不存在時回傳 `404`。
 - `dry_run=true` 只回報數量，不做刪除。
 
@@ -2112,8 +2121,8 @@ curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/prune-preset-summ
   "result": {
     "account_id": "acme",
     "dry_run": true,
-    "removed_files": 10,
-    "removed_dirs": 5,
+    "removed_files": 25,
+    "removed_dirs": 10,
     "kept_files": 0
   }
 }

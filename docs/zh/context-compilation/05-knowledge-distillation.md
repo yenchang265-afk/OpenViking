@@ -31,7 +31,7 @@ ov ls -r viking://resources/finance-reports
 
 ## 第二步：添加 Skill
 
-Knowledge Distillation Skill 隨 OpenViking 一起發佈。每個帳戶都有一份唯讀副本 `viking://system/compile/example-skills/knowledge-distillation`，在伺服器啟動與建立帳戶時同步，`--skill` 可直接使用。確認它已存在：
+Knowledge Distillation Skill 隨 OpenViking 一起發佈。每個帳戶都有一份唯讀副本 `viking://system/compile/example-skills/knowledge-distillation`，由伺服器映像檔直接提供，`--skill` 可直接使用。確認它已存在：
 
 ```bash
 ov ls viking://system/compile/example-skills

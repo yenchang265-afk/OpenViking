@@ -41,7 +41,7 @@ ov ls -r viking://resources/research
 
 ## Step 2: Add the Skill
 
-The LLM Wiki Skill ships with OpenViking. Every account has a read-only copy at `viking://system/compile/example-skills/llm-wiki`, synced at server start and when an account is created, so `--skill` can use it directly. Check that it is there:
+The LLM Wiki Skill ships with OpenViking. Every account has a read-only copy at `viking://system/compile/example-skills/llm-wiki`, served from the server image, so `--skill` can use it directly. Check that it is there:
 
 ```bash
 ov ls viking://system/compile/example-skills

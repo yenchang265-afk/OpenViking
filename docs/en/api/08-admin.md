@@ -2278,6 +2278,20 @@ default summaries go, then any preset directory left empty; root summaries and a
 stay, reads do not change, vector records are kept, and each root is pruned under a lease on its
 tree.
 
+The builtin system assets (the memory templates under
+`viking://system/memory/memory_templates/builtin` and the example skills under
+`viking://system/compile/example-skills`) are served from the image too, once the account's
+`viking://agent` root is initialized, and system asset sync no longer copies them into accounts.
+The same call removes the stored copies whose bytes still equal the packaged file, then the
+packaged directories they leave empty; edited copies are counted in `kept_files`. The fixed system
+directories stay. This part runs under a lease on the `viking://system` tree.
+
+A stored copy, edited or not, shadows the packaged file only until the next system asset sync
+(account creation, server start for the default account, or a new package version), which
+removes every stored copy of a packaged asset, as it used to overwrite them. Removing a builtin
+asset therefore never hides it: the packaged file shows through. An account whose `viking://agent`
+root is not initialized keeps its stored copies, since nothing is served from the image there.
+
 - Requires ROOT or the account ADMIN. Returns `404` for an unknown account.
 - `dry_run=true` reports the counts without removing anything.
 
@@ -2292,8 +2306,8 @@ curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/prune-preset-summ
   "result": {
     "account_id": "acme",
     "dry_run": true,
-    "removed_files": 10,
-    "removed_dirs": 5,
+    "removed_files": 25,
+    "removed_dirs": 10,
     "kept_files": 0
   }
 }

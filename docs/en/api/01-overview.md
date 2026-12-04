@@ -591,7 +591,7 @@ This catalog follows the routes actually mounted by the server. Each group headi
 | PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/role` | Change a user's role between USER and ADMIN |
 | POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/key` | Regenerate a user key |
 | POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/prune-preset-summaries` | Remove the user's stored preset summaries that repeat the built-in text; query `dry_run` |
-| POST | `/api/v1/admin/accounts/{account_id}/prune-preset-summaries` | Remove the account's stored `agent` / `resources` preset summaries that repeat the built-in text; query `dry_run` |
+| POST | `/api/v1/admin/accounts/{account_id}/prune-preset-summaries` | Remove the account's stored `agent` / `resources` preset summaries that repeat the built-in text and stored copies of the builtin system assets; query `dry_run` |
 | POST | `/api/v1/admin/accounts/{account_id}/groups` | Create a group |
 | GET | `/api/v1/admin/accounts/{account_id}/groups` | List groups |
 | DELETE | `/api/v1/admin/accounts/{account_id}/groups/{group_id}` | Delete a group |

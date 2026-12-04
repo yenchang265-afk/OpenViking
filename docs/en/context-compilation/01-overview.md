@@ -54,7 +54,7 @@ The Skill defines the output. The repository includes these examples; LLM Wiki a
 
 The first two examples also give the complete `ov` commands from **importing sources → adding the Skill → running compile → visualizing the output**, ending in an interactive HTML graph.
 
-These Skills ship with OpenViking (`openviking/system_assets/compile/example-skills`). Every account has a read-only copy under `viking://system/compile/example-skills`, synced at server start and when an account is created; pass one to `--skill` directly, or install an editable copy with `ov add-skill` to customize it. On Studio's Filesystem page, right-click a folder and choose **Compile with ▸ &lt;Skill&gt;** to open a compile form with that folder as the source; right-clicking a Skill folder offers **Compile with this Skill**.
+These Skills ship with OpenViking (`openviking/system_assets/compile/example-skills`). Every account has a read-only copy under `viking://system/compile/example-skills`, served from the server image; pass one to `--skill` directly, or install an editable copy with `ov add-skill` to customize it. On Studio's Filesystem page, right-click a folder and choose **Compile with ▸ &lt;Skill&gt;** to open a compile form with that folder as the source; right-clicking a Skill folder offers **Compile with this Skill**.
 ## Not only new artifacts: consolidating existing memories
 
 Besides compiling source material into new knowledge artifacts with a Skill, `ov compile` has a special mode — set `--skill` to `memory` to consolidate an existing **memory** directory in place (dedup, merge, split, compact) on the memory framework instead of the Skill pipeline. See [Memory Consolidation](./06-memory-consolidation.md).
