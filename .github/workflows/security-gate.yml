@@ -161,6 +161,11 @@ jobs:
         if: github.event_name != 'pull_request' || steps.changes.outputs.image == 'true'
         uses: docker/setup-buildx-action@v4
 
+      - name: Refresh Debian packages daily
+        id: apt-refresh
+        if: github.event_name != 'pull_request' || steps.changes.outputs.image == 'true'
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build image (amd64, not pushed)
         if: github.event_name != 'pull_request' || steps.changes.outputs.image == 'true'
         uses: docker/build-push-action@v7
@@ -172,6 +177,7 @@ jobs:
           tags: openviking:security-scan
           build-args: |
             OPENVIKING_VERSION=${{ steps.openviking-version.outputs.version }}
+            APT_REFRESH=${{ steps.apt-refresh.outputs.day }}
           cache-from: type=gha,scope=security-gate
           cache-to: type=gha,mode=max,scope=security-gate
 
