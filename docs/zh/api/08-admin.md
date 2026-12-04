@@ -2054,6 +2054,45 @@ CLI 在請求輪換前檢查能否準備替換檔案。如果服務端已換鑰�
 
 ---
 
+### prune_preset_summaries
+
+使用者的預設目錄（`memories/*`、`peers`、`privacy`、`resources`、`sessions`、`skills`、`tools`）
+及其 `.abstract.md` / `.overview.md` 由程式碼直接提供，新使用者只會儲存根目錄摘要與 `memories/soul.md`。
+在此之前建立的使用者，每個預設目錄都存有一份預設摘要；此端點會移除這些已儲存的副本。
+
+- 需要 ROOT 或該帳號的 ADMIN；只有 ROOT 能操作 GLOBAL 身分。使用者不存在時回傳 `404`。
+- 只移除內容仍與內建文字相同的摘要，以及因此變空的預設目錄；修改過的摘要、使用者根目錄摘要與其他內容都會保留。
+- 讀取結果不變：同樣的摘要文字不必儲存也會提供。向量記錄保留不動。
+- 執行期間持有該使用者目錄樹的 lease，對該使用者的寫入會等它完成。
+- `dry_run=true` 只回報數量，不做刪除。
+
+```
+POST /api/v1/admin/accounts/{account_id}/users/{user_id}/prune-preset-summaries?dry_run=true
+```
+
+```bash
+curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/users/bob/prune-preset-summaries?dry_run=true" \
+  -H "X-API-Key: <root-or-admin-key>"
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "account_id": "acme",
+    "user_id": "bob",
+    "dry_run": true,
+    "removed_files": 26,
+    "removed_dirs": 12,
+    "kept_files": 0
+  }
+}
+```
+
+若要清理整個帳號的使用者，先以 `GET /api/v1/admin/accounts/{account_id}/users` 列出使用者，再逐一呼叫此端點。
+
+---
+
 ### 預留遷移入口
 
 `POST /api/v1/admin/migrate` 為後續遷移需求保留，僅 ROOT 可呼叫。當前返回
