@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0
 """Remove stored preset summaries that only repeat the built-in text.
 
-Users initialized before :mod:`._preset_overlay` existed store every preset
+Users and accounts initialized before :mod:`._preset_overlay` served their
+preset directories store every preset
 directory with its default ``.abstract.md`` / ``.overview.md``. The overlay
 serves the same text without storing it, so those files only cost objects.
 A summary is removed only while it still matches the built-in text, and a
@@ -13,16 +14,18 @@ any other content stay.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 from openviking.server.error_mapping import is_not_found_error
 from openviking.storage.abstract_overview import AbstractOverviewFormatError, body_for_preview
 from openviking.storage.viking_fs._preset_overlay import (
     _SUMMARY_LEVELS,
     PresetOverlayAGFSClient,
-    Rel,
-    _user_preset_tree,
+    preset_tree,
 )
+
+if TYPE_CHECKING:
+    from openviking.core.directories import DirectoryDefinition
 
 
 @dataclass(frozen=True)
@@ -36,29 +39,38 @@ class PresetPruneReport:
 
 async def prune_default_preset_summaries(
     agfs: PresetOverlayAGFSClient,
-    user_root: str,
+    root: str,
     *,
     fs_ctx: Optional[Dict[str, str]] = None,
     dry_run: bool = False,
 ) -> PresetPruneReport:
-    """Prune default preset summaries below ``user_root``, deepest first.
+    """Prune default preset summaries below the scope root ``root``, deepest first.
 
-    The user root and its own summaries are never touched: they mark the user
-    as initialized. Run it under a lease on the user tree (``fs_ctx`` carries
-    the ``lease_ref``) so nothing writes into a directory while it is pruned.
+    ``root`` is a user root (``/local/{account}/user/{user}``) or an account
+    scope root (``/local/{account}/agent``, ``/local/{account}/resources``). The
+    root and its own summaries are never touched: they mark the scope as
+    initialized, and without them nothing is pruned. Run it under a lease on the
+    root's tree (``fs_ctx`` carries the ``lease_ref``) so nothing writes into a
+    directory while it is pruned.
     """
+    if not await agfs.is_initialized(root):
+        # Nothing is served from code for an uninitialized root: stored copies are the only copies.
+        return PresetPruneReport()
     removed_files: List[str] = []
     removed_dirs: List[str] = []
     kept_files: List[str] = []
-    for rel in sorted(_user_preset_tree(), key=len, reverse=True):
-        path = "/".join((user_root, *rel))
+    tree = preset_tree(root)
+    for rel in sorted(tree, key=len, reverse=True):
+        path = "/".join((root, *rel))
         names = await _stored_names(agfs, path, fs_ctx)
         if names is None:
             continue
         # A dry run leaves pruned children listed; they no longer count.
         names -= {d.rsplit("/", 1)[-1] for d in removed_dirs if d.rpartition("/")[0] == path}
         summaries = sorted(names & set(_SUMMARY_LEVELS))
-        defaults = [name for name in summaries if await _is_default(agfs, path, rel, name, fs_ctx)]
+        defaults = [
+            name for name in summaries if await _is_default(agfs, path, tree[rel], name, fs_ctx)
+        ]
         kept_files.extend(f"{path}/{name}" for name in summaries if name not in defaults)
         files = [f"{path}/{name}" for name in defaults]
         empty = names == set(defaults)
@@ -89,12 +101,11 @@ async def _stored_names(
 async def _is_default(
     agfs: PresetOverlayAGFSClient,
     path: str,
-    rel: Rel,
+    definition: "DirectoryDefinition",
     name: str,
     fs_ctx: Optional[Dict[str, str]],
 ) -> bool:
     """Whether the stored summary's body is the built-in text of its preset directory."""
-    definition = _user_preset_tree()[rel]
     default = definition.abstract if name == ".abstract.md" else definition.overview
     raw = await agfs.read(f"{path}/{name}", fs_ctx=fs_ctx)
     text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)

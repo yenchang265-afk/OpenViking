@@ -75,6 +75,12 @@ class _FakeVikingFS:
         self.write_leases.append(lease_ref)
 
 
+def _agent_definition(uri):
+    tree = PRESET_DIRECTORIES["agent"]
+    name = uri.removeprefix("viking://agent").strip("/")
+    return tree if not name else next(c for c in tree.children if c.path == name)
+
+
 @pytest.fixture
 def bootstrap_embeddings(monkeypatch):
     messages = []
@@ -133,18 +139,19 @@ async def test_initialize_account_workspace_batches_preset_directories(monkeypat
         *expected_agent_uris,
         *expected_user_uris,
     }
-    # Preset user subdirectories stay virtual: only the user root is stored.
+    # Preset subdirectories stay virtual: only the scope roots and content
+    # that already existed are stored.
     expected_uris = {
         "viking://resources",
-        "viking://resources/assets",
-        *expected_agent_uris,
+        "viking://agent",
+        "viking://agent/tools",
         user_root,
         f"{memory_root}/preferences",
     }
     assert account_count == 7
     assert user_count == len(expected_user_uris | expected_memory_uris)
     assert set(viking_fs.contexts) == expected_uris
-    for uri in expected_agent_uris | {user_root}:
+    for uri in ("viking://agent", "viking://resources", user_root):
         assert viking_fs.contexts[uri]["abstract"]
         assert viking_fs.contexts[uri]["overview"]
     assert viking_fs.contexts[f"{memory_root}/preferences"] == {"overview": existing_overview}
@@ -160,7 +167,9 @@ async def test_initialize_account_workspace_batches_preset_directories(monkeypat
         uri = message.context_data["uri"]
         if uri in expected_agent_uris:
             name = "abstract" if message.context_data["level"] == 0 else "overview"
-            assert message.message == viking_fs.contexts[uri][name]
+            stored = viking_fs.contexts.get(uri, {}).get(name)
+            builtin = getattr(_agent_definition(uri), name)
+            assert message.message == (stored or builtin)
             assert message.context_data["parent_uri"] == (
                 None if uri == "viking://agent" else "viking://agent"
             )
@@ -289,7 +298,8 @@ async def test_system_assets_sync_only_for_account_initialization(monkeypatch):
     assert await service.initialize_account_workspace(ctx) == (7, user_count)
     agfs.pathlock_acquire_tree.assert_awaited_once_with("/local/acme", timeout_secs=10.0)
     agfs.pathlock_release.assert_awaited_once_with(lease)
-    assert viking_fs.write_leases == [lease] * (7 + 1)
+    # Only the scope roots are written: viking://agent, viking://resources, the user root.
+    assert viking_fs.write_leases == [lease] * 3
     await initializer.initialize_account_directories(ctx)
     await initializer.initialize_user_directories(ctx)
 
@@ -302,7 +312,7 @@ async def test_system_assets_sync_only_for_account_initialization(monkeypatch):
     assert await service.initialize_account_workspace(ctx, lease_ref=lease) == (7, user_count)
     agfs.pathlock_acquire_tree.assert_not_awaited()
     agfs.pathlock_release.assert_not_awaited()
-    assert viking_fs.write_leases == [lease] * (7 + 1)
+    assert viking_fs.write_leases == [lease] * 3
 
     for error in (OSError("asset write failed"), asyncio.CancelledError()):
         synchronizer.sync.side_effect = error
@@ -403,7 +413,8 @@ async def test_workspace_init_adopts_directory_a_peer_created_while_locked(no_lo
 
     assert viking_fs.contexts["viking://agent"]["abstract"] == "peer abstract"
     assert viking_fs.write_calls.count("viking://agent") == 1
-    assert "viking://agent/skills" in viking_fs.contexts
+    assert "viking://resources" in viking_fs.contexts
+    assert "viking://agent/skills" not in viking_fs.contexts
 
 
 @pytest.mark.asyncio

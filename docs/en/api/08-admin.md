@@ -2268,6 +2268,37 @@ curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/users/bob/prune-p
 To clean every user of an account, list them with `GET /api/v1/admin/accounts/{account_id}/users`
 and call this endpoint for each.
 
+### prune_account_preset_summaries
+
+The account preset directories (`agent/skills`, `agent/endpoints`, `agent/tools`,
+`agent/payments`, `resources/assets`) are served from code the same way, so a new account stores
+only the `viking://agent` and `viking://resources` root summaries. This endpoint removes the stored
+default copies of an older account. The rules match `prune_preset_summaries`: only unchanged
+default summaries go, then any preset directory left empty; root summaries and all other content
+stay, reads do not change, vector records are kept, and each root is pruned under a lease on its
+tree.
+
+- Requires ROOT or the account ADMIN. Returns `404` for an unknown account.
+- `dry_run=true` reports the counts without removing anything.
+
+```bash
+curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/prune-preset-summaries?dry_run=true" \
+  -H "X-API-Key: <root-or-admin-key>"
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "account_id": "acme",
+    "dry_run": true,
+    "removed_files": 10,
+    "removed_dirs": 5,
+    "kept_files": 0
+  }
+}
+```
+
 ---
 
 ### Reserved migration endpoint

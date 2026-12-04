@@ -506,3 +506,131 @@ async def test_prune_of_unknown_user_does_nothing():
     report = await prune_default_preset_summaries(fs, "/local/acme/user/bob")
 
     assert report.removed_files == () and report.removed_dirs == ()
+
+
+# -- account-level presets (viking://agent, viking://resources) ---------------
+
+ACCOUNT = "/local/acme"
+AGENT_DIRS = ["endpoints", "payments", "skills", "tools"]
+
+
+def _account_fs(extra: dict[str, bytes] | None = None) -> PresetOverlayAGFSClient:
+    return _fs(
+        {
+            f"{ACCOUNT}/agent/.abstract.md": b"agent abstract",
+            f"{ACCOUNT}/agent/.overview.md": b"agent overview",
+            f"{ACCOUNT}/resources/.abstract.md": b"resources abstract",
+            f"{ACCOUNT}/resources/.overview.md": b"resources overview",
+            **(extra or {}),
+        }
+    )
+
+
+def _scope_definition(scope: str, name: str):
+    return next(child for child in PRESET_DIRECTORIES[scope].children if child.path == name)
+
+
+async def test_account_preset_dirs_stat_and_read_builtin_text():
+    fs = _account_fs()
+
+    skills = await fs.stat(f"{ACCOUNT}/agent/skills")
+    assets = await fs.stat(f"{ACCOUNT}/resources/assets")
+    abstract = await fs.read(f"{ACCOUNT}/agent/skills/.abstract.md")
+    overview = await fs.read(f"{ACCOUNT}/resources/assets/.overview.md")
+
+    assert skills["isDir"] and assets["isDir"]
+    assert (
+        body_for_preview(abstract.decode()) == _scope_definition("agent", "skills").abstract.strip()
+    )
+    assert "viking://agent/skills" in abstract.decode()
+    assert (
+        body_for_preview(overview.decode())
+        == _scope_definition("resources", "assets").overview.strip()
+    )
+
+
+async def test_ls_agent_root_adds_preset_dirs():
+    fs = _account_fs({f"{ACCOUNT}/agent/custom/note.md": b"x"})
+
+    names = [e["name"] for e in await fs.ls(f"{ACCOUNT}/agent")]
+
+    assert names == ["custom", *AGENT_DIRS, ".abstract.md", ".overview.md"]
+
+
+async def test_uninitialized_account_scope_gets_no_preset_dirs():
+    fs = _fs({f"{ACCOUNT}/agent/custom/note.md": b"x"})
+
+    with pytest.raises(AGFSNotFoundError):
+        await fs.stat(f"{ACCOUNT}/agent/skills")
+    assert [e["name"] for e in await fs.ls(f"{ACCOUNT}/agent")] == ["custom"]
+
+
+async def test_tree_of_account_root_adds_account_and_user_preset_dirs():
+    fs = _account_fs()
+
+    entries = await fs.tree_directory(ACCOUNT, level_limit=3, directories_only=True)
+    paths = {e["rel_path"] for e in entries}
+
+    assert {f"agent/{name}" for name in AGENT_DIRS} <= paths
+    assert "resources/assets" in paths
+    assert {f"user/alice/{name}" for name in USER_DIRS} <= paths
+    assert not any(path.startswith("user/alice/memories/") for path in paths)
+
+
+async def test_write_inside_virtual_account_dir_stores_its_parents():
+    fs = _account_fs()
+
+    await fs.mkdir(f"{ACCOUNT}/agent/skills/my-skill")
+    await fs.write(f"{ACCOUNT}/agent/skills/my-skill/SKILL.md", b"skill")
+    await fs.write(f"{ACCOUNT}/resources/assets/logo.txt", io.BytesIO(b"logo"))
+
+    assert fs._client.files[f"{ACCOUNT}/agent/skills/my-skill/SKILL.md"] == b"skill"
+    assert await fs.read(f"{ACCOUNT}/resources/assets/logo.txt") == b"logo"
+
+
+def _stored_account_default(scope: str, name: str, filename: str) -> bytes:
+    definition = _scope_definition(scope, name)
+    level, text = (
+        (ContextLevel.ABSTRACT, definition.abstract)
+        if filename == ".abstract.md"
+        else (ContextLevel.OVERVIEW, definition.overview)
+    )
+    return render_abstract_overview(
+        level, f"viking://{scope}/{name}/", text, _WRITE_CONTEXT
+    ).encode()
+
+
+async def test_prune_account_scope_removes_default_preset_summaries():
+    old = {
+        f"{ACCOUNT}/agent/{name}/{filename}": _stored_account_default("agent", name, filename)
+        for name in AGENT_DIRS
+        for filename in (".abstract.md", ".overview.md")
+    }
+    old[f"{ACCOUNT}/agent/skills/my-skill/SKILL.md"] = b"skill"
+    fs = _account_fs(old)
+
+    report = await prune_default_preset_summaries(fs, f"{ACCOUNT}/agent")
+
+    assert len(report.removed_files) == 8
+    assert set(report.removed_dirs) == {f"{ACCOUNT}/agent/{n}" for n in AGENT_DIRS if n != "skills"}
+    assert f"{ACCOUNT}/agent/skills/my-skill/SKILL.md" in fs._client.files
+    assert f"{ACCOUNT}/agent/.abstract.md" in fs._client.files
+    names = [e["name"] for e in await fs.ls(f"{ACCOUNT}/agent")]
+    assert names == [*AGENT_DIRS, ".abstract.md", ".overview.md"]
+
+
+async def test_prune_of_uninitialized_root_keeps_stored_summaries():
+    """Without the root summary nothing is served from code, so stored copies must stay."""
+    files = {
+        f"{ACCOUNT}/agent/payments/{filename}": _stored_account_default(
+            "agent", "payments", filename
+        )
+        for filename in (".abstract.md", ".overview.md")
+    }
+    fs = _fs(files)
+
+    report = await prune_default_preset_summaries(fs, f"{ACCOUNT}/agent")
+
+    assert report.removed_files == () and report.removed_dirs == ()
+    assert files.keys() <= fs._client.files.keys()
+    assert (await fs.stat(f"{ACCOUNT}/agent/payments"))["isDir"]
