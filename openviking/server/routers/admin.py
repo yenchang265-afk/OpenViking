@@ -1171,10 +1171,12 @@ async def prune_user_preset_summaries(
     """
     _check_account_access(ctx, account_id)
     await _reject_non_root_global_target(request, ctx, account_id, user_id)
-    if await _get_api_key_manager(request).get_user_membership(account_id, user_id) is None:
-        raise NotFoundError(user_id, "user")
+    # A stored home qualifies even without a registered member, such as the
+    # service's own default identity.
     user_ctx = RequestContext(user=UserIdentifier(account_id, user_id), role=Role.USER)
     report = await get_service().prune_default_user_summaries(user_ctx, dry_run=dry_run)
+    if report is None:
+        raise NotFoundError(user_id, "user")
     return Response(
         status="ok",
         result={

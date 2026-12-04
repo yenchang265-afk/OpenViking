@@ -2236,7 +2236,7 @@ Preset user directories (`memories/*`, `peers`, `privacy`, `resources`, `session
 only its root summaries and `memories/soul.md`. Users created before that store every preset
 directory with its default summaries. This endpoint removes those stored copies.
 
-- Requires ROOT or the account ADMIN; only ROOT may target a GLOBAL identity. Unknown users return `404`.
+- Requires ROOT or the account ADMIN; only ROOT may target a GLOBAL identity. Returns `404` when the user has no stored home; a registered member is not required, so the service's own default identity can be pruned too.
 - Removes only summaries whose text still matches the built-in text, then any preset directory left empty. Edited summaries, the user root summaries, and all other content stay.
 - Reads do not change: the same summary text is served without being stored. Vector records are kept.
 - Runs under a lease on the user tree, so writes to that user wait until it finishes.
