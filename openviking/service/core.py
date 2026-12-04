@@ -24,6 +24,7 @@ from openviking.privacy.sanitizer import PrivacySanitizer
 from openviking.privacy.service import UserPrivacyConfigService
 from openviking.resource.watch_manager import WatchManager
 from openviking.resource.watch_runtime import WatchRuntime
+from openviking.server.error_mapping import is_not_found_error
 from openviking.server.identity import RequestContext, Role
 from openviking.service.agent_evolution_service import AgentEvolutionService
 from openviking.service.compile_scheduler import CompileScheduler, build_credential_encryptor
@@ -1381,11 +1382,12 @@ class OpenVikingService:
 
     async def prune_default_user_summaries(
         self, ctx: RequestContext, *, dry_run: bool = False
-    ) -> PresetPruneReport:
+    ) -> Optional[PresetPruneReport]:
         """Remove the user's stored preset summaries that repeat the built-in text.
 
-        Runs under one user Tree lease, so no write lands in a preset directory
-        while it is checked and pruned.
+        Returns None when the user has no stored home. Runs under one user Tree
+        lease, so no write lands in a preset directory while it is checked and
+        pruned.
         """
         self._ensure_initialized()
         agfs = self._viking_fs._async_agfs
@@ -1393,6 +1395,12 @@ class OpenVikingService:
             return PresetPruneReport()
         uri = canonical_user_root(ctx)
         path = self._viking_fs._uri_to_path(uri, ctx=ctx)
+        try:
+            await agfs.stat(path)
+        except Exception as exc:
+            if is_not_found_error(exc):
+                return None
+            raise
         guard = PathLockGuard(agfs)
         try:
             try:

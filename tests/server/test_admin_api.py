@@ -4969,3 +4969,29 @@ async def test_prune_preset_summaries_removes_stored_default_summaries(
     assert missing.status_code == 404, missing.text
     denied = await admin_client.post(url, headers={"X-API-Key": user_key})
     assert denied.status_code == 403, denied.text
+
+
+async def test_prune_preset_summaries_accepts_an_unregistered_user_home(
+    admin_client: httpx.AsyncClient, admin_service: OpenVikingService
+):
+    """A stored home without a registered member (the service's default identity) can be pruned."""
+    from openviking.core.context import ContextLevel
+    from openviking.core.directories import PRESET_DIRECTORIES
+    from openviking.storage.abstract_overview import render_abstract_overview
+
+    acct, user = "default", _uid()
+    tools = next(c for c in PRESET_DIRECTORIES["user"].children if c.path == "tools")
+    for rel, definition in (("", PRESET_DIRECTORIES["user"]), ("/tools", tools)):
+        await _agfs_write(
+            admin_service,
+            f"/local/{acct}/user/{user}{rel}/.abstract.md",
+            render_abstract_overview(
+                ContextLevel.ABSTRACT, f"viking://user/{user}{rel}", definition.abstract, {}
+            ),
+        )
+    url = f"/api/v1/admin/accounts/{acct}/users/{user}/prune-preset-summaries"
+
+    resp = await admin_client.post(url, headers=root_headers())
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["result"]["removed_files"] == 1
