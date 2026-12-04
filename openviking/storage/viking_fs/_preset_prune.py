@@ -9,6 +9,10 @@ serves the same text without storing it, so those files only cost objects.
 A summary is removed only while it still matches the built-in text, and a
 preset directory only once nothing else is stored in it; edited summaries and
 any other content stay.
+
+Accounts likewise store a copy of every builtin system asset, which the
+overlay now serves from the image: :func:`prune_packaged_assets` removes the
+copies that still match the package.
 """
 
 from __future__ import annotations
@@ -18,11 +22,15 @@ from typing import TYPE_CHECKING, Dict, List, Optional
 
 from openviking.server.error_mapping import is_not_found_error
 from openviking.storage.abstract_overview import AbstractOverviewFormatError, body_for_preview
-from openviking.storage.viking_fs._preset_overlay import (
-    _SUMMARY_LEVELS,
-    PresetOverlayAGFSClient,
-    preset_tree,
+from openviking.storage.viking_fs._packaged_assets import (
+    fixed_dirs,
+    packaged_bytes,
+    packaged_dirs,
+    packaged_files,
+    split_account_path,
 )
+from openviking.storage.viking_fs._preset_overlay import PresetOverlayAGFSClient
+from openviking.storage.viking_fs._preset_tree import _SUMMARY_LEVELS, preset_tree
 
 if TYPE_CHECKING:
     from openviking.core.directories import DirectoryDefinition
@@ -78,11 +86,68 @@ async def prune_default_preset_summaries(
             for file_path in files:
                 await agfs.rm(file_path, fs_ctx=fs_ctx)
             if empty:
-                await _remove_empty_dir(agfs, path, fs_ctx)
+                await _remove_if_present(agfs, path, fs_ctx)
         removed_files.extend(files)
         if empty:
             removed_dirs.append(path)
     return PresetPruneReport(tuple(removed_files), tuple(removed_dirs), tuple(kept_files))
+
+
+async def prune_packaged_assets(
+    agfs: PresetOverlayAGFSClient,
+    system_root: str,
+    *,
+    fs_ctx: Optional[Dict[str, str]] = None,
+    dry_run: bool = False,
+) -> PresetPruneReport:
+    """Prune stored copies of the builtin system assets below ``/local/{account}/system``.
+
+    A copy is removed only while its bytes equal the package's, then packaged
+    directories left empty go too; the fixed system directories stay. Nothing
+    is pruned unless the account is initialized, since only then the package
+    is served in place of the copies. Run it under a lease on ``system_root``'s
+    tree.
+    """
+    account = split_account_path(system_root)
+    if account is None or account[1] != ("system",):
+        raise ValueError(f"not an account system root: {system_root}")
+    account_root = account[0]
+    if not await agfs.is_initialized(f"{account_root}/agent"):
+        return PresetPruneReport()
+    removed_files: List[str] = []
+    kept_files: List[str] = []
+    for rel in sorted(packaged_files()):
+        path = "/".join((account_root, *rel))
+        if not await agfs.is_stored(path):
+            continue
+        same = await _stored_bytes(agfs, path, fs_ctx) == packaged_bytes(rel)
+        (removed_files if same else kept_files).append(path)
+    # Decide on directories before removing anything: an object store drops a
+    # directory once its last file is gone, and a dry run must report the same.
+    removed_dirs: List[str] = []
+    for rel in sorted(packaged_dirs() - fixed_dirs(), key=len, reverse=True):
+        path = "/".join((account_root, *rel))
+        names = await _stored_names(agfs, path, fs_ctx)
+        gone = {
+            p.rsplit("/", 1)[-1]
+            for p in (*removed_files, *removed_dirs)
+            if p.rpartition("/")[0] == path
+        }
+        if names is not None and names <= gone:
+            removed_dirs.append(path)
+    if not dry_run:
+        for path in (*removed_files, *removed_dirs):
+            await _remove_if_present(agfs, path, fs_ctx)
+    return PresetPruneReport(tuple(removed_files), tuple(removed_dirs), tuple(kept_files))
+
+
+async def _stored_bytes(
+    agfs: PresetOverlayAGFSClient, path: str, fs_ctx: Optional[Dict[str, str]]
+) -> bytes:
+    raw = await agfs.read(path, fs_ctx=fs_ctx)
+    if isinstance(raw, (bytes, bytearray, memoryview)):
+        return bytes(raw)
+    return str(raw).encode("utf-8")
 
 
 async def _stored_names(
@@ -115,10 +180,14 @@ async def _is_default(
         return False
 
 
-async def _remove_empty_dir(
+async def _remove_if_present(
     agfs: PresetOverlayAGFSClient, path: str, fs_ctx: Optional[Dict[str, str]]
 ) -> None:
-    """Remove the emptied directory; object stores without markers already dropped it."""
+    """Remove ``path`` unless it is already gone.
+
+    Object stores without directory markers drop an emptied directory by
+    themselves, and the asset synchronizer may remove an asset copy first.
+    """
     try:
         await agfs.rm(path, fs_ctx=fs_ctx)
     except Exception as exc:

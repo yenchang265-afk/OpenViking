@@ -11,170 +11,65 @@ object store backend. This client keeps them virtual: once a scope root
 ``/local/{account}/resources``) is initialized (its ``.abstract.md`` is
 stored), its preset descendants and their ``.abstract.md`` / ``.overview.md``
 read as present with the built-in text.
-Anything really stored wins, and writes go to storage: a write into a preset
-directory first stores the preset parents it needs, so the directory becomes
-real once something is written into it.
+The builtin system assets (:mod:`._packaged_assets`) are served the same way
+below every initialized account. Anything really stored wins, and writes go to
+storage: a write into a virtual directory first stores the parents it needs,
+so the directory becomes real once something is written into it. Glob and grep
+run inside the storage backend, so this client adds the matches of virtual
+entries itself (:mod:`._virtual_search`).
 """
 
 from __future__ import annotations
 
 import asyncio
-from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, Iterable, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from openviking.core.context import ContextLevel
+from openviking.concurrency import bounded_map
 from openviking.pyagfs.async_client import AsyncAGFSClient
 from openviking.server.error_mapping import is_not_found_error
-from openviking.storage.abstract_overview import render_abstract_overview
+from openviking.storage.viking_fs._overlay_entries import (
+    _dfs_order,
+    _dir_info,
+    _file_info,
+    _merge_window,
+    _page,
+    _sorted_entries,
+    _window,
+    visibility,
+)
+from openviking.storage.viking_fs._packaged_assets import (
+    is_packaged_dir,
+    packaged_bytes,
+    packaged_candidates,
+    packaged_children,
+    packaged_dirs,
+    packaged_files,
+    split_account_path,
+)
+from openviking.storage.viking_fs._preset_tree import (
+    _SUMMARY_LEVELS,
+    Rel,
+    _is_container,
+    _preset_children,
+    _split_scope_path,
+    _summary_bytes,
+    preset_tree,
+)
+from openviking.storage.viking_fs._virtual_search import (
+    compile_glob,
+    decode_glob_token,
+    encode_glob_token,
+    grep_virtual_files,
+    is_excluded_path,
+    rel_path_key,
+)
 
-if TYPE_CHECKING:
-    from openviking.core.directories import DirectoryDefinition
-
-DIR_MODE = 0x80000000 | 0o755
-FILE_MODE = 0o644
-_SUMMARY_LEVELS = {".abstract.md": ContextLevel.ABSTRACT, ".overview.md": ContextLevel.OVERVIEW}
-_GENERATED_BY = {"generated_by": {"component": "PresetOverlay", "trigger": "preset_directory"}}
-
-Rel = tuple[str, ...]
-
-
-@lru_cache(maxsize=None)
-def _scope_preset_tree(scope: str) -> Dict[Rel, "DirectoryDefinition"]:
-    """Preset directories below a scope root, keyed by their relative parts."""
-    from openviking.core.directories import PRESET_DIRECTORIES
-
-    tree: Dict[Rel, DirectoryDefinition] = {}
-
-    def walk(definition: "DirectoryDefinition", prefix: Rel) -> None:
-        for child in definition.children:
-            rel = prefix + tuple(child.path.split("/"))
-            tree[rel] = child
-            walk(child, rel)
-
-    if scope in PRESET_DIRECTORIES:
-        walk(PRESET_DIRECTORIES[scope], ())
-    return tree
-
-
-def _root_parts(root: str) -> List[str]:
-    """``/local/{account}/user/{user}`` -> ["user", "{user}"]; ``/local/{account}/agent`` -> ["agent"]."""
-    return [part for part in root.split("/") if part][2:]
-
-
-def preset_tree(root: str) -> Dict[Rel, "DirectoryDefinition"]:
-    """Preset directories below the scope root ``root``."""
-    return _scope_preset_tree(_root_parts(root)[0])
-
-
-def _preset_children(root: str, rel: Rel) -> List[str]:
-    return [key[-1] for key in preset_tree(root) if len(key) == len(rel) + 1 and key[:-1] == rel]
-
-
-def _split_scope_path(path: str) -> Optional[tuple[str, Rel]]:
-    """Split a path below a scope root that has preset directories.
-
-    ``/local/{account}/user/{user}/a/b`` -> (``/local/{account}/user/{user}``, ("a", "b"));
-    ``/local/{account}/agent/a`` -> (``/local/{account}/agent``, ("a",)).
-    """
-    parts = [part for part in path.split("/") if part]
-    if len(parts) < 3 or parts[0] != "local" or not _scope_preset_tree(parts[2]):
-        return None
-    depth = 4 if parts[2] == "user" else 3
-    if len(parts) < depth:
-        return None
-    return "/" + "/".join(parts[:depth]), tuple(parts[depth:])
-
-
-def _is_container(path: str) -> bool:
-    """Paths above the scope roots: ``/local``, ``/local/{account}``, ``/local/{account}/user``."""
-    parts = [part for part in path.split("/") if part]
-    if not parts or parts[0] != "local":
-        return False
-    return len(parts) <= 2 or (len(parts) == 3 and parts[2] == "user")
-
-
-def _dir_uri(root: str, rel: Rel) -> str:
-    return "viking://" + "/".join((*_root_parts(root), *rel))
-
-
-def _summary_bytes(root: str, rel: Rel, filename: str) -> bytes:
-    definition = preset_tree(root)[rel]
-    level = _SUMMARY_LEVELS[filename]
-    text = definition.abstract if level == ContextLevel.ABSTRACT else definition.overview
-    return render_abstract_overview(level, _dir_uri(root, rel), text, _GENERATED_BY).encode()
-
-
-def _dir_info(name: str, mod_time: str) -> Dict[str, Any]:
-    return {"name": name, "size": 0, "mode": DIR_MODE, "modTime": mod_time, "isDir": True}
-
-
-def _file_info(name: str, size: int, mod_time: str) -> Dict[str, Any]:
-    return {"name": name, "size": size, "mode": FILE_MODE, "modTime": mod_time, "isDir": False}
-
-
-def _sort_key(info: Dict[str, Any], sort_by: Optional[str]) -> tuple:
-    name = str(info.get("name", ""))
-    if sort_by == "mtime":
-        return (str(info.get("modTime", "")), name.lower(), name)
-    return (name.lower(), name)
-
-
-def _sorted_entries(
-    infos: Iterable[Dict[str, Any]], sort_by: Optional[str], sort_order: str
-) -> List[Dict[str, Any]]:
-    """Directories first, then by name (or mtime), matching RagFS listings."""
-    infos = list(infos)
-    reverse = sort_by is not None and sort_order == "desc"
-    dirs = sorted(
-        (i for i in infos if i.get("isDir")), key=lambda i: _sort_key(i, sort_by), reverse=reverse
-    )
-    files = sorted(
-        (i for i in infos if not i.get("isDir")),
-        key=lambda i: _sort_key(i, sort_by),
-        reverse=reverse,
-    )
-    return dirs + files
-
-
-def _page(items: List[Any], offset: int, limit: Optional[int]) -> List[Any]:
-    items = items[offset:] if offset else items
-    return items if limit is None else items[:limit]
-
-
-def _window(offset: int, limit: Optional[int]) -> Optional[int]:
-    """How many leading entries one page needs from storage."""
-    return None if limit is None else offset + limit
-
-
-def _merge_window(
-    real: List[Dict[str, Any]],
-    added: List[Dict[str, Any]],
-    order: Callable[[List[Dict[str, Any]]], List[Dict[str, Any]]],
-    offset: int,
-    limit: Optional[int],
-) -> List[Dict[str, Any]]:
-    """Merge virtual entries into the stored prefix and return one page.
-
-    ``real`` holds the first ``offset + limit`` stored entries, in the same
-    order ``order`` produces. When storage had more, a virtual entry sorting
-    after the last stored one may still have unread stored entries before it
-    (or be stored itself), so the merged list is cut there. The cut list still
-    holds at least ``offset + limit`` entries, and every page is a slice of
-    one global order.
-    """
-    if not added:
-        return _page(real, offset, limit)
-    merged = order([*real, *added])
-    window = _window(offset, limit)
-    if window is not None and real and len(real) >= window:
-        last = real[-1]
-        cut = next(index for index, entry in enumerate(merged) if entry is last)
-        merged = merged[: cut + 1]
-    return _page(merged, offset, limit)
+# Storage checks of virtual glob/grep candidates in flight at once.
+_STAT_CONCURRENCY = 8
 
 
 class PresetOverlayAGFSClient(AsyncAGFSClient):
-    """``AsyncAGFSClient`` that serves missing preset directories from code."""
+    """``AsyncAGFSClient`` that serves missing preset directories and builtin assets from code."""
 
     async def _real_stat(self, path: str) -> Optional[Dict[str, Any]]:
         try:
@@ -197,9 +92,17 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             return None
         return str(info.get("modTime", ""))
 
+    async def _account_mod_time(self, account_root: str) -> Optional[str]:
+        """An account is initialized once its ``agent`` scope root is."""
+        return await self._anchor_mod_time(f"{account_root}/agent")
+
     async def is_initialized(self, root: str) -> bool:
         """Whether the scope root is initialized, so its preset directories are served."""
         return await self._anchor_mod_time(root) is not None
+
+    async def is_stored(self, path: str) -> bool:
+        """Whether storage itself holds ``path``, ignoring anything served from code."""
+        return await self._real_stat(path) is not None
 
     @staticmethod
     def _preset_dir(path: str) -> Optional[tuple[str, Rel]]:
@@ -216,11 +119,55 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         found = cls._preset_dir(parent)
         return None if found is None else (*found, filename)
 
-    async def _virtual_summary(self, path: str) -> Optional[bytes]:
-        found = self._preset_summary(path)
-        if found is None or await self._anchor_mod_time(found[0]) is None:
+    @classmethod
+    def _virtual_file_bytes(cls, path: str) -> Optional[bytes]:
+        """Built-in bytes of a virtual file, without checking that its root is initialized."""
+        summary = cls._preset_summary(path)
+        if summary is not None:
+            return _summary_bytes(*summary)
+        account = split_account_path(path)
+        if account is not None and account[1] in packaged_files():
+            return packaged_bytes(account[1])
+        return None
+
+    async def _virtual_node(self, path: str) -> Optional[tuple[bool, Optional[bytes], str]]:
+        """(is_dir, file bytes, modTime) when ``path`` is served from code, else None."""
+        directory = self._preset_dir(path)
+        summary = None if directory else self._preset_summary(path)
+        if directory or summary:
+            mod_time = await self._anchor_mod_time((directory or summary)[0])
+            if mod_time is None:
+                return None
+            return (
+                (True, None, mod_time) if directory else (False, _summary_bytes(*summary), mod_time)
+            )
+        account = split_account_path(path)
+        if account is None or not account[1]:
             return None
-        return _summary_bytes(*found)
+        account_root, rel = account
+        if rel not in packaged_dirs() and rel not in packaged_files():
+            return None
+        mod_time = await self._account_mod_time(account_root)
+        if mod_time is None:
+            return None
+        if rel in packaged_dirs():
+            return True, None, mod_time
+        return False, packaged_bytes(rel), mod_time
+
+    async def _is_virtual_dir(self, path: str) -> bool:
+        node = await self._virtual_node(path)
+        return node is not None and node[0]
+
+    @staticmethod
+    def _in_virtual_scope(path: str) -> bool:
+        """Whether a listing, tree, glob or grep of ``path`` may include virtual entries."""
+        if _is_container(path):
+            return True
+        split = _split_scope_path(path)
+        if split is not None and (not split[1] or split[1] in preset_tree(split[0])):
+            return True
+        account = split_account_path(path)
+        return account is not None and is_packaged_dir(account[1])
 
     # -- reads -------------------------------------------------------------
 
@@ -232,23 +179,12 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         except Exception as exc:
             if not is_not_found_error(exc):
                 raise
-            virtual = await self._virtual_stat(path)
-            if virtual is None:
+            node = await self._virtual_node(path)
+            if node is None:
                 raise
-            return virtual
-
-    async def _virtual_stat(self, path: str) -> Optional[Dict[str, Any]]:
-        name = path.rstrip("/").rsplit("/", 1)[-1]
-        directory = self._preset_dir(path)
-        if directory is not None:
-            mod_time = await self._anchor_mod_time(directory[0])
-            return None if mod_time is None else _dir_info(name, mod_time)
-        summary = self._preset_summary(path)
-        if summary is not None:
-            mod_time = await self._anchor_mod_time(summary[0])
-            if mod_time is not None:
-                return _file_info(name, len(_summary_bytes(*summary)), mod_time)
-        return None
+            name = path.rstrip("/").rsplit("/", 1)[-1]
+            is_dir, data, mod_time = node
+            return _dir_info(name, mod_time) if is_dir else _file_info(name, len(data), mod_time)
 
     async def read(
         self,
@@ -283,20 +219,20 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
     ) -> bytes:
         if not is_not_found_error(exc):
             raise exc
-        data = await self._virtual_summary(path)
-        if data is None:
+        node = await self._virtual_node(path)
+        if node is None or node[0]:
             raise exc
+        data = node[1]
         return data[offset:] if size < 0 else data[offset : offset + size]
 
     # -- writes ------------------------------------------------------------
 
     async def _parent_is_virtual(self, path: str) -> bool:
-        """Whether ``path``'s parent is a preset directory that reads as present but is not stored."""
+        """Whether ``path``'s parent reads as a directory from code but is not stored."""
         parent = path.rstrip("/").rpartition("/")[0]
-        directory = self._preset_dir(parent)
-        if directory is None or await self._real_stat(parent) is not None:
+        if not await self._is_virtual_dir(parent):
             return False
-        return await self._anchor_mod_time(directory[0]) is not None
+        return not await self.is_stored(parent)
 
     async def _store_virtual_parents(self, path: str, fs_ctx: Dict[str, str] | None) -> None:
         await super().ensure_parent_dirs(path, fs_ctx=fs_ctx)
@@ -307,7 +243,7 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         """Run ``call``; if it fails because a virtual parent is not stored, store it and retry once.
 
         Backends such as the local one refuse to create an entry whose parent is
-        missing, while ``stat`` reports a virtual preset parent as present.
+        missing, while ``stat`` reports a virtual parent as present.
         """
         try:
             return await call()
@@ -384,7 +320,7 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
     async def ls_stored(
         self, path: str, *, fs_ctx: Dict[str, str] | None = None
     ) -> List[Dict[str, Any]]:
-        """List only what storage holds, without virtual preset entries."""
+        """List only what storage holds, without virtual entries."""
         return await super().ls(path, fs_ctx=fs_ctx)
 
     async def ls(
@@ -397,17 +333,27 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         sort_order: str = "asc",
         fs_ctx: Dict[str, str] | None = None,
     ) -> List[Dict[str, Any]]:
+        paging = {"offset": offset, "limit": limit, "sort_by": sort_by, "sort_order": sort_order}
         split = _split_scope_path(path)
-        if split is None or (split[1] and split[1] not in preset_tree(split[0])):
-            return await super().ls(
-                path,
-                offset=offset,
-                limit=limit,
-                sort_by=sort_by,
-                sort_order=sort_order,
-                fs_ctx=fs_ctx,
-            )
-        user_root, rel = split
+        if split is not None and (not split[1] or split[1] in preset_tree(split[0])):
+            return await self._ls_preset(path, *split, fs_ctx=fs_ctx, **paging)
+        account = split_account_path(path)
+        if account is not None and is_packaged_dir(account[1]):
+            return await self._ls_packaged(path, *account, fs_ctx=fs_ctx, **paging)
+        return await super().ls(path, fs_ctx=fs_ctx, **paging)
+
+    async def _ls_preset(
+        self,
+        path: str,
+        user_root: str,
+        rel: Rel,
+        *,
+        offset: int,
+        limit: Optional[int],
+        sort_by: Optional[str],
+        sort_order: str,
+        fs_ctx: Dict[str, str] | None,
+    ) -> List[Dict[str, Any]]:
         child_dirs = _preset_children(user_root, rel)
         if rel and not child_dirs:
             # A leaf preset directory may hold many files: keep paging in storage.
@@ -431,17 +377,9 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                 ]
                 return _page(_sorted_entries(summaries, sort_by, sort_order), offset, limit)
 
-        window = _window(offset, limit)
-        try:
-            real = await super().ls(
-                path, limit=window, sort_by=sort_by, sort_order=sort_order, fs_ctx=fs_ctx
-            )
-        except Exception as exc:
-            if not rel or not is_not_found_error(exc):
-                raise
-            if await self._anchor_mod_time(user_root) is None:
-                raise
-            real = []
+        real = await self._ls_window(
+            path, _window(offset, limit), sort_by=sort_by, sort_order=sort_order, fs_ctx=fs_ctx
+        )
         present = {entry.get("name") for entry in real}
         missing_dirs = [name for name in child_dirs if name not in present]
         missing_summaries = [name for name in _SUMMARY_LEVELS if name not in present] if rel else []
@@ -453,12 +391,53 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                     self._summary_info(user_root, rel, name, mod_time) for name in missing_summaries
                 ]
         return _merge_window(
-            real,
-            added,
-            lambda entries: _sorted_entries(entries, sort_by, sort_order),
-            offset,
-            limit,
+            real, added, lambda e: _sorted_entries(e, sort_by, sort_order), offset, limit
         )
+
+    async def _ls_packaged(
+        self,
+        path: str,
+        account_root: str,
+        rel: Rel,
+        *,
+        offset: int,
+        limit: Optional[int],
+        sort_by: Optional[str],
+        sort_order: str,
+        fs_ctx: Dict[str, str] | None,
+    ) -> List[Dict[str, Any]]:
+        real = await self._ls_window(
+            path, _window(offset, limit), sort_by=sort_by, sort_order=sort_order, fs_ctx=fs_ctx
+        )
+        present = {entry.get("name") for entry in real}
+        dirs, files = packaged_children(rel)
+        missing = [(n, True) for n in dirs if n not in present] + [
+            (n, False) for n in files if n not in present
+        ]
+        added: List[Dict[str, Any]] = []
+        if missing:
+            mod_time = await self._account_mod_time(account_root)
+            if mod_time is not None:
+                added = [
+                    _dir_info(name, mod_time)
+                    if is_dir
+                    else _file_info(name, len(packaged_bytes((*rel, name))), mod_time)
+                    for name, is_dir in missing
+                ]
+        return _merge_window(
+            real, added, lambda e: _sorted_entries(e, sort_by, sort_order), offset, limit
+        )
+
+    async def _ls_window(
+        self, path: str, window: Optional[int], **listing: Any
+    ) -> List[Dict[str, Any]]:
+        """The stored prefix one page needs; empty for an unstored virtual directory."""
+        try:
+            return await super().ls(path, limit=window, **listing)
+        except Exception as exc:
+            if not is_not_found_error(exc) or not await self._is_virtual_dir(path):
+                raise
+            return []
 
     @staticmethod
     def _summary_info(user_root: str, rel: Rel, filename: str, mod_time: str) -> Dict[str, Any]:
@@ -477,11 +456,7 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         directories_only: bool = False,
         fs_ctx: Dict[str, str] | None = None,
     ) -> list[Dict[str, Any]]:
-        split = _split_scope_path(path)
-        in_scope = _is_container(path) or (
-            split is not None and (not split[1] or split[1] in preset_tree(split[0]))
-        )
-        if not in_scope:
+        if not self._in_virtual_scope(path):
             return await super().tree_directory(
                 path,
                 show_hidden,
@@ -494,44 +469,19 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                 fs_ctx=fs_ctx,
             )
         base = path.rstrip("/")
-        try:
-            real = await super().tree_directory(
-                path,
-                show_hidden,
-                _window(offset, node_limit),
-                level_limit,
-                sort_by=sort_by,
-                sort_order=sort_order,
-                directories_only=directories_only,
-                fs_ctx=fs_ctx,
-            )
-        except Exception as exc:
-            if split is None or not split[1] or not is_not_found_error(exc):
-                raise
-            if await self._anchor_mod_time(split[0]) is None:
-                raise
-            real = []
-
-        present = {entry["path"].rstrip("/") for entry in real}
-        added: List[Dict[str, Any]] = []
-        for user_root, mod_time in await self._tree_user_roots(split, real):
-            for candidate_path, rel, filename in self._tree_candidates(
-                user_root, base, present, level_limit, show_hidden, directories_only
-            ):
-                name = candidate_path.rsplit("/", 1)[-1]
-                info = (
-                    _dir_info(name, mod_time)
-                    if filename is None
-                    else self._summary_info(user_root, rel, filename, mod_time)
-                )
-                added.append(
-                    {
-                        "path": candidate_path,
-                        "rel_path": candidate_path[len(base) + 1 :],
-                        "info": info,
-                        "extra": {},
-                    }
-                )
+        real = await self._stored_tree(
+            path,
+            show_hidden,
+            _window(offset, node_limit),
+            level_limit,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            directories_only=directories_only,
+            fs_ctx=fs_ctx,
+        )
+        added = await self._virtual_entries(
+            base, real, level_limit, show_hidden=show_hidden, directories_only=directories_only
+        )
         return _merge_window(
             real,
             added,
@@ -540,11 +490,61 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
             node_limit,
         )
 
+    async def _stored_tree(self, path: str, *args: Any, **kwargs: Any) -> List[Dict[str, Any]]:
+        """Stored tree entries; empty when ``path`` itself is a virtual directory."""
+        try:
+            return await super().tree_directory(path, *args, **kwargs)
+        except Exception as exc:
+            if not is_not_found_error(exc) or not await self._is_virtual_dir(path):
+                raise
+            return []
+
+    async def _virtual_entries(
+        self,
+        base: str,
+        real: List[Dict[str, Any]],
+        level_limit: Optional[int],
+        *,
+        show_hidden: bool,
+        directories_only: bool,
+    ) -> List[Dict[str, Any]]:
+        """Tree entries served from code below ``base`` that ``real`` does not hold."""
+        present = {entry["path"].rstrip("/") for entry in real}
+        found: List[tuple[str, Dict[str, Any]]] = []
+        for user_root, mod_time in await self._tree_user_roots(_split_scope_path(base), real):
+            for candidate, rel, filename in self._tree_candidates(
+                user_root, base, present, level_limit, show_hidden, directories_only
+            ):
+                name = candidate.rsplit("/", 1)[-1]
+                info = (
+                    _dir_info(name, mod_time)
+                    if filename is None
+                    else self._summary_info(user_root, rel, filename, mod_time)
+                )
+                found.append((candidate, info))
+        for account_root, mod_time in await self._tree_accounts(base, real):
+            for candidate, rel, is_dir in packaged_candidates(
+                account_root, base, present, level_limit, show_hidden, directories_only
+            ):
+                name = candidate.rsplit("/", 1)[-1]
+                info = (
+                    _dir_info(name, mod_time)
+                    if is_dir
+                    else _file_info(name, len(packaged_bytes(rel)), mod_time)
+                )
+                found.append((candidate, info))
+        return [
+            {"path": path, "rel_path": path[len(base) + 1 :], "info": info, "extra": {}}
+            for path, info in found
+        ]
+
     async def _tree_user_roots(
         self, split: Optional[tuple[str, Rel]], real: List[Dict[str, Any]]
     ) -> List[tuple[str, str]]:
         """(scope root, modTime) pairs whose preset directories the tree may show."""
         if split is not None:
+            if split[1] and split[1] not in preset_tree(split[0]):
+                return []
             mod_time = await self._anchor_mod_time(split[0])
             return [] if mod_time is None else [(split[0], mod_time)]
         # Container: only scope roots inside the read window.
@@ -557,36 +557,22 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         mod_times = await asyncio.gather(*(self._anchor_mod_time(root) for root in roots))
         return [(root, mod) for root, mod in zip(roots, mod_times, strict=True) if mod is not None]
 
-    async def glob_directory(
-        self,
-        path: str,
-        pattern: str,
-        show_hidden: bool = False,
-        page_size: int | None = None,
-        level_limit: int | None = None,
-        continuation_token: str | None = None,
-        *,
-        fs_ctx: Dict[str, str] | None = None,
-    ) -> Dict[str, Any]:
-        try:
-            return await super().glob_directory(
-                path,
-                pattern,
-                show_hidden,
-                page_size,
-                level_limit,
-                continuation_token,
-                fs_ctx=fs_ctx,
-            )
-        except Exception as exc:
-            directory = self._preset_dir(path)
-            if (
-                directory is None
-                or not is_not_found_error(exc)
-                or await self._anchor_mod_time(directory[0]) is None
-            ):
-                raise
-            return {"entries": [], "next_token": None}
+    async def _tree_accounts(self, base: str, real: List[Dict[str, Any]]) -> List[tuple[str, str]]:
+        """(account root, modTime) pairs whose builtin assets the tree may show."""
+        account = split_account_path(base)
+        if account is not None:
+            roots = [account[0]] if is_packaged_dir(account[1]) else []
+        elif base == "/local":
+            roots = [
+                entry["path"].rstrip("/")
+                for entry in real
+                if entry.get("info", {}).get("isDir")
+                and split_account_path(entry["path"]) == (entry["path"].rstrip("/"), ())
+            ]
+        else:
+            roots = []
+        mod_times = await asyncio.gather(*(self._account_mod_time(root) for root in roots))
+        return [(root, mod) for root, mod in zip(roots, mod_times, strict=True) if mod is not None]
 
     @staticmethod
     def _tree_candidates(
@@ -598,15 +584,8 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
         directories_only: bool,
     ) -> List[tuple[str, Rel, Optional[str]]]:
         """Missing preset dirs (and hidden summaries) under ``base`` within the level limit."""
-        base_depth = len([part for part in base.split("/") if part])
+        visible = visibility(base, present, level_limit)
         found: List[tuple[str, Rel, Optional[str]]] = []
-
-        def visible(candidate: str) -> bool:
-            if not candidate.startswith(base + "/") or candidate in present:
-                return False
-            depth = len([part for part in candidate.split("/") if part]) - base_depth
-            return level_limit is None or depth <= level_limit
-
         for rel in preset_tree(user_root):
             directory = "/".join((user_root, *rel))
             if visible(directory):
@@ -618,28 +597,145 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
                         found.append((summary, rel, filename))
         return found
 
+    # -- search ------------------------------------------------------------
 
-def _dfs_order(
-    base: str, entries: List[Dict[str, Any]], sort_by: Optional[str], sort_order: str
-) -> List[Dict[str, Any]]:
-    """Order tree entries depth-first with each directory's children sorted like RagFS."""
-    children: Dict[str, List[Dict[str, Any]]] = {}
-    for entry in entries:
-        parent = entry["path"].rstrip("/").rsplit("/", 1)[0]
-        children.setdefault(parent, []).append(entry)
+    async def glob_directory(
+        self,
+        path: str,
+        pattern: str,
+        show_hidden: bool = False,
+        page_size: int | None = None,
+        level_limit: int | None = None,
+        continuation_token: str | None = None,
+        *,
+        fs_ctx: Dict[str, str] | None = None,
+    ) -> Dict[str, Any]:
+        if not self._emulates_search(path) or (page_size is not None and page_size <= 0):
+            return await super().glob_directory(
+                path,
+                pattern,
+                show_hidden,
+                page_size,
+                level_limit,
+                continuation_token,
+                fs_ctx=fs_ctx,
+            )
+        query = (path, pattern, show_hidden, level_limit)
+        start = decode_glob_token(continuation_token, query)
+        try:
+            real = (
+                await super().glob_directory(
+                    path, pattern, show_hidden, None, level_limit, None, fs_ctx=fs_ctx
+                )
+            ).get("entries", [])
+        except Exception as exc:
+            if not is_not_found_error(exc) or not await self._is_virtual_dir(path):
+                raise
+            real = []
+        matches = compile_glob(pattern)
+        virtual = [
+            {
+                "path": entry["path"],
+                "rel_path": entry["rel_path"],
+                "name": entry["info"]["name"],
+                "is_dir": entry["info"]["isDir"],
+            }
+            for entry in await self._unstored_virtual_entries(
+                path,
+                level_limit,
+                show_hidden=show_hidden,
+                keep=lambda entry: matches(entry["rel_path"]),
+                fs_ctx=fs_ctx,
+            )
+        ]
+        merged = sorted([*real, *virtual], key=lambda entry: rel_path_key(entry["rel_path"]))
+        if start > len(merged):
+            raise ValueError("continuation token out of range")
+        end = len(merged) if page_size is None else min(len(merged), start + page_size)
+        token = encode_glob_token(end, query) if end < len(merged) else None
+        return {"entries": merged[start:end], "next_token": token}
 
-    ordered: List[Dict[str, Any]] = []
+    async def grep(self, **kwargs: Any) -> Dict[str, Any]:
+        path = kwargs.get("path")
+        try:
+            result = await super().grep(**kwargs)
+        except Exception as exc:
+            if not isinstance(path, str) or not is_not_found_error(exc):
+                raise
+            node = await self._virtual_node(path)
+            if node is None:
+                raise
+            if not node[0]:  # a virtual file: grep its built-in bytes as RagFS would
+                return grep_virtual_files(kwargs, {"matches": [], "count": 0}, [(".", node[1])])
+            result = {"matches": [], "count": 0}
+        if not isinstance(path, str) or not self._emulates_search(path):
+            return result
+        limit = kwargs.get("node_limit")
+        if limit is not None and len(result.get("matches", [])) >= limit:
+            return result
+        exclude = kwargs.get("exclude_path")
+        recursive = kwargs.get("recursive", True)
 
-    def walk(parent: str) -> None:
-        by_info = {id(entry["info"]): entry for entry in children.get(parent, [])}
-        infos = _sorted_entries(
-            (entry["info"] for entry in children.get(parent, [])), sort_by, sort_order
+        def keep(entry: Dict[str, Any]) -> bool:
+            return (
+                not entry["info"]["isDir"]
+                and not (exclude and is_excluded_path(entry["path"], exclude))
+                and (recursive or "/" not in entry["rel_path"])
+            )
+
+        entries = await self._unstored_virtual_entries(
+            path, kwargs.get("level_limit"), show_hidden=True, keep=keep, fs_ctx=kwargs.get("ctx")
         )
-        for info in infos:
-            entry = by_info[id(info)]
-            ordered.append(entry)
-            if info.get("isDir"):
-                walk(entry["path"].rstrip("/"))
+        selected = [
+            (entry["rel_path"], data)
+            for entry in sorted(entries, key=lambda e: rel_path_key(e["rel_path"]))
+            if (data := self._virtual_file_bytes(entry["path"])) is not None
+        ]
+        return grep_virtual_files(kwargs, result, selected)
 
-    walk(base)
-    return ordered
+    @classmethod
+    def _emulates_search(cls, path: str) -> bool:
+        """Whether glob and grep of ``path`` add virtual matches.
+
+        Of the containers only an account root does, for its account-level scope
+        roots and builtin assets: ``/local`` and ``/local/{account}/user`` would
+        need every user root, so they keep the backend result alone.
+        """
+        base = path.rstrip("/")
+        if _is_container(base):
+            account = split_account_path(base)
+            return account is not None and not account[1]
+        return cls._in_virtual_scope(path)
+
+    async def _unstored_virtual_entries(
+        self,
+        path: str,
+        level_limit: Optional[int],
+        *,
+        show_hidden: bool,
+        keep: Callable[[Dict[str, Any]], bool],
+        fs_ctx: Dict[str, str] | None,
+    ) -> List[Dict[str, Any]]:
+        """Virtual entries below ``path`` that ``keep`` accepts and storage does not hold.
+
+        The candidates are known from code, so each kept one is checked in
+        storage instead of walking the stored tree.
+        """
+        base = path.rstrip("/")
+        roots: List[Dict[str, Any]] = []
+        if _is_container(base):  # an account root: offer its account-level scope roots
+            roots = [
+                {"path": f"{base}/{scope}", "info": {"isDir": True}}
+                for scope in ("agent", "resources")
+            ]
+        candidates = [
+            entry
+            for entry in await self._virtual_entries(
+                base, roots, level_limit, show_hidden=show_hidden, directories_only=False
+            )
+            if keep(entry)
+        ]
+        stored = await bounded_map(
+            candidates, lambda entry: self.is_stored(entry["path"]), concurrency=_STAT_CONCURRENCY
+        )
+        return [entry for entry, is_stored in zip(candidates, stored, strict=True) if not is_stored]

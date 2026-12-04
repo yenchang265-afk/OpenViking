@@ -9,7 +9,7 @@ For reading and writing file contents, see [Content](12-content.md). [WebDAV](20
 The file system and content APIs allow every role to read `viking://system`. ROOT and ADMIN
 may modify only concrete assets below `viking://system/memory/memory_templates/custom/`.
 Builtin templates and official examples below `viking://system/compile/example-skills/`
-are synchronized by the service. API writes, appends, deletes, moves, and overwrite copies
+are served from the server image. API writes, appends, deletes, moves, and overwrite copies
 cannot modify them or bypass the restriction through their parent directories.
 Custom templates can also be published through the [template management API](08-admin.md).
 

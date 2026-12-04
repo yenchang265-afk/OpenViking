@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
-"""Synchronize packaged system assets into an account's system namespace."""
+"""Keep an account's system namespace serving the packaged system assets."""
 
 import json
 import re
@@ -12,15 +12,12 @@ from typing import Any, AsyncIterator
 from openviking.concurrency import bounded_map
 from openviking.core.namespace import uri_parts
 from openviking.core.namespace_constants import SYSTEM_ASSET_ROOT_MAPPINGS
-from openviking.core.namespace_policy import (
-    SYSTEM_FIXED_DIRECTORIES,
-)
+from openviking.core.namespace_policy import SYSTEM_FIXED_DIRECTORIES
 from openviking.pyagfs import AGFSAlreadyExistsError, AsyncAGFSClient
 from openviking.server.identity import RequestContext
 from openviking.storage.pathlock_transfer import PathLockGuard
 from openviking.storage.viking_fs import VikingFS
 from openviking.system_assets import SYSTEM_ASSETS_DIR
-from openviking_cli.exceptions import NotFoundError
 
 _MANIFEST_FILENAME = "manifest.json"
 _MANIFEST_SCHEMA_VERSION = 1
@@ -46,7 +43,14 @@ async def system_asset_sync_lock(agfs: AsyncAGFSClient) -> AsyncIterator[Any]:
 
 
 class SystemAssetSynchronizer:
-    """Converge one account's builtin assets to the packaged contents."""
+    """Converge one account's builtin assets to the packaged contents.
+
+    VikingFS serves the packaged assets below every initialized account from
+    the image (see ``PresetOverlayAGFSClient``), so converging means removing
+    stored copies: a stored copy would shadow the package, and an identical one
+    only costs an object. Assets the package no longer ships and the custom
+    roots are left alone.
+    """
 
     def __init__(
         self,
@@ -95,7 +99,8 @@ class SystemAssetSynchronizer:
             return await self.sync_under_lock(ctx)
 
     async def sync_under_lock(self, ctx: RequestContext, *, lease_ref: Any = None) -> int:
-        """Write only packaged assets under the caller's manifest or account Tree lock."""
+        """Remove stored copies of packaged assets under the caller's manifest or account
+        Tree lock; return how many were removed."""
         agfs = self._viking_fs._async_agfs
         fs_ctx = self._viking_fs._pathlock_fs_ctx(ctx, lease_ref)
         for uri in sorted(SYSTEM_FIXED_DIRECTORIES, key=lambda value: len(uri_parts(value))):
@@ -106,30 +111,25 @@ class SystemAssetSynchronizer:
             except AGFSAlreadyExistsError:
                 pass
 
-        async def check_asset(asset: tuple[Path, str]) -> tuple[str, bytes] | None:
-            source_path, target_uri = asset
-            expected = source_path.read_bytes()
-            try:
-                current = await self._viking_fs.read_file_bytes(target_uri, ctx=ctx)
-            except (FileNotFoundError, NotFoundError):
-                current = None
-            if current == expected:
-                return None
-            return self._viking_fs._uri_to_path(target_uri, ctx=ctx), expected
+        if not await agfs.is_initialized(self._viking_fs._uri_to_path("viking://agent", ctx=ctx)):
+            # The image serves the package only in an initialized account; until
+            # then stored copies are the only ones.
+            return 0
 
-        # Finish every check before writing; failed workers settle before the
+        async def check_asset(asset: tuple[Path, str]) -> str | None:
+            path = self._viking_fs._uri_to_path(asset[1], ctx=ctx)
+            return path if await agfs.is_stored(path) else None
+
+        # Finish every check before removing; failed workers settle before the
         # caller releases its manifest or account Tree lease.
         checked = await bounded_map(
             self._iter_managed_assets(), check_asset, concurrency=_SYNC_CONCURRENCY
         )
-        pending = [asset for asset in checked if asset is not None]
+        stored = [path for path in checked if path is not None]
 
-        async def write_asset(asset: tuple[str, bytes]) -> None:
-            path, content = asset
-            await agfs.ensure_parent_dirs(path, fs_ctx=fs_ctx)
-            # This trusted package-copy path is separate from externally authorized
-            # VFS writes. Encryption remains in AGFS; the outer lock owns exclusion.
-            await agfs.write(path, content, fs_ctx=fs_ctx, auto_pathlock=False)
+        async def remove_asset(path: str) -> None:
+            # The outer lock owns exclusion for this trusted package path.
+            await agfs.rm(path, fs_ctx=fs_ctx, auto_pathlock=False)
 
-        await bounded_map(pending, write_asset, concurrency=_SYNC_CONCURRENCY)
-        return len(pending)
+        await bounded_map(stored, remove_asset, concurrency=_SYNC_CONCURRENCY)
+        return len(stored)

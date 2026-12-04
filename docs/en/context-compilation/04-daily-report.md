@@ -17,7 +17,7 @@ ov ls -r viking://resources/work-logs
 
 ## Step 2: Add the Skill
 
-The Daily Report Skill ships with OpenViking. Every account has a read-only copy at `viking://system/compile/example-skills/daily-report`, synced at server start and when an account is created, so `--skill` can use it directly. Check that it is there:
+The Daily Report Skill ships with OpenViking. Every account has a read-only copy at `viking://system/compile/example-skills/daily-report`, served from the server image, so `--skill` can use it directly. Check that it is there:
 
 ```bash
 ov ls viking://system/compile/example-skills

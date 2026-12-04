@@ -586,7 +586,7 @@ JSON 輸出 - 錯誤：
 | PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/role` | 在 USER 與 ADMIN 之間變更使用者角色 |
 | POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/key` | 重新生成使用者 Key |
 | POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/prune-preset-summaries` | 移除使用者已儲存、與內建文字相同的預設目錄摘要；query `dry_run` |
-| POST | `/api/v1/admin/accounts/{account_id}/prune-preset-summaries` | 移除帳號已儲存、與內建文字相同的 `agent` / `resources` 預設目錄摘要；query `dry_run` |
+| POST | `/api/v1/admin/accounts/{account_id}/prune-preset-summaries` | 移除帳號已儲存、與內建文字相同的 `agent` / `resources` 預設目錄摘要，以及內建系統資產的已儲存副本；query `dry_run` |
 | POST | `/api/v1/admin/accounts/{account_id}/groups` | 建立使用者組 |
 | GET | `/api/v1/admin/accounts/{account_id}/groups` | 列出使用者組 |
 | DELETE | `/api/v1/admin/accounts/{account_id}/groups/{group_id}` | 刪除使用者組 |

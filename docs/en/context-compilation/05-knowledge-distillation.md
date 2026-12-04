@@ -31,7 +31,7 @@ ov ls -r viking://resources/finance-reports
 
 ## Step 2: Add the Skill
 
-The Knowledge Distillation Skill ships with OpenViking. Every account has a read-only copy at `viking://system/compile/example-skills/knowledge-distillation`, synced at server start and when an account is created, so `--skill` can use it directly. Check that it is there:
+The Knowledge Distillation Skill ships with OpenViking. Every account has a read-only copy at `viking://system/compile/example-skills/knowledge-distillation`, served from the server image, so `--skill` can use it directly. Check that it is there:
 
 ```bash
 ov ls viking://system/compile/example-skills

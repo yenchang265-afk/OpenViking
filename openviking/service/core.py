@@ -13,18 +13,17 @@ import inspect
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
 
 from openviking.core.directories import DirectoryInitializer
 from openviking.core.namespace import canonical_user_root
-from openviking.parse.egress_proxy import configure_egress_proxies
 from openviking.observability.log_safety import safe_path_for_log, safe_uri_for_log
 from openviking.observability.reporting.token_sources import bind_dashboard_token_source_type
+from openviking.parse.egress_proxy import configure_egress_proxies
 from openviking.privacy.sanitizer import PrivacySanitizer
 from openviking.privacy.service import UserPrivacyConfigService
 from openviking.resource.watch_manager import WatchManager
 from openviking.resource.watch_runtime import WatchRuntime
-from openviking.server.error_mapping import is_not_found_error
 from openviking.server.identity import RequestContext, Role
 from openviking.service.agent_evolution_service import AgentEvolutionService
 from openviking.service.compile_scheduler import CompileScheduler, build_credential_encryptor
@@ -62,6 +61,7 @@ from openviking.storage.viking_fs._preset_overlay import PresetOverlayAGFSClient
 from openviking.storage.viking_fs._preset_prune import (
     PresetPruneReport,
     prune_default_preset_summaries,
+    prune_packaged_assets,
 )
 from openviking.storage.vikingdb_manager import VikingDBManager
 from openviking.system_assets.reconcile import AccountLister, SystemAssetReconciler
@@ -992,7 +992,7 @@ class OpenVikingService:
         self._background_prepared = True
 
     async def reconcile_default_system_assets(self) -> None:
-        """Persist packaged files under the system asset lock."""
+        """Converge the default account's system assets under the system asset lock."""
         if (
             self._config.enable_default_resources
             and self._config.reconcile_system_assets_on_startup
@@ -1394,13 +1394,19 @@ class OpenVikingService:
     ) -> PresetPruneReport:
         """Remove the account's stored preset summaries that repeat the built-in text.
 
-        Covers ``viking://agent`` and ``viking://resources``; ``ctx`` selects the
-        account. User homes are pruned one by one.
+        Covers ``viking://agent`` and ``viking://resources``, plus the stored
+        copies of the builtin system assets below ``viking://system`` that equal
+        the package; ``ctx`` selects the account. User homes are pruned one by one.
         """
         reports = [
             await self._prune_preset_root(ctx, uri, dry_run=dry_run)
             for uri in ("viking://agent", "viking://resources")
         ]
+        reports.append(
+            await self._prune_preset_root(
+                ctx, "viking://system", dry_run=dry_run, prune=prune_packaged_assets
+            )
+        )
         found = [report for report in reports if report is not None]
         return PresetPruneReport(
             removed_files=tuple(p for r in found for p in r.removed_files),
@@ -1409,7 +1415,12 @@ class OpenVikingService:
         )
 
     async def _prune_preset_root(
-        self, ctx: RequestContext, uri: str, *, dry_run: bool
+        self,
+        ctx: RequestContext,
+        uri: str,
+        *,
+        dry_run: bool,
+        prune: Callable[..., Awaitable[PresetPruneReport]] = prune_default_preset_summaries,
     ) -> Optional[PresetPruneReport]:
         """Prune one scope root under its Tree lease; None when the root is not stored.
 
@@ -1421,12 +1432,8 @@ class OpenVikingService:
         if not isinstance(agfs, PresetOverlayAGFSClient):
             return PresetPruneReport()
         path = self._viking_fs._uri_to_path(uri, ctx=ctx)
-        try:
-            await agfs.stat(path)
-        except Exception as exc:
-            if is_not_found_error(exc):
-                return None
-            raise
+        if not await agfs.is_stored(path):
+            return None
         guard = PathLockGuard(agfs)
         try:
             try:
@@ -1435,7 +1442,7 @@ class OpenVikingService:
                 raise ResourceBusyError(
                     f"Workspace is busy and cannot be pruned now: {uri}", uri=uri
                 ) from exc
-            return await prune_default_preset_summaries(
+            return await prune(
                 agfs,
                 path,
                 fs_ctx=self._viking_fs._pathlock_fs_ctx(ctx, lease),

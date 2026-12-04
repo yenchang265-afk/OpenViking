@@ -17,7 +17,7 @@ ov ls -r viking://resources/work-logs
 
 ## 第二步：添加 Skill
 
-Daily Report Skill 隨 OpenViking 一起發佈。每個帳戶都有一份唯讀副本 `viking://system/compile/example-skills/daily-report`，在伺服器啟動與建立帳戶時同步，`--skill` 可直接使用。確認它已存在：
+Daily Report Skill 隨 OpenViking 一起發佈。每個帳戶都有一份唯讀副本 `viking://system/compile/example-skills/daily-report`，由伺服器映像檔直接提供，`--skill` 可直接使用。確認它已存在：
 
 ```bash
 ov ls viking://system/compile/example-skills

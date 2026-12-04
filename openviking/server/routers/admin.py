@@ -1201,9 +1201,10 @@ async def prune_account_preset_summaries(
     """Remove the account's stored preset summaries (agent, resources) that repeat the built-in text.
 
     Accounts created before preset directories were served from code store
-    every preset directory with its default summaries. Removing them changes no
-    read. Edited summaries and any other content stay. User homes are pruned
-    with the per-user endpoint.
+    every preset directory with its default summaries, and a copy of every
+    builtin system asset. Removing those that match the built-in text or the
+    package changes no read. Edited files and any other content stay. User
+    homes are pruned with the per-user endpoint.
     """
     _check_account_access(ctx, account_id)
     await _check_account_exists(request, account_id)
