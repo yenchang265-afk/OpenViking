@@ -138,6 +138,9 @@ FROM python:3.13-slim-trixie
 # Pull Debian security fixes newer than the base image, and drop the base
 # image's system pip: the app runs from /app/.venv, and pip's vendored
 # packages (urllib3, msgpack, setuptools) only add scanner CVEs.
+# A new APT_REFRESH value (CI passes the date) re-runs this layer instead of
+# reusing a cached one that predates the latest Debian security updates.
+ARG APT_REFRESH=
 RUN apt-get update && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
     ca-certificates \
