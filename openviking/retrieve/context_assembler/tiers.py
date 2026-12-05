@@ -37,7 +37,7 @@ _SUMMARY_SECTION = re.compile(
 )
 _SUMMARY_INLINE = re.compile(
     r"^\s*Summary:\s*(.*?)(?:\n\s*\d{4}-\d{2}-\d{2}"
-    r"(?:\s*\([^)]+\))?\s*ChatLog:|\n\s*ChatLog:|\n\s*<!--\s*MEMORY_FIELDS|$)",
+    r"(?:\s*\([^)]+\))?\s*ChatLog:|\n\s*ChatLog:|\n\s*<!--\s*MEMORY_FIELDS|\Z)",
     re.IGNORECASE | re.DOTALL,
 )
 _HEADING_LINE = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t]*$", re.MULTILINE)

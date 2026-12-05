@@ -7,14 +7,20 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import jinja2
 import yaml
-from jinja2 import Template
 from pydantic import BaseModel, Field
 
 from openviking.system_assets import BUILTIN_SEMANTIC_TEMPLATES_DIR
 from openviking_cli.utils.config import (
     OPENVIKING_PROMPT_TEMPLATES_DIR_ENV,
     get_openviking_config,
+)
+
+# Prompts are plain text, not HTML: keep autoescape off for string templates
+# (same output as a bare jinja2.Template) while satisfying explicit-autoescape checks.
+_JINJA_ENV = jinja2.Environment(
+    autoescape=jinja2.select_autoescape(enabled_extensions=(), default_for_string=False)
 )
 
 
@@ -207,7 +213,7 @@ class PromptManager:
                 variables[var_def.name] = variables[var_def.name][: var_def.max_length]
 
         # Render template with Jinja2
-        jinja_template = Template(template.template)
+        jinja_template = _JINJA_ENV.from_string(template.template)
         return jinja_template.render(**variables)
 
     def _validate_variables(self, template: PromptTemplate, variables: Dict[str, Any]) -> None:
