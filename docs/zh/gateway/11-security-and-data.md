@@ -36,13 +36,14 @@ SQLite 檔案只有執行閘道器的系統使用者能讀取；Redis 由網路�
 | 請求型別、模型、狀態、上游 | 訊息文本 |
 | 對話 ID 的雜湊 | 召回的記憶 |
 | token 數、記憶條數和耗時 | 工具引數和結果 |
+| 逐次上游呼叫後設資料：上游 ID、模型、鑑權方式、token 用量和狀態 | 這些呼叫使用的憑證 |
 | 儲存狀態和異常 | 任何金鑰 |
 
 閘道器不寫 HTTP 訪問日誌，錯誤資訊也不回顯提交的值。預設的 `store` sink 使請求日誌可在 Studio 中檢視，見[請求日誌](10-overview-and-requests.md#requests)。`stdout` sink 將相同後設資料連同帳號和使用者標識輸出為明文 JSON；儲存加密不作用於 stdout。日誌採集和訪問由部署環境管理，見[觀測](../guides/22-gateway-operations.md#monitoring)。
 
 ## 服務商能看到什麼 {#what-providers-see}
 
-每個[上游](../guides/15-gateway.md#key-terms)都收到完整的模型輸入，包括閘道器補充的記憶和 OpenViking 工具的結果。只新增你放心交出這些資料的服務商。
+每個[上游](../guides/15-gateway.md#key-terms)都收到完整的模型輸入，包括閘道器補充的記憶和 OpenViking 工具的結果。只新增你放心交出這些資料的服務商。要讓使用者已登記的金鑰只以引用形式發出，在上下文配置中開啟[封存金鑰](14-seal-secrets.md)。開啟後，無法封存的請求會被拒絕，不會未經封存發出。
 
 也有一些內容不會離開閘道器：`X-OpenViking-*` 請求頭、客戶端憑證和 Cookie 從不轉發給上游，服務商響應中的 `X-OpenViking-*` 響應頭也從不傳給客戶端。上游設為由每個客戶端提供自己的服務商金鑰時，這把金鑰只作為該上游的憑證發給服務商。
 
@@ -84,7 +85,7 @@ SQLite 檔案只有執行閘道器的系統使用者能讀取；Redis 由網路�
 
 OpenViking 金鑰記錄在金鑰使用期間會自動續期：剩餘時間不到 `session_ttl_seconds` 的一半時，請求會把記錄按完整時長重新儲存。記錄仍然過期，或被使用 `volatile-lru` 的 Redis 後端驅逐後，使用者的下一個請求會向 OpenViking 確認金鑰，並在同一 scope 中重建記錄。閘道器只在使用者自己的請求裡用這份記錄寫入對話。預設由閘道器提交時，空閒提交在執行時從儲存進度中記下的那份金鑰記錄裡取 OpenViking 金鑰；記錄到那時已被吊銷或過期的，這次提交不再執行。這些狀態屬於快取，允許丟失。與吊銷一樣，現有的短時程序內快取可能延遲觀察到過期。
 
-Redis 每個帳號最多保留 10,000 條請求日誌。讀取時跳過早於 `log_retention_days` 的條目；這些條目仍留在儲存中，直到被更新的條目擠出上限，或者該帳號連續 `log_retention_days` 沒有新日誌。Redis 不需要每小時清理。Redis Responses 路由記錄按 TTL 過期，刪除使用者時不掃描它們；被吊銷的金鑰無法訪問這些記錄。
+Redis 每個帳號最多保留 `request_log_limit` 條請求日誌，預設 10,000 條。讀取時跳過早於 `log_retention_days` 的條目；這些條目仍留在儲存中，直到被更新的條目擠出上限，或者該帳號連續 `log_retention_days` 沒有新日誌。Redis 不需要每小時清理。SQLite 寫入不按這個條數裁剪；該配置限制概覽讀取的記錄數，過期清理仍按 `log_retention_days` 進行。費用根據可用記錄和當前上游價格即時估算，不儲存金額。Redis Responses 路由記錄按 TTL 過期，刪除使用者時不掃描它們；被吊銷的金鑰無法訪問這些記錄。
 
 這些設定的最小值和配置位置見[閘道器欄位](13-configuration.md#gateway-fields)。 stdout 日誌的保留和刪除由日誌採集器控制，與閘道器清理獨立。
 

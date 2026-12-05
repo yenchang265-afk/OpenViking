@@ -52,7 +52,7 @@ const total = computed(() => catalog[locale.value].reduce((n, section) => n + se
 const shown = computed(() => atlas.value.reduce((n, section) => n + section.pages.length, 0))
 const paths = computed(() => [
   { label: t('RETRIEVAL', '檢索'), icon: '↗', title: t('Run your first retrieval', '完成第一次檢索'), description: t('Connect to a service, import a document, and find what matters.', '連線服務，匯入文件，找到所需的上下文。'), href: 'getting-started/02-quickstart', action: t('Start building', '開始使用'), primary: true },
-  { label: 'AGENT', icon: '⌘', title: t('Connect your agent', '接入你的 Agent'), description: t('Add cross-session memory to the tools you already use.', '為正在使用的工具加入跨會話記憶。'), href: 'agent-integrations/01-overview', action: t('Explore integrations', '檢視整合') },
+  { label: 'AGENT', icon: '⌘', title: t('Connect your agent', '接入你的 Agent'), description: t('Add OpenViking context to the tools you already use.', '為正在使用的工具接入 OpenViking 上下文。'), href: 'agent-integrations/01-overview', action: t('Explore integrations', '檢視整合') },
   { label: t('BUILD', '開發'), icon: '{}', title: t('Build a context-aware application', '開發使用上下文的應用'), description: t('Choose a workflow for retrieval, memory, skills, or compilation.', '從檢索、記憶、技能或上下文編譯任務開始。'), href: 'workflows/01-overview', action: t('Choose a workflow', '選擇開發任務') }
 ])
 const agents = [

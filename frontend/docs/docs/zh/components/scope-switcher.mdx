@@ -62,25 +62,25 @@ import '@openviking/react/components/scope-switcher/style.css';
 
 ### ScopeSwitcher
 
-| 引數             | 說明                                                                                        | 型別                 | 預設值                   |
-| ---------------- | ------------------------------------------------------------------------------------------- | -------------------- | ------------------------ |
-| children         | 各級的 `ScopeSelector`，從左到右排列，相鄰兩級之間自動繪製分隔符 `/`                        | `ReactNode`          | -                        |
-| locale           | 其中所有 `ScopeSelector` 的介面語言，規則見[國際化](../guide/i18n)；同時寫入根節點的 `lang` | `'zh-CN' \| 'en-US'` | 繼承上級，預設 `'en-US'` |
-| className、style | 外觀與佈局，其餘 HTML 屬性透傳到根元素                                                      | HTML 屬性            | -                        |
+| 引數             | 說明                                                                 | 型別                 | 預設值                     |
+| ---------------- | -------------------------------------------------------------------- | -------------------- | -------------------------- |
+| children         | 各級的 `ScopeSelector`，從左到右排列，相鄰兩級之間自動繪製分隔符 `/` | `ReactNode`          | -                          |
+| locale           | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)              | `'zh-CN' \| 'en-US'` | 繼承上級，預設跟隨 i18next |
+| className、style | 外觀與佈局，其餘 HTML 屬性透傳到根元素                               | HTML 屬性            | -                          |
 
 ### ScopeSelector
 
-| 引數     | 說明                                                                                    | 型別                      | 預設值                   |
-| -------- | --------------------------------------------------------------------------------------- | ------------------------- | ------------------------ |
-| kind     | 層級形態：`'fixed'` 只顯示當前值，不可點選；`'selectable'` 顯示可展開的觸發器和下拉麵板 | `'fixed' \| 'selectable'` | 必填                     |
-| identity | 層級的標識、無障礙名稱和末尾標記                                                        | `ScopeSwitcherIdentity`   | 必填                     |
-| trigger  | 觸發器上顯示的文本和圖示；`fixed` 層級沒有 `data`，需要在這裡提供 `label`               | `ScopeSwitcherTrigger`    | -                        |
-| data     | 選項和當前選中項，`fixed` 層級不接收                                                    | `ScopeSwitcherData`       | `selectable` 時必填      |
-| state    | 載入、錯誤、停用、展開和搜尋詞等互動狀態，僅 `selectable` 接收                          | `ScopeSwitcherState`      | -                        |
-| actions  | 選擇、展開、搜尋和滾動的回撥，僅 `selectable` 接收                                      | `ScopeSwitcherActions`    | -                        |
-| slots    | 替換面板、選項行、空態和錯誤態的內容，僅 `selectable` 接收                              | `ScopeSwitcherSlots`      | -                        |
-| labels   | 覆蓋介面文案                                                                            | `ScopeSwitcherLabels`     | -                        |
-| locale   | 介面語言，規則見[國際化](../guide/i18n)                                                 | `'zh-CN' \| 'en-US'`      | 繼承上級，預設 `'en-US'` |
+| 引數     | 說明                                                                                    | 型別                      | 預設值                     |
+| -------- | --------------------------------------------------------------------------------------- | ------------------------- | -------------------------- |
+| kind     | 層級形態：`'fixed'` 只顯示當前值，不可點選；`'selectable'` 顯示可展開的觸發器和下拉麵板 | `'fixed' \| 'selectable'` | 必填                       |
+| identity | 層級的標識、無障礙名稱和末尾標記                                                        | `ScopeSwitcherIdentity`   | 必填                       |
+| trigger  | 觸發器上顯示的文本和圖示；`fixed` 層級沒有 `data`，需要在這裡提供 `label`               | `ScopeSwitcherTrigger`    | -                          |
+| data     | 選項和當前選中項，`fixed` 層級不接收                                                    | `ScopeSwitcherData`       | `selectable` 時必填        |
+| state    | 載入、錯誤、停用、展開和搜尋詞等互動狀態，僅 `selectable` 接收                          | `ScopeSwitcherState`      | -                          |
+| actions  | 選擇、展開、搜尋和滾動的回撥，僅 `selectable` 接收                                      | `ScopeSwitcherActions`    | -                          |
+| slots    | 替換面板、選項行、空態和錯誤態的內容，僅 `selectable` 接收                              | `ScopeSwitcherSlots`      | -                          |
+| labels   | 覆蓋介面文案                                                                            | `ScopeSwitcherLabels`     | -                          |
+| locale   | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                                 | `'zh-CN' \| 'en-US'`      | 繼承上級，預設跟隨 i18next |
 
 `ScopeSelectorProps` 是 `ScopeSelectorFixedProps` 與 `ScopeSelectorSelectableProps` 的聯合型別，兩者共有的屬性定義在 `ScopeSelectorBaseProps` 中。
 

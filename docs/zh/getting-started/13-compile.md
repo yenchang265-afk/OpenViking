@@ -59,6 +59,8 @@ ov task status <cmp_task_id>
 
 直接傳入 `ov compile --from … --to … --skill …` 的寫法已棄用，仍可執行一次性全量編譯。
 
+如需更換 Compile 的儲存後端，參見[服務端配置](../guides/01-configuration.md#compile-store)。
+
 ## 開啟正文
 
 ```bash

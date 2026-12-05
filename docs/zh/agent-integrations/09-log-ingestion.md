@@ -1,6 +1,6 @@
 # 匯入本地 Agent 日誌（openviking-server ingest）
 
-`openviking-server ingest` 讀取本地 Agent 對話日誌，將訊息匯入 OpenViking 會話並提交，觸發記憶提取。它支援一次性匯入歷史日誌，也支援持續監聽新增日誌，無需修改對應 Agent 或安裝記憶外掛。
+`openviking-server ingest` 讀取本地 Agent 對話日誌，將訊息匯入 OpenViking 會話並提交，觸發記憶提取。它支援一次性匯入歷史日誌，也支援持續監聽新增日誌，無需修改對應 Agent 或安裝 OpenViking 外掛。
 
 命令執行在日誌所在機器，通過 SDK 連線本地或遠端 OpenViking 服務。匯入預設關閉，安裝 OpenViking 不會掃描本地日誌；需要顯式啟用總開關和指定 Agent 的配置。
 
@@ -127,10 +127,10 @@ openviking-server ingest status
 
 - 提交會觸發記憶抽取（LLM 呼叫）。一次性回填數月曆史可能產生大量呼叫，建議先 `--dry-run`、用 `--since` 收窄時間窗、按 harness 分批開啟。
 - 日誌中可能含敏感內容（憑據、檔案內容）。請在受信任的部署中使用，並確認 `server_url` 指向你期望的 server。
-- 預設只匯入 user/assistant 文本，不保留工具呼叫的輸入和輸出。需要結構化工具記錄時，使用對應執行時的記憶外掛。
+- 預設只匯入 user/assistant 文本，不保留工具呼叫的輸入和輸出。需要結構化工具記錄時，使用對應執行時的外掛。
 
 ## 參見
 
 - [整合能力參考](./16-capability-reference.md)
-- [概覽](./01-overview.md) — 各 harness 的記憶外掛（即時捕獲方案）
+- [概覽](./01-overview.md) — 各 harness 的外掛（即時捕獲方案）
 - [部署指南 → CLI](../guides/03-deployment.md#cli) — `ov.conf` / 憑據配置

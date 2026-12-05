@@ -19,6 +19,8 @@ openviking-server --config /path/to/ov.conf
 
 服務端啟動時讀取配置。修改模型、檢索、儲存或 `server` 配置後，需要重啟服務；重啟後建議執行 `openviking-server doctor`。
 
+檔案中的 `${NAME}` 會在讀取時替換為環境變數 `NAME` 的值。若引用的環境變數未設定，啟動會失敗，錯誤資訊列出變數名和對應的配置鍵，不包含變數值。不帶花括號的 `$NAME` 保持原樣；`${NAME:-default}` 暫不支援，同樣保持原樣。
+
 `server.roles` 控制業務介面和後臺執行職責，配置、路由邊界和停止順序見[服務角色與啟停](03-server-roles.md)。
 
 通過單 worker 的 `openviking-server` 啟動時，Studio 的「服務端配置」頁面提供「儲存並重啟」。重啟能力和例項標識複用現有 ROOT 配置讀取介面（`GET /api/v1/admin/configuration?source=file`）返回；只有 ROOT 可以請求重啟（`POST /api/v1/admin/restart`，請求體為 `{"revision":"<已儲存檔案的版本>"}`）。服務校驗當前檔案和版本後返回 HTTP 202，等待現有請求結束，停止其管理的 Bot，再使用原直譯器、啟動引數、環境變數和工作目錄替換當前程序。頁面確認新的服務例項恢復後才顯示成功。單獨點選「儲存配置」仍只儲存檔案。
@@ -232,6 +234,7 @@ Compiler 會優先忠實提煉原文中的物件、操作、前提和場景，�
 | 欄位 | 型別 / 可選值 | 預設值 | 作用 |
 |---|---|---|---|
 | `provider` | `cohere`、`openai`、`litellm`、`jev` / `null` | `null` | Rerank 服務型別；省略時根據憑證欄位推斷 |
+| `api_url` | string / `null` | `null` | 僅用於 Jev：完整請求地址，原樣使用並優先於 `api_base`；`null` 時保留現有後綴拼接行為 |
 | `model` | string / `null` | `null` | OpenAI 相容、LiteLLM 或 Jev Rerank 模型 |
 | `mode` | `noul`、`choice` 或 `null` | `noul` | Jev Rerank 模式；`null` 同樣使用 `noul` |
 | `threshold` | number | `0.1` | 判定結果相關的最低 Rerank 分數；只過濾模型產出的 Rerank 分數，不過濾向量分數；請求中的 `score_threshold` 優先 |
@@ -241,6 +244,11 @@ Compiler 會優先忠實提煉原文中的物件、操作、前提和場景，�
 Rerank 沒有單獨的 `enabled` 欄位；配置了對應 provider 所需的憑證後才會啟用。
 
 `jev` 通過現有 `api_base` 和 `model` 欄位同時支援 TypeSafe 直連（`https://api.typesafe.ai/v1/systemone`，模型 `jev-latest`）和 Vercel AI Gateway 的 TypeSafe 相容端點（`https://ai-gateway.vercel.sh/typesafe/v1/systemone`，模型 `typesafe-ai/jev`），兩者協議相同。Rerank 的 `api_base` 可以是服務根地址或完整 System One URL；缺少 `/v1/systemone` 時會自動追加。預設 `noul` 模式獨立評估每個候選；可選的 `choice` 模式橫向比較所有候選並返回相對機率，使用時應將 `threshold` 設為 `0`。顯式指定 `provider` 時必須提供該 provider 所需的憑證：`cohere` 和 `jev` 需要 `api_key`，`openai` 需要 `api_key` 和 `api_base`，`litellm` 需要 `model`。憑證不全的配置在載入時即被拒絕。
+
+對於 OpenRouter Decisions 等其他 System One 相容路徑，顯式設定
+`"provider": "jev"`，並用
+`"api_url": "https://openrouter.ai/api/alpha/decisions"` 指定端點及所需模型，
+避免在端點後追加 `/v1/systemone`。
 
 ## 檢索配置
 
@@ -790,3 +798,9 @@ Parser 或 Understanding API 後端自身的限制和上傳行為。
   }
 }
 ```
+
+## 啟動 GC 凍結
+
+`server.gc_freeze_on_startup` 預設 `true`。在初始化完成、lifespan 開始處理請求前執行一次 collect 和 freeze；自動 GC 與閾值不變，新物件仍參與回收。lifespan 退出（包括異常退出）時先解凍，再清理執行時資源。設為 `false` 可關閉啟動凍結。
+
+GC 凍結作用於整個程序。若另一個啟用凍結的 lifespan 已持有凍結所有權，或程序中已有凍結物件，則記錄 WARNING 並跳過本次凍結，服務繼續啟動。跳過的 lifespan 退出時不會解除已有凍結。持有凍結所有權的 lifespan 執行期間不要同時呼叫其他 freeze/unfreeze 策略。被凍結的迴圈引用（包括啟動階段的短暫物件）可能保留到關閉，其保留記憶體尚未量化。五分鐘讀取資料不能證明長期記憶體安全，也不覆蓋寫入與後臺任務；需額外驗證這些負載。回退時關閉該選項並重啟。

@@ -34,6 +34,9 @@ regexes = [
   '''^ov-bob-secret-9012$''',
   '''^ovk-abcdef123456$''',
   '''^YWNtZQ\.YWxpY2U\.abcdefgh$''',
+  # Upstream sync fixtures: gateway credential failover, MCP privacy store
+  '''^ghp_NEWSECRET1234567890$''',
+  '''^plain-secret-1$''',
   # Upstream privacy-detector fixtures (crates/ragfs/src/privacy_extractor*)
   '''aB3dE5gH7jK9mN2pQ4s''',
   '''YWJjZGVmZw==''',

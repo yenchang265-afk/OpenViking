@@ -36,16 +36,28 @@ from typing import Any, Callable, Dict, List, Optional, Set
 from urllib.parse import quote, unquote, urlparse
 from urllib.request import url2pathname
 
-from agent.message_content import flatten_message_text
 from agent.memory_provider import MemoryProvider, spawn_context_thread
 from agent.secret_scope import get_secret
-from agent.skill_commands import extract_user_instruction_from_skill_message
 from hermes_cli import __version__ as _HERMES_VERSION
 from hermes_constants import get_hermes_home, get_process_hermes_home
 from tools.registry import tool_error
 from utils import atomic_json_write, env_var_enabled
 
 from . import quick_local
+
+try:
+    from agent.message_content import flatten_message_text
+except ModuleNotFoundError as exc:
+    if exc.name != "agent.message_content":
+        raise
+    from session_rules.turns import flatten_message_text
+
+try:
+    from agent.skill_commands import extract_user_instruction_from_skill_message
+except ImportError as exc:
+    if exc.name != "agent.skill_commands":
+        raise
+    from session_rules.turns import extract_user_instruction_from_skill_message
 
 try:
     import fcntl
@@ -61,6 +73,8 @@ except ImportError:  # Hermes releases before process-home pinning
 
 _DEFAULT_ENDPOINT = "http://127.0.0.1:1933"
 _OPENVIKING_SERVICE_ENDPOINT = "https://api.vikingdb.cn-beijing.volces.com/openviking"
+_BYTEPLUS_SERVICE_ENDPOINT = "https://api.vikingdb.ap-southeast-1.bytepluses.com/openviking"
+_COMMIT_SCOPE_SALT = b"openviking-hermes-commit-scope"
 _DEFAULT_AGENT = ""
 _OPENVIKING_USER_AGENT = f"openviking-memory-hermes/{_HERMES_VERSION}"
 _OVCLI_CONFIG_ENV = "OPENVIKING_CLI_CONFIG_FILE"
@@ -102,10 +116,11 @@ def _parse_extra_headers(raw) -> dict:
             continue
         key = name.strip()
         if key.lower().startswith(_RESERVED_HEADER_PREFIX):
-            logger.warning("extra headers: ignoring reserved header %r", key)
+            # Header names come from a secret env value; never echo them.
+            logger.warning("extra headers: ignoring a reserved header")
             continue
         if isinstance(value, bool) or not isinstance(value, (str, int, float)):
-            logger.warning("extra headers: header %r must be a scalar; ignoring", key)
+            logger.warning("extra headers: ignoring a header whose value is not a scalar")
             continue
         parsed[key] = str(value)
     return parsed
@@ -1765,7 +1780,11 @@ class OpenVikingMemoryProvider(MemoryProvider):
                     # concurrent connection generations.
                     paths = quick_local.managed_paths(Path(self._hermes_home or get_hermes_home()))
                     recovery_snapshot = (quick_local.DEPLOYMENT, str(paths.workspace), *snapshot[2:])
-                key = hashlib.sha256(json.dumps(recovery_snapshot).encode()).hexdigest()
+                # The snapshot holds the API key and the key is persisted in commit
+                # markers, so derive it with a slow KDF rather than a bare digest.
+                key = hashlib.pbkdf2_hmac(
+                    "sha256", json.dumps(recovery_snapshot).encode(), _COMMIT_SCOPE_SALT, 100_000
+                ).hex()
                 if self._commit_scope is not None:
                     self._turn_count = 0
                 self._commit_scope = _CommitScope(self._client, key)
@@ -2329,7 +2348,8 @@ class OpenVikingMemoryProvider(MemoryProvider):
                 first = warning_key not in _INVALID_SETTING_WARNINGS
                 _INVALID_SETTING_WARNINGS.add(warning_key)
             if first:
-                logger.warning("Invalid %s value %r; using default %r.", source, value, default)
+                # Env values are read as secrets; name the source, not the value.
+                logger.warning("Invalid %s value; using default %r.", source, default)
             return default
         return max(spec["minimum"], min(spec["maximum"], parsed)) if "minimum" in spec else parsed
 
@@ -3178,6 +3198,7 @@ class OpenVikingMemoryProvider(MemoryProvider):
         compression = kwargs.get("reason") == "compression"
 
         # Rotate under the lock so a concurrent sync_turn lands fully under old or new.
+        rotate = False
         with self._session_state_lock:
             scope = self._capture_commit_scope() if self._writes_enabled else None
             # Rotate cached session state synchronously (cheap, in-memory) and snapshot the old session

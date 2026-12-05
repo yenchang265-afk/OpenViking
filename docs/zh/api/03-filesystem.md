@@ -8,7 +8,8 @@ OpenViking 提供類 Unix 的檔案系統操作來管理上下文。
 
 `viking://system` 的檔案系統和內容 API 對所有角色開放讀取；ROOT 和 ADMIN
 只能修改 `viking://system/memory/memory_templates/custom/` 下的具體資產。
-`builtin/` 內建模板和 `viking://system/compile/example-skills/` 官方示例由伺服器映像檔直接提供，
+內建記憶模板、`viking://system/semantic/templates/builtin/` 中的目錄 L0 和 L1 模板，
+以及 `viking://system/compile/example-skills/` 官方示例由伺服器映像檔直接提供，
 API 不允許寫入、追加、刪除、移動或覆蓋複製，也不能通過操作其父目錄繞過限制。
 自定義模板也可以通過[模板管理 API](08-admin.md)釋出。
 
@@ -54,7 +55,7 @@ API 不允許寫入、追加、刪除、移動或覆蓋複製，也不能通過�
 | recursive | bool | 否 | False | 遞迴列出所有子目錄 |
 | output | str | 否 | HTTP：`agent`；SDK：`original` | 輸出格式：`agent` 或 `original` |
 | abs_limit | int | 否 | 256 | 返回的摘要最大長度 |
-| include_abstract | bool | 否 | 未設定 | 是否返回目錄 L0 摘要。未設定時沿用舊 `output` 語義（`agent` 返回，`original` 不返回） |
+| include_abstract | bool | 否 | 未設定 | 是否返回目錄 L0 摘要和檔案摘要。未設定時沿用舊 `output` 語義（`agent` 返回，`original` 不返回） |
 | include_overview | bool | 否 | 未設定 | 是否返回目錄 L1 概覽。未設定時不返回 |
 | overview_limit | int | 否 | 4000 | 返回的概覽最大長度 |
 | show_all_hidden | bool | 否 | False | 像 `-a` 一樣包含隱藏檔案 |
@@ -67,7 +68,7 @@ API 不允許寫入、追加、刪除、移動或覆蓋複製，也不能通過�
 | include_tags | bool | 否 | False | 不按標籤過濾時，也返回 tags |
 | tags | string[] | 否 | 未設定 | 僅返回同時匹配全部 `k=v` 檢索標籤的條目 |
 
-`tags` 使用 AND 語義，並在 `offset` 和 `limit` 前應用。L0/L1 內容只附加到分頁選中的目錄節點，不佔用 `node_limit`。顯式傳入 `include_abstract=true|false` 會覆蓋 `output` 隱含的舊行為。帶 tags 過濾的響應會返回 `tags`；未過濾時需傳 `include_tags=true`（CLI：`-f tags`）才返回它們。HTTP 的 `simple=true` 保持僅返回路徑；CLI 同時指定 `--simple` 和 `--fields` 時會獲取條目物件，再按指定列輸出。
+`tags` 使用 AND 語義，並在 `offset` 和 `limit` 前應用。摘要和概覽只附加到分頁選中的條目，不佔用 `node_limit`。檔案摘要讀取向量庫 L2 記錄的 `abstract` 欄位；未索引或沒有摘要的檔案返回空字串，列舉時不會現場生成摘要。目錄摘要讀取 `.abstract.md`；概覽仍僅適用於目錄，檔案的 `overview` 為空。顯式傳入 `include_abstract=true|false` 會覆蓋 `output` 隱含的舊行為。帶 tags 過濾的響應會返回 `tags`；未過濾時需傳 `include_tags=true`（CLI：`-f tags`）才返回它們。HTTP 的 `simple=true` 保持僅返回路徑；CLI 同時指定 `--simple` 和 `--fields` 時會獲取條目物件，再按指定列輸出。
 
 **條目結構**
 
@@ -205,6 +206,9 @@ ov ls viking://resources/ [--simple] [--recursive] [--include-abstract[=true|fal
 ov tree viking://resources/my-project/ [--simple] [--tags team=search,env=prod] [-f FIELDS]
 ov glob "**/*.md" [--uri viking://resources/] [--simple] [--tags team=search,env=prod] [-f FIELDS]
 
+# 顯示檔案和目錄的摘要
+ov list viking://resources/ --fields name,abstract
+
 # 在對齊的表格中顯示名稱和 tags
 ov ls viking://resources/ --fields name,tags
 
@@ -269,7 +273,7 @@ HTTP 響應中的 `result` 保持為條目陣列。`has_more=true` 表示在應�
 | uri | str | 是 | - | 檔案或目錄的 Viking URI |
 | output | str | 否 | HTTP：`agent`；SDK：`original` | 輸出格式：`agent` 或 `original` |
 | abs_limit | int | 否 | HTTP：256；SDK：128 | 返回的摘要最大長度 |
-| include_abstract | bool | 否 | 未設定 | 是否返回目錄 L0 摘要。未設定時沿用舊 `output` 語義（`agent` 返回，`original` 不返回） |
+| include_abstract | bool | 否 | 未設定 | 是否返回目錄 L0 摘要和檔案摘要。未設定時沿用舊 `output` 語義（`agent` 返回，`original` 不返回） |
 | include_overview | bool | 否 | 未設定 | 是否返回目錄 L1 概覽。未設定時不返回 |
 | overview_limit | int | 否 | 4000 | 返回的概覽最大長度 |
 | show_all_hidden | bool | 否 | False | 像 `-a` 一樣包含隱藏檔案 |
@@ -282,7 +286,7 @@ HTTP 響應中的 `result` 保持為條目陣列。`has_more=true` 表示在應�
 | include_tags | bool | 否 | False | 不按標籤過濾時，也返回 tags |
 | tags | string[] | 否 | 未設定 | 僅保留同時匹配全部 `k=v` 檢索標籤的節點 |
 
-目錄過濾和 `tags` 均在 `offset`、`limit` 前應用。L0/L1 內容只附加到分頁選中的目錄節點，不佔用 `node_limit`。顯式傳入 `include_abstract=true|false` 會覆蓋 `output` 隱含的舊行為。帶 tags 過濾的響應會返回 `tags`；未過濾時需傳 `include_tags=true` 才返回它們。
+目錄過濾和 `tags` 均在 `offset`、`limit` 前應用。摘要和概覽不佔用 `node_limit`。與 `ls` 一樣，檔案摘要讀取向量庫 L2 記錄，缺失時為空；概覽仍僅適用於目錄。顯式傳入 `include_abstract=true|false` 會覆蓋 `output` 隱含的舊行為。帶 tags 過濾的響應會返回 `tags`；未過濾時需傳 `include_tags=true` 才返回它們。
 
 
 **Python SDK (HTTP)**
@@ -629,7 +633,11 @@ ov attrs batch-set-tags viking://resources/docs/api.md viking://resources/docs/g
 |------|------|------|--------|------|
 | uri | str | 是 | - | 新目錄的 Viking URI |
 | description | str | 否 | `null` | 目錄初始說明。未傳入時使用目錄名作為預設 L0；傳入後使用該說明。兩種情況都會寫入 `.abstract.md` 並進入 L0 向量化佇列。 |
+| as_item | bool | 否 | False | 將新目錄宣告為 [Item](06-retrieval.md#item-search-preview)，或重試已有宣告。僅商業版 VikingDB 支援 |
+| item_attrs | object | 否 | 省略 | Item 根的字串鍵值對。要求 `as_item=true` |
 
+
+傳入 `as_item=true` 時，HTTP 返回 `item_uuid` 和 `item_attrs`。Python SDK 的 `mkdir()` 返回 `None`。
 
 **Python SDK (HTTP)**
 
@@ -703,7 +711,7 @@ URI 格式非法、scheme 不支援，或使用 `temp`、`queue` 等內部作用
 | 引數 | 型別 | 必填 | 預設值 | 說明 |
 |------|------|------|--------|------|
 | uri | str | 是 | - | 要刪除的 Viking URI |
-| wait | bool | 否 | False | 等待刪除後的語義重新整理完成 |
+| wait | bool | 否 | False | 確認本次刪除任務完成 |
 | timeout | float | 否 | None | 已廢棄：僅為相容舊請求保留，傳入值會被忽略；HTTP 超時使用客戶端配置 |
 | recursive | bool | 否 | False | 遞迴刪除目錄 |
 

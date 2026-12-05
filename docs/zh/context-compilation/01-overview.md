@@ -70,6 +70,35 @@ Skill 決定輸出內容和結構。倉庫提供以下示例，其中 LLM Wiki �
 - 示例中的 `examples/...` 是倉庫相對路徑。先下載 [OpenViking 倉庫](https://github.com/volcengine/OpenViking)，在倉庫根目錄執行命令。
 - 視覺化指令碼需要 Python 3。[LLM Wiki 指令碼](https://github.com/volcengine/OpenViking/blob/main/examples/compile/graph-show/llm-wiki/wiki_graph.py)還需要 `openviking` Python 包。
 
+## 使用 VikingBot 編譯的 Skill 裡帶有指令碼時的特殊說明
+
+如果 Skill 要在編譯過程中執行指令碼，按指令碼的執行位置選擇以下一種配置，合併到現有 `ov.conf` 後重啟 VikingBot。
+
+**在宿主機執行（Direct）**。Direct 是預設後端，指令碼以 VikingBot 程序的許可權執行。對可信的 Skill，開啟 `allow_compile_exec` 即可。如果顯式關閉過同一節點下的 `allow_exec`，也需要將它設為 `true`（預設值）。
+
+```json
+{
+  "bot": {
+    "sandbox": {
+      "backends": {
+        "direct": { "allow_compile_exec": true }
+      }
+    }
+  }
+}
+```
+
+**在容器中執行（OpenSandbox）**。使用本機託管的 OpenSandbox 時，先啟動 Docker，再選擇 `opensandbox` 後端。確保指令碼所需的直譯器和命令在容器內可用。
+
+```json
+{
+  "bot": {
+    "sandbox": { "backend": "opensandbox" }
+  }
+}
+```
+
+
 ## 相關文件
 
 - [Agent Runtime API](../api/23-agent-runtime.md) — 建立、查詢和取消 Compile 任務的完整參考

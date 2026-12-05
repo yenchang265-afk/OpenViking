@@ -63,7 +63,7 @@ ov config
 | --- | --- | --- |
 | 本機預設服務 | 自定義（Custom） | URL 為 `http://127.0.0.1:1933`；預設無鑑權模式下金鑰留空 |
 | 遠端自建服務 | 自定義（Custom） | 使用管理員提供的服務 URL 和 User/Admin Key |
-| BytePlus 雲服務 | OpenViking 託管服務 → BytePlus | 輸入 BytePlus OpenViking 例項的服務地址和 API Key，詳見 [BytePlus 接入指南](../guides/27-byteplus-setup.md) |
+| BytePlus 雲服務 | OpenViking 託管服務 → BytePlus | 輸入 API Key，詳見 [BytePlus 接入指南](../guides/27-byteplus-setup.md) |
 | 火山引擎雲服務 | OpenViking 託管服務 → Volcengine | 使用嚮導提供的服務地址，輸入控制台取得的 API Key |
 
 可以將連線命名為 `local`、`cloud` 等便於識別的名稱。服務 URL 指向 OpenViking 資料服務；模型的 API 地址配置在服務端。

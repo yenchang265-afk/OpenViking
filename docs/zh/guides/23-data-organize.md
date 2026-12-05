@@ -44,7 +44,7 @@ OpenViking `user` 是經過認證的上下文所有者，可以代表人、Agent
 | `inbox/` | 當前身份尚未歸類的 Resource | 僅建議位於 `viking://~/resources/`，不作為 account 共享空間的長期分類 |
 | `projects/<project>/` | 專案協作上下文 | 可選容器；確有專案需要時，在其下繼續使用本表中的分類目錄 |
 
-`items/` 和 `people/` 是實體集合目錄的示例，不是保留名稱。Agent 可以根據領域使用 `companies/`、`positions/` 或其他明確的複數名詞。此類目錄當前仍是普通 Resource 目錄，用於與後續 Item 檢索能力對齊；當前版本不提供專門的 Item 檢索語義。
+實體集合目錄可按業務命名，例如 `items/`、`people/` 或 `companies/`。使用商業版 VikingDB 時，若要按單個物件返回結果，可用 `as_item=true` 宣告該物件的目錄，再用 [Item Search](../api/06-retrieval.md#item-search-preview) 檢索。
 
 時間序列資料（日報、郵件歸檔、定期報告等）在分類目錄下按日期分層即可，不要再為日期新建分類。URI 中可以直接使用服務端路徑變數，例如 `viking://resources/docs/{calendar:ym}/` 會渲染為 `docs/2026/05/`；常用變數包括 `{calendar:today}`、`{calendar:ym}`、`{calendar:yq}`、`{calendar:yw}`，CLI、SDK 和 MCP 原樣傳遞模板，由服務端解析。詳見 [Viking URI 路徑變數](../concepts/04-viking-uri.md#路徑變數)。
 

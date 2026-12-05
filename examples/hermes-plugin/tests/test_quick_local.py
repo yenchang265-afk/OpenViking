@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -202,7 +203,7 @@ def test_anthropic_credentials_follow_route_identity_before_declared_key(monkeyp
         "provider": "custom", "api_mode": "anthropic_messages", "base_url": base,
         "api_key": credential, "source": "env:PROXY_KEY",
     })
-    if "api.anthropic.com" in base and not credential.startswith("sk-ant-api"):
+    if urlparse(base).hostname == "api.anthropic.com" and not credential.startswith("sk-ant-api"):
         with pytest.raises(quick_local.QuickLocalSetupError, match="cannot be copied safely"):
             quick_local.resolve_hermes_vlm_config()
     else:
@@ -1180,7 +1181,7 @@ def test_cloud_custom_menu_positions_are_unchanged(monkeypatch):
     )
     assert result is setup_flow._SETUP_CANCELLED
     assert [option[0] for option in seen] == [
-        "OpenViking Service (VolcEngine Cloud)",
+        "OpenViking Managed Service",
         "Custom",
         "Quick Local",
     ]

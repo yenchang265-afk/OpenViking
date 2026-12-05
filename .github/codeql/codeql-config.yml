@@ -1,8 +1,42 @@
 name: OpenViking CodeQL config
 
-# py/unsafe-cyclic-import reports imports under `if TYPE_CHECKING:` as cycles.
-# Those imports never execute, and a module-level import graph of openviking/
-# that skips them has no cycles, so the query only produces false positives here.
+# Test and example code is not shipped in the server package. Its findings are
+# test idioms (asserts with side effects, fixture credentials) and upstream
+# example plugins, which repeat on every upstream sync.
+paths-ignore:
+  - tests/**
+  - "**/tests/**"
+  - examples/**
+  # Benchmarks and demos are not shipped either.
+  - benchmark/**
+  - bot/demo/**
+
 query-filters:
+  # py/unsafe-cyclic-import reports imports under `if TYPE_CHECKING:` as cycles.
+  # Those imports never execute, and a module-level import graph of openviking/
+  # that skips them has no cycles, so the query only produces false positives here.
   - exclude:
       id: py/unsafe-cyclic-import
+  # Vector adapters deliberately call CollectionAdapter.__init__ directly to skip
+  # an intermediate backend's connection setup (e.g. pgvector over OpenGauss).
+  - exclude:
+      id: py/missing-call-to-init
+  # The following rules only produced false positives on upstream syncs; each
+  # reported site was reviewed (PR #158) before excluding the rule:
+  # - clear-text logging/storage: heuristics on names like `api_key_type`; the
+  #   setup wizards print masked keys and show a new root key once on purpose.
+  # - weak-sensitive-data-hashing: SHA-256 of high-entropy random API keys and
+  #   ids used as lookup or cache keys, not password storage.
+  # - overly-permissive-file: built executables and libraries need 0o755.
+  # - path-injection: served paths are resolved and checked against their root
+  #   (is_relative_to) and upload names reject separators, "." and "..".
+  - exclude:
+      id: py/clear-text-logging-sensitive-data
+  - exclude:
+      id: py/clear-text-storage-sensitive-data
+  - exclude:
+      id: py/weak-sensitive-data-hashing
+  - exclude:
+      id: py/overly-permissive-file
+  - exclude:
+      id: py/path-injection

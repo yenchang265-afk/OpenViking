@@ -318,7 +318,6 @@ def test_true_live_retriever_and_langgraph_store_e2e():
             client=client,
             root_uri=root_uri,
             wait=True,
-            timeout=float(os.environ.get("OPENVIKING_LIVE_INDEX_TIMEOUT", "180")),
         )
         store.put(
             ("users", "ada"),

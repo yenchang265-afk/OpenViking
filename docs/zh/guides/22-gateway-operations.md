@@ -115,7 +115,7 @@ config:
 
 - 閘道器和 Server 一樣，按 chart 的 `config.encryption` 設定加密資料。
 - `existingSecret` 指定的 Secret 中有 `management-key` 欄位時，修改上游和上下文配置需要這把管理金鑰。
-- 模型請求是流式的：Ingress 要關閉響應緩衝，允許至少 32 MiB 的請求體和 600 秒超時（見[反向代理和 HTTPS](#reverse-proxy-and-https)）。
+- 模型請求是流式的：Ingress 要關閉響應緩衝，允許至少 256 MiB 的請求體和 600 秒超時（見[反向代理和 HTTPS](#reverse-proxy-and-https)）。
 
 NGINX annotations、建立 Secret 的命令和從 sidecar 版本升級的說明見 [chart README](https://github.com/volcengine/OpenViking/blob/main/deploy/helm/README.md#openviking-gateway)。
 
@@ -241,7 +241,7 @@ ov.example.com {
 | 設定 | 取值 | 原因 |
 | --- | --- | --- |
 | 響應緩衝 | 關閉 | 流式輸出才能即時到達 |
-| 請求體大小 | 至少 32 MiB | 這是閘道器自身對請求和上傳的預設上限；長對話每次都傳送完整歷史（見[副作用](../gateway/05-long-conversations.md#side-effects)） |
+| 請求體大小 | 至少 256 MiB | 這是閘道器自身對請求和上傳的預設上限；長對話每次都傳送完整歷史（見[副作用](../gateway/05-long-conversations.md#side-effects)） |
 | 讀取超時 | 至少 600 秒 | 閘道器預設最多等待服務商 600 秒 |
 | `/gateway/uploads` 和 `/gateway/downloads` 的日誌 | 不記錄查詢字串 | 其中帶有一次性令牌 |
 
@@ -361,7 +361,7 @@ config:
 
 無管理面、按金鑰隔離的部署再加上 `management_api: false`、`openviking_keys: true`、`tenancy: key`、`default_upstreams` 和 `request_log_sink: stdout`，見[直接使用 OpenViking API 金鑰](../gateway/09-gateway-keys.md#openviking-keys)和[部署預設上游](../gateway/07-upstreams.md#deployment-default-upstreams)。沒有管理 API 時，在 OpenViking 中刪除使用者不會通知閘道器，該使用者的閘道器資料按[保留期限](../gateway/11-security-and-data.md#retention)過期。部署在它前面的服務遵循[宿主整合約定](#host-integration-contract)。
 
-Redis `mode: standalone` 用於單個端點，包括託管代理；`mode: cluster` 用 Redis Cluster 端點且資料庫必須為 0。TLS 用 `rediss://`，端點 URL 中不要寫憑證。`pool_size` 限制每個程序同時執行的 Redis 命令數，超出的命令等待空閒連線。每條命令連同這段等待最長 `connect_timeout_ms + command_timeout_ms`（`command_timeout_ms` 為 `0` 時不限）。Redis 位於鑑權路徑，整體不可用時請求在 `connect_timeout_ms + command_timeout_ms` 內返回 `503 store_unavailable`（JSON），帶 `Retry-After: 1` 和 `X-OpenViking-Upstream-Attempted: 0`；這期間結束的輪次儲存失敗，原因為 `save_failed`。需要高可用時使用主從和自動切換，記憶體和持久化按 [Redis 記憶體策略](#redis-memory-policy)配置。
+Redis `mode: standalone` 用於單個端點，包括託管代理；`mode: cluster` 用 Redis Cluster 端點且資料庫必須為 0。TLS 用 `rediss://`，端點 URL 中不要寫憑證。`pool_size` 限制每個程序同時執行的 Redis 命令數，超出的命令等待空閒連線。每條命令連同這段等待最長 `connect_timeout_ms + command_timeout_ms`；`command_timeout_ms` 預設 `5000`，必須大於零。Redis 位於鑑權路徑，整體不可用時請求在 `connect_timeout_ms + command_timeout_ms` 內返回 `503 store_unavailable`（JSON），帶 `Retry-After: 1` 和 `X-OpenViking-Upstream-Attempted: 0`；這期間結束的輪次儲存失敗，原因為 `save_failed`。需要高可用時使用主從和自動切換，記憶體和持久化按 [Redis 記憶體策略](#redis-memory-policy)配置。
 
 Redis 部署使用 `RollingUpdate`，配置 `maxUnavailable: 0`、`maxSurge: 1`；多副本時建立 `maxUnavailable: 1` 的 PDB。通過 `affinity` 把副本分散到不同節點。各程序快取管理記錄，所以修改管理配置或吊銷簽發金鑰後，其他副本最多 **2 秒**後生效。
 

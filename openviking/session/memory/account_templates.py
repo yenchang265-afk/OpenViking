@@ -236,7 +236,8 @@ def _validate_template(
         if validate_content and schema._account_content_template:
             validate_content_template(schema.content_template, memory_type)
     # Other deployment-owned template fields retain their existing syntax check.
-    env = Environment()
+    # Parse-only: autoescape has no effect on parsing.
+    env = Environment(autoescape=True)
     for template in (
         schema.directory,
         schema.filename_template,
@@ -667,7 +668,7 @@ async def resolve_account_memory_registry(
                     template,
                     schema.memory_type,
                     deployment_defaults=memory_template_data(schema),
-                )
+                ).model_copy(update={"abstract_template": schema.abstract_template})
                 if template is not None
                 else schema.model_copy(deep=True)
             )

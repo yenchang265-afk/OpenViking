@@ -33,6 +33,24 @@ Go SDK 傳送的身份請求頭與 Python HTTP client 一致：
 
 Go SDK 不保留舊 `agent_id` 相容路徑。
 
+## 請求級 Request ID
+
+複用基礎 client，併為每個需要串聯日誌的業務請求派生輕量檢視：
+
+```go
+requestClient := client.WithOptions(openviking.ClientOptions{
+    RequestID: businessRequestID,
+})
+
+results, err := requestClient.Find(ctx, "部署文件", nil)
+```
+
+該檢視會在所有 OpenViking 呼叫中傳送 `X-Request-ID`。它與基礎 client 共享
+`http.Client` 和連線池，不修改基礎 client。只需在基礎 client 上呼叫
+`CloseIdleConnections`。
+`RequestID` 為空串或純空白時，不設定請求級覆蓋，並保留基礎 client 的
+`ExtraHeaders` 中已配置的 `X-Request-ID`。
+
 ## 圖片檢索示例
 
 `FindOptions.Image` 和 `SearchOptions.Image` 支援本地路徑、`viking://`、`http(s)://` 或 `data:image` URI；本地圖片會在 SDK 內轉成 base64 data URI，HTTP 請求體仍傳送服務端欄位 `image_url`。

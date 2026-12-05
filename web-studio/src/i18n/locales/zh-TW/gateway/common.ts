@@ -194,6 +194,9 @@ const common = {
     subscriptionKey: '不支援 Claude 訂閱登入，請使用模型 API Key。',
   },
   validation: {
+    priceModel: '請為每行價格填寫模型名',
+    priceValue:
+      '請為“{{name}}”填寫有限且不小於 0 的輸入和輸出單價；快取價格可留空',
     anthropicBaseUrl: '去掉末尾的 /v1 才能儲存',
     required: '必填',
     number: '請輸入數字',

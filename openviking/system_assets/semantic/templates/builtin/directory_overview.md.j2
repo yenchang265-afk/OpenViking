@@ -1,0 +1,17 @@
+# {{ title }}
+
+{{ abstract }}
+
+## {{ "目錄導航" if chinese else "Directory navigation" }}
+
+{{ navigation }}{% if partial %}
+
+{{ "已展示部分條目，可在本目錄內檢索或分頁瀏覽。" if chinese else "Only some entries are listed. Search within this directory or browse further pages." }}{% endif %}
+
+## {{ "使用指引" if chinese else "Access guide" }}
+
+{% if chinese -%}
+已確定檔案位置時，直接讀取對應檔案；位置不明確時，先在本目錄內檢索。需要了解目錄結構或檢視更多條目時，可分頁瀏覽目錄。可參考 `read`、`find`、`list` 等工具。
+{%- else -%}
+Read the file directly when its location is known; otherwise search within this directory first. Browse directory entries with pagination to explore its structure or find more entries. Tools such as `read`, `find`, and `list` can support these operations.
+{%- endif %}

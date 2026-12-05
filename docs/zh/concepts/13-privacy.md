@@ -73,7 +73,7 @@ viking://user/{user_id}/privacy/{category}/{target_key}/
 
 > `ov privacy resolve` 不受這些開關限制。
 
-自動發現敏感值，使用的是內建憑據格式檢測器（如火山方舟、GitHub Token、JWT、常見型別的私鑰）。自定義的敏感值，可自行存入 `credential` 或通過 `custom_rules` 配置識別規則。修改設定後，對後續讀寫請求生效。
+自動發現敏感值，使用的是內建憑據格式檢測器，覆蓋 OpenViking 自身的金鑰（使用者金鑰、`ovrk_` root key、`ovgw_` 和 `ovgm_` 閘道器金鑰、OAuth token）、火山引擎與方舟金鑰、JWT、私鑰，以及模型服務商、雲平臺、程式碼託管等服務帶固定字首的 token。服務商格式大多來自 [Betterleaks](https://github.com/betterleaks/betterleaks) 規則集。沒有固定格式的憑據不會被自動發現，包括不帶 `ovrk_` 字首的 root key（舊版本生成或手動設定的）、密碼和無字首的 secret key；這類值可自行存入 `credential` 或通過 `custom_rules` 配置識別規則。修改設定後，對後續讀寫請求生效。
 
 ---
 
@@ -223,7 +223,7 @@ fs.read(uri)
 
 PrivacySanitizer 不根據欄位名猜測敏感性。當前 active Privacy 中長度不少於 6 個 Unicode 字元的字串值會參與正文自動掃描與引用替換；更短的值仍可儲存、引用和顯式讀取，但不會參與全文替換，以降低普通正文誤命中。Python 負責目錄、引用和快取策略，匹配器構建、最長匹配與正文重寫由 `ragfs` 的 Rust Aho-Corasick 實現完成，並通過 PyO3 複用不可變 matcher、掃描時釋放 GIL。匹配目錄按使用者和本程序 revision 快取，本程序修改會立即失效，另外設有 3600 秒快取 TTL 以覆蓋多 worker/多節點修改。
 
-上述按值匹配優先使用當前使用者的 `credential`；未命中時，僅使用當前 Skill 或 Session 中符合憑據格式的值，其他物件不參與匹配。匹配遵循詞邊界，並排除 `never_mask` 中的值。
+上述按值匹配優先使用當前使用者的 `credential`；未命中時，僅使用當前 Skill 或 Session 中符合憑據格式的值，其他物件不參與匹配。匹配遵循詞邊界（ASCII 值緊貼中文等其他文字時仍算完整的詞），並排除 `never_mask` 中的值。
 
 以儲存 GitHub Personal Access Token（PAT）為例：
 

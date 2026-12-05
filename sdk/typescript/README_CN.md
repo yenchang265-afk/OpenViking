@@ -20,6 +20,21 @@ const results = await client.search("部署文件", {
 });
 ```
 
+如需將 OpenViking 日誌與單個業務請求串聯，可從共享 client 派生請求級檢視：
+
+```ts
+const requestClient = client.withOptions({
+  requestId: businessRequestId,
+});
+
+const results = await requestClient.search("部署文件");
+```
+
+該檢視會在所有 OpenViking 呼叫中傳送 `X-Request-ID`。它與基礎 client 共享
+transport，不修改基礎 client，因此併發請求可以安全使用不同的 ID。
+省略 `requestId`，或傳入空串、純空白時，不設定請求級覆蓋，並保留基礎 client
+上已配置的 `X-Request-ID`。
+
 SDK 與 Python `openviking-sdk`、Go SDK 使用相同的 HTTP API、身份請求頭、響應信封和錯誤碼，覆蓋資源與技能、MCP Server 與即時上下文、檔案系統與內容、資源關係、檢索、會話、OVPack、快照、任務、Watch、Observer 狀態和租戶管理介面。
 
 Node.js 中存在的本地檔案路徑會自動上傳，目錄會先壓縮後上傳；其他字串會作為 URL 或服務端路徑傳送。

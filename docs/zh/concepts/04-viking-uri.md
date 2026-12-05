@@ -140,12 +140,10 @@ viking://user/{user_id}/peers/{peer_id}/resources/
 ```
 viking://agent/skills/search-web                    # 某個技能定義
 viking://agent/skills/                              # 所有技能定義
-viking://agent/endpoints/                           # 通訊端點（a2a, anp 等）（規劃中）
-viking://agent/tools/mcp/                           # MCP 工具配置（規劃中）
-viking://agent/payments/ap2/                        # 支付配置（規劃中）
+viking://agent/tools/                               # 共享的 MCP 工具定義
 ```
 
-`viking://agent/...` 是 account 內公共能力與配置目錄，可包含 skills、endpoints、tools、payments 等子目錄。
+`viking://agent/...` 是帳號內共享的能力與配置目錄，預設 `skills` 和 `tools` 兩個子目錄。
 目錄名不表示 Agent 身份，`actor_peer_id` 不過濾該目錄；共享範圍限於當前帳號。
 Peer 資料使用 `viking://user/<user_id>/peers/<peer_id>/...`。
 

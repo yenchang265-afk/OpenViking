@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
-# SPDX-License-Identifier: AGPL-3.0
+# SPDX-License-Identifier: Apache-2.0
 """LangGraph agent middleware for OpenViking recall and capture."""
 
 from __future__ import annotations
@@ -56,6 +56,9 @@ _SESSION_ID_ERROR = (
     "or provide session_id_resolver."
 )
 _RECALL_LEDGER_MAX_ENTRIES = 500
+# Prefixes from langchain_core.utils.utils (LC_AUTO_PREFIX, LC_ID_PREFIX).
+_LC_AUTO_ID_PREFIX = "lc_"
+_LC_RUN_ID_PREFIX = "lc_run-"
 _CaptureKey = tuple[str, str] | tuple[str, str, str]
 _ActorPeerResolver = Callable[
     [dict[str, Any], Any],
@@ -526,7 +529,7 @@ class OpenVikingContextMiddleware(AgentMiddleware[OpenVikingCaptureState]):
             if _message_delivery_id(message) not in delivered and not _is_host_summary(message)
         ]
         previous_signatures = self._captured_signatures.get(key, ())
-        signatures = tuple(_message_signature(message) for message in messages)
+        signatures = tuple(_message_turn_signature(message) for message in messages)
         unchanged = not messages or signatures == previous_signatures
         start = 0
         if (
@@ -808,15 +811,36 @@ def _message_delivery_id(message: Any) -> str | None:
     return hashlib.sha256(_message_signature(message).encode()).hexdigest()
 
 
-def _message_signature(message: Any) -> str:
+def _message_signature(message: Any, *, include_id: bool = True) -> str:
     return _stable_json(
         {
-            "id": _message_stable_id(message),
+            "id": _message_stable_id(message) if include_id else None,
             "role": _message_role(message),
             "content": _message_content(message),
             "tool_calls": _message_tool_calls(message),
             "tool_result": _message_tool_result(message),
         }
+    )
+
+
+def _message_turn_signature(message: Any) -> str:
+    """Signature that tells a replayed turn from a new one.
+
+    langchain-core >= 1.9 gives every message built without an id an
+    `lc_<uuid>` id, so the same turn rebuilt from fresh objects would look new.
+    Like langchain-core's message equality, leave those ids out here. Delivery
+    ids keep them, because graph state persists them across turns.
+    """
+    return _message_signature(
+        message, include_id=not _is_auto_message_id(_message_stable_id(message))
+    )
+
+
+def _is_auto_message_id(message_id: str | None) -> bool:
+    return (
+        message_id is not None
+        and message_id.startswith(_LC_AUTO_ID_PREFIX)
+        and not message_id.startswith(_LC_RUN_ID_PREFIX)
     )
 
 

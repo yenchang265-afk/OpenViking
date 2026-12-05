@@ -10,7 +10,7 @@
 2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **Codex**）、OpenViking 憑據。連線配置中，選擇 **OpenViking 託管服務**，再選擇 **Volcengine** 或 **BytePlus**。
 
    - **Volcengine**：輸入服務 API Key，安裝器會提供服務地址。
-   - **BytePlus**：先輸入例項的完整 HTTPS 服務地址，再輸入 API Key。詳見 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup)。
+   - **BytePlus**：輸入 API Key。詳見 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup)。
 
    舊版安裝器連線 BytePlus 時使用**自定義 URL**。請使用所選例項的 API Key：
 
@@ -42,7 +42,7 @@
        OpenViking memory digest:
    ```
 
-   新帳號可能還沒有 profile 或相關記憶可注入。會話提交時機和完整驗證步驟見下方文件。
+   新帳號可能還沒有 profile 或相關上下文可注入。會話提交時機和完整驗證步驟見下方文件。
 
 ## 步驟3：開始使用
 
@@ -67,4 +67,4 @@ Agent 會檢查連線，並帶你完成首次使用。
 
 - 手動配置文件：[Codex](https://docs.openviking.net/zh/agent-integrations/04-codex)
 - 原理博客：[OpenViking for coding agents](https://blog.openviking.ai/post/openviking-coding-agent/)
-- 原始碼：[examples/codex-memory-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/codex-memory-plugin)
+- 原始碼：[examples/agent-hook-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/agent-hook-plugin)

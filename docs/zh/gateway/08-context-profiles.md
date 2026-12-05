@@ -12,12 +12,12 @@ description: 建立上下文配置，決定 OpenViking 閘道器為每個閘道�
 
 嵌入式 dev 模式在啟動時將 `default_profile` 一次性寫入 `default` 帳號；之後修改 `ov.conf` 不會改變已儲存的配置，請在 Studio 中修改。
 
-除了名稱和[允許客戶端覆蓋設定](#client-overrides)開關，一份配置分為四個部分，下表中的預設值也就是推薦設定：
+除了名稱、[允許客戶端覆蓋設定](#client-overrides)開關和它下方的兩個[封存金鑰](#seal-secrets)開關，一份配置分為四個部分，下表中的預設值也就是推薦設定：
 
 | 部分 | 作用 | 主要設定和預設值 |
 | --- | --- | --- |
 | 召回記憶 | 用每條新的使用者訊息檢索 OpenViking，把相關內容附加到這條訊息上。 | 檢索範圍：記憶、資源、技能 · 單條訊息預算：1,600 token · 單個上下文視窗預算：30,000 token · 相關度閾值：0.35 · 超時時間：2 秒 |
-| 儲存對話 | 把完成的輪次寫入 OpenViking 會話並提交，供 OpenViking 提取記憶。 | 空閒提交時間：600 秒 · 提交閾值：20,000 token · 保留最近訊息：10 |
+| 儲存對話 | 把完成的輪次寫入 OpenViking 會話並提交，供 OpenViking 提取記憶。 | 空閒提交時間：1800 秒 · 提交閾值：100,000 token · 保留最近訊息：10 |
 | 長對話 | 對話接近上下文視窗時，讓同一個模型寫摘要，替換之前的訊息。 | 壓縮：開啟 · 壓縮時機：視窗的 0.9 · 摘要長度上限：8,000 token · Agent 自管上下文視窗：關閉 |
 | OpenViking 工具 | 讓模型在回答時使用 OpenViking 的工具。 | 開啟 · 勾選全部工具，見 [OpenViking 工具](04-openviking-tools.md) |
 
@@ -89,8 +89,8 @@ description: 建立上下文配置，決定 OpenViking 閘道器為每個閘道�
 
 | 設定 | 預設值 | 控制什麼 |
 | --- | --- | --- |
-| **空閒提交時間** | 600 秒 | 最後一輪結束後多久沒有新的一輪結束，就提交剩下的全部訊息。 |
-| **提交閾值** | 20,000 token | 一輪結束時，待提交的內容達到多少 token 就提交一次。 |
+| **空閒提交時間** | 1800 秒 | 最後一輪結束後多久沒有新的一輪結束，就提交剩下的全部訊息。 |
+| **提交閾值** | 100,000 token | 一輪結束時，待提交的內容達到多少 token 就提交一次。 |
 | **保留最近訊息** | 10 | 按提交閾值提交時，會話中留下最近多少條訊息。 |
 
 - 預設由閘道器提交，任何 OpenViking Server 都適用。閘道器建立 OpenViking 會話時關閉 OpenViking 自己的自動提交，在每一輪結束時檢查**提交閾值**，併為每段對話計時**空閒提交時間**；更新的一輪結束時重新計時，一輪中間的截斷儲存和失敗的儲存不影響正在等待的提交。每次提交後，OpenViking 在後臺提取記憶。
@@ -124,15 +124,26 @@ description: 建立上下文配置，決定 OpenViking 閘道器為每個閘道�
 X-OpenViking-Context: {"recall":false,"max_tokens":800,"context_types":["memory"]}
 ```
 
-- **能改什麼。** 除 `name` 和 `client_overrides` 以外的所有設定。請求頭沒有給出的欄位沿用配置中的值。工具許可權只能收窄：請求頭裡的 `disabled_tools` 會追加到配置已取消勾選的工具上，`gateway_tools` 只能關閉 OpenViking 工具、不能重新開啟，所以 `{"disabled_tools":[]}` 或 `{"gateway_tools":true}` 不會提供配置不提供的工具。
+- **能改什麼。** 除 `name`、`client_overrides`、`seal_secrets` 和 `enroll_tool_secrets` 以外的所有設定。請求頭沒有給出的欄位沿用配置中的值。工具許可權只能收窄：請求頭裡的 `disabled_tools` 會追加到配置已取消勾選的工具上，`gateway_tools` 只能關閉 OpenViking 工具、不能重新開啟，所以 `{"disabled_tools":[]}` 或 `{"gateway_tools":true}` 不會提供配置不提供的工具。
 - **何時生效。** 與儲存配置的修改一樣，對話會沿用開始時的設定：只有對話第一個請求裡的請求頭決定設定。之後的請求頭仍會校驗，所以無效的請求頭，或開關關閉後的任何請求頭，仍會報錯。
 - **錯誤。** 開關關閉時，帶這個請求頭的請求一律返回 403 `context_override_not_allowed`，而不是按已儲存的設定處理。開關開啟時，請求頭有下列情況之一會返回 400 `context_override_invalid`：
   - 不是 JSON 物件；
-  - 出現未知欄位或 `name`、`client_overrides`；
+  - 出現未知欄位或 `name`、`client_overrides`、`seal_secrets`、`enroll_tool_secrets`；
   - 取值越界。
 - **請求日誌。** [請求詳情](10-overview-and-requests.md#request-details)中列出客戶端在請求頭裡傳入了哪些欄位，只記名稱，不記取值。
 
 這個開關預設開啟，所以持有使用這份配置的金鑰的人可以修改任意欄位，包括預算，也可以再排除更多工具。對 `default` 配置來說，這也包括所有[直接使用 OpenViking API 金鑰](09-gateway-keys.md#openviking-keys)的客戶端。需要鎖定的配置請關閉它。各客戶端如何傳送這個請求頭，見[覆蓋上下文配置](03-connect-clients.md#override-profile-settings)。
+
+## 封存金鑰 {#seal-secrets}
+
+**允許客戶端覆蓋設定**下方有兩個開關，預設都關閉，用來讓使用者已登記的金鑰和使用者新輸入的 token 不發給模型服務商：閘道器在請求發給模型之前把它們換成引用，並讓客戶端工具拿到真值。封存需要 OpenViking Server 0.5.7 或更高版本。開啟後，無法封存的請求會被拒絕，不會未經封存發出。
+
+- **封存金鑰**（`seal_secrets`）：開啟封存。
+- **同時登記工具輸出中的金鑰**（`enroll_tool_secrets`）：工具結果和附帶內容塊中的新 token 也會登記。
+
+第二個開關只在**封存金鑰**開啟時生效。兩個開關都讀取配置的當前值，對之前開始的對話同樣生效，`X-OpenViking-Context` 無法修改它們。
+
+封存如何工作、覆蓋哪些內容、無法封存時會怎樣，見[閘道器中的金鑰封存](14-seal-secrets.md)。
 
 ## 下一步 {#next-steps}
 

@@ -37,7 +37,7 @@ _SUMMARY_SECTION = re.compile(
 )
 _SUMMARY_INLINE = re.compile(
     r"^\s*Summary:\s*(.*?)(?:\n\s*\d{4}-\d{2}-\d{2}"
-    r"(?:\s*\([^)]+\))?\s*ChatLog:|\n\s*ChatLog:|\n\s*<!--\s*MEMORY_FIELDS|$)",
+    r"(?:\s*\([^)]+\))?\s*ChatLog:|\n\s*ChatLog:|\n\s*<!--\s*MEMORY_FIELDS|\Z)",
     re.IGNORECASE | re.DOTALL,
 )
 _HEADING_LINE = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t]*$", re.MULTILINE)
@@ -155,7 +155,7 @@ async def prefetch_contents(
         uri = content_uri_for(candidate)
         try:
             async with semaphore:
-                raw = await service.fs.read(uri, ctx=candidate.read_ctx)
+                raw = await service.fs.read_visible(uri, ctx=candidate.read_ctx)
         except Exception:
             return uri, ""
         content = _decode(raw)

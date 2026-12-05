@@ -19,7 +19,7 @@ from openviking.core.namespace import (
     user_space_fragment,
 )
 from openviking.observability.log_safety import safe_uri_for_log
-from openviking.privacy.global_policy import ensure_global_policy_file
+from openviking.privacy.data_policy import ensure_global_policy_file
 from openviking.server.config import UserConfigDefaults
 from openviking.server.identity import RequestContext
 from openviking.session.memory.agent_file import ensure_agent_file
@@ -179,8 +179,7 @@ PRESET_DIRECTORIES: Dict[str, DirectoryDefinition] = {
     "agent": DirectoryDefinition(
         path="",
         abstract="Shared agent capabilities and configuration available across the account.",
-        overview="Account-wide capability definitions, organized into skills, communication "
-        "endpoints, tools, and payments. Each category has its own directory.",
+        overview="Stores account-wide skill and tool definitions in the skills and tools directories.",
         children=[
             DirectoryDefinition(
                 path="skills",
@@ -190,22 +189,10 @@ PRESET_DIRECTORIES: Dict[str, DirectoryDefinition] = {
                 "User-private skills remain under viking://user/{user_id}/skills.",
             ),
             DirectoryDefinition(
-                path="endpoints",
-                abstract="Shared communication endpoint configuration for agent capabilities.",
-                overview="Stores definitions of external communication endpoints, organized "
-                "by protocol or service, such as A2A and ANP.",
-            ),
-            DirectoryDefinition(
                 path="tools",
                 abstract="Shared tool configuration for agent capabilities.",
                 overview="Stores tool integration definitions, organized by protocol or "
                 "provider, such as MCP server configurations.",
-            ),
-            DirectoryDefinition(
-                path="payments",
-                abstract="Shared payment capability configuration for agents.",
-                overview="Stores payment capability definitions, organized by protocol "
-                "or provider, such as AP2 configurations.",
             ),
         ],
     ),
@@ -319,7 +306,7 @@ class DirectoryInitializer:
     async def initialize_user_directories(
         self, ctx: RequestContext, *, lease_ref: Any = None
     ) -> int:
-        """Provision the user workspace and return the number of directories seeded with summaries."""
+        """Provision the user workspace and return the number of directories initialized."""
         if "user" not in PRESET_DIRECTORIES:
             return 0
         user_root, user_children = self._user_directory_targets(ctx)

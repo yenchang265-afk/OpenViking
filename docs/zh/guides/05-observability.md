@@ -564,18 +564,27 @@ OpenViking 倉庫裡已經提供了可直接匯入的 dashboard JSON：
 - 看某一次具體請求為什麼慢、token 花在哪、資源處理卡在哪個階段：看 `telemetry`
 - 看一段時間內請求量、錯誤率、時延是否持續惡化：看 `/metrics`
 
-## 可選 Kafka 事件上報
+## 可選事件上報
 
-安裝 `openviking[reporting]`，並在 `ov.conf` 中開啟 `server.observability.reporting.enabled`
-和 `server.observability.reporting.telemetry.enabled`。
-上報器從 `reporting.kafka` 讀取 Kafka 的地址、認證和 topic，
-從 `reporting.telemetry` 讀取佇列和部署標識。
-該功能預設關閉，業務呼叫不會因上報失敗而中斷。
+在 `ov.conf` 中開啟 `server.observability.reporting.enabled` 和
+`server.observability.reporting.telemetry.enabled`。本地 JSONL 的路徑由
+`reporting.file_log.path` 指定。`reporting.kafka` 非空時只傳送到 Kafka，即使同時配置了
+`file_log`。Kafka 配置缺失或為 `{}` 時，使用已配置的 `file_log`。兩種輸出都缺失時，
+上報器記錄配置錯誤並保持關閉。使用 Kafka 需要安裝 `openviking[reporting]`，並填寫地址、
+topic 和所需的認證資訊。事件上報預設關閉。
 
-上報器使用記憶體佇列；`telemetry.queue_capacity` 必須為正整數，預設 `1024`。
-佇列滿、投遞重試耗盡或程序退出時可能丟失事件。投遞失敗和丟棄事件會輸出取樣告警，
-日誌只包含數量。此上報器適用於允許少量丟失的分析統計，不提供持久化審計或計費帳本
-保證。停止服務時應預留優雅退出時間，等待佇列傳送完成。
+上報器使用記憶體佇列。`telemetry.queue_capacity` 必須為正整數，預設 `1024`。包括空間和
+成員變更在內的事件先入隊，JSONL 由後臺執行緒寫入和輪轉。Kafka 上報器先向生產者提交一批
+事件，再逐條等待確認。生產者入隊失敗會重試，ACK 失敗或超時會計為投遞失敗。
+佇列滿、寫入失敗或程序退出時可能丟失事件。上報器記錄投遞失敗和丟棄數量，重新整理和關閉時
+會報告已知的未完成投遞。業務呼叫可繼續執行。此上報器適用於允許少量丟失的分析統計，
+停止服務時應預留優雅退出時間，等待佇列處理完成。
+
+`space_change` 和 `membership_change` 的 `change_type=deleted` 對應首次儲存刪除標記。
+後臺清理及其重試沿用該標記，刪除事件只生成一次。VLM 返回結果但缺少用量時，
+`call_count` 仍為 `1`，缺失的 Token 欄位為 `null`。Token 彙總只累加已知用量，全部未知時
+保留 `null`。`resources` 和 `agent` 範圍內的新檔案通過 `first_contributor_user_id`
+記錄建立檔案的使用者。
 
 部署可在 `reporting.telemetry.deployment` 中設定 `account_id`、`resource_id` 和 `region`。
 `OV_METRICS_ACCOUNT_ID`、`OV_RESOURCE_ID` 和 `OV_REGION` 仍可用作後備值。
@@ -598,7 +607,7 @@ OpenViking 倉庫裡已經提供了可直接匯入的 dashboard JSON：
 並傳遞到實際 VLM／Embedding 客戶端。模型配置章節仍只允許 ROOT 修改，空間管理員
 和普通成員不能通過配置介面指定費用歸屬。
 
-以下是 `ov.conf` 中 `server.observability.reporting` 的示例值。
+以下是 `ov.conf` 中 `server.observability.reporting` 的 Kafka 配置示例。
 
 ```json
 {
@@ -613,8 +622,33 @@ OpenViking 倉庫裡已經提供了可直接匯入的 dashboard JSON：
 }
 ```
 
-遷移時，將 Nacos 或外部 JSON 中的 `kafka` 和 `telemetry` 移到上述位置，再重啟核心。
-`reporting` 中的字串按字面值讀取，Kafka 憑據應填入實際值。
+寫入本地檔案時，將示例中的 `kafka` 物件替換為以下 `file_log` 物件。
+
+```json
+{
+  "file_log": {
+    "path": "/var/log/metric_logs/metric.log",
+    "directory_mode": "0700",
+    "file_mode": "0600",
+    "rotation_interval_hours": 1,
+    "backup_count": 168
+  }
+}
+```
+
+每行記錄一個 JSON 事件。讓日誌採集器讀取當前檔案及輪轉檔案，修改配置後重啟 OpenViking。
+
+在 POSIX 系統上，新建日誌目錄（包括缺失的中間目錄）預設使用 `0700`，日誌檔案預設
+使用 `0600`。檔案在首次建立時就限制許可權，輪轉新建及其他 worker 重新開啟檔案時沿用
+同樣的限制；重新開啟已有當前檔案也會收緊其許可權。實現不會修改程序的全域 umask，
+新建目錄的許可權可能被部署方 umask 進一步收緊。
+
+預設僅服務使用者及具有相應許可權的採集器可讀。如果採集器使用獨立使用者，部署方可以預先
+建立服務與採集器共享的專用日誌組及目錄，並將 `directory_mode` 顯式配置為 `"0750"`、
+`file_mode` 配置為 `"0640"`；通過目錄的 setgid 確保輪轉新檔案繼承該專用組。檔案只允許
+`0600`、`0640`，目錄只允許 `0700`、`0750`，禁止向其他本機使用者開放讀取許可權。
+已有父目錄不會被自動 chmod，以免改變共享目錄；升級時需由部署方檢查已有目錄和歷史
+輪轉檔案的許可權。Windows 上的訪問範圍由部署方配置的 ACL 控制。
 
 ## 相關文件
 

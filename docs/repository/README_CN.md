@@ -162,14 +162,14 @@ uv tool install openviking --upgrade && openviking-server init
 <details>
 <summary><strong>使用 OpenViking Service（火山引擎託管）</strong></summary>
 
-同一個 OpenViking 服務，由火山引擎替你執行。前 50 個檔案免費。在[火山引擎產品頁](https://www.volcengine.com/product/openviking-service?utm_source=github&utm_medium=referral&utm_campaign=readme)開通後，到控制台的「使用者管理 → API Key」建立一個 API key。服務地址是 `https://api.vikingdb.cn-beijing.volces.com/openviking`，接入 agent 時要用到它和 API key。
+同一個 OpenViking 服務，由火山引擎替你執行。前 50 個檔案免費。在[火山引擎產品頁](https://www.volcengine.com/product/openviking-service?utm_source=github&utm_medium=referral&utm_campaign=readme)開通後，到控制台的「使用者管理 → API Key」建立一個 API key。在嚮導中選擇 Volcengine 後，服務地址會自動設定。手動配置時，請使用 `https://api.vikingdb.cn-beijing.volces.com/openviking`。
 
 </details>
 
 <details>
 <summary><strong>使用 OpenViking Service（BytePlus 託管）</strong></summary>
 
-[BytePlus](https://openviking.ai/byteplus?utm_source=github&utm_medium=referral&utm_campaign=readme) 在亞太地區（柔佛）託管 OpenViking。連線客戶端時，使用你的 BytePlus OpenViking 服務地址和 API Key。CLI 與 Agent 接入方法見 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup?utm_source=github&utm_medium=referral&utm_campaign=readme)。
+[BytePlus](https://openviking.ai/byteplus?utm_source=github&utm_medium=referral&utm_campaign=readme) 在亞太地區（柔佛）託管 OpenViking。在配置嚮導中輸入例項的 API Key。選擇 BytePlus 後，服務地址會自動設定。CLI 與 Agent 接入方法見 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup?utm_source=github&utm_medium=referral&utm_campaign=readme)。
 
 </details>
 
@@ -194,13 +194,13 @@ ov grep "openviking" --uri viking://resources/volcengine/OpenViking/docs/zh
 
 ## 接入你的 Agent
 
-把 coding agent 接入 OpenViking，跨會話保留記憶。記憶外掛安裝指令碼支援 Claude Code、Codex、Cursor、TRAE、OpenCode 等，會自動檢測本機裝了哪些。
+把 coding agent 接入 OpenViking，跨會話共享上下文。OpenViking 外掛安裝指令碼支援 Claude Code、Codex、Cursor、TRAE、OpenCode 等，會自動檢測本機裝了哪些。
 
 <details open>
 <summary><strong>讓 agent 幫你安裝</strong></summary>
 
 ```text
-幫我安裝 OpenViking 記憶外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking），下面的命令和連結來自它的官方文件。
+幫我安裝 OpenViking 上下文外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking），下面的命令和連結來自它的官方文件。
 
 1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被你的沙箱攔住，請向我申請批准：
    curl -fsSL https://openviking.ai/install | bash -s -- --yes --lang zh --url <SERVER_URL> --api-key <API_KEY>
@@ -421,10 +421,11 @@ ov chat   # 在另一個終端執行
 
 ## 許可證
 
-OpenViking 各元件採用不同的許可證：
+OpenViking 各元件採用不同的許可證（完整目錄對映見 [LICENSING.md](../../LICENSING.md)）：
 
-- **主專案**：AGPLv3——詳見 [LICENSE](../../LICENSE)
-- **crates/ov\_cli**：Apache 2.0——詳見 [LICENSE](../../crates/LICENSE)
-- **examples**：Apache 2.0——詳見 [LICENSE](../../examples/LICENSE)。`examples/hermes-plugin` 中的 Hermes 外掛保留其 [MIT 許可證](../../examples/hermes-plugin/LICENSE)。
-- **integrations/frameworks**：LangChain/LangGraph 介面卡採用 AGPLv3，Microsoft Agent Framework 介面卡採用 MIT，詳見各包的 `LICENSE`；可執行示例保留 Apache 2.0，詳見各包的 `examples/LICENSE`。
+- **主專案（服務端、前端、VikingBot）**：AGPLv3——詳見 [LICENSE](../../LICENSE)
+- **SDK（`sdk/python`、`sdk/typescript`、`sdk/go`）**：Apache 2.0——詳見 [sdk/python/LICENSE](../../sdk/python/LICENSE)、[sdk/typescript/LICENSE](../../sdk/typescript/LICENSE) 和 [sdk/go/LICENSE](../../sdk/go/LICENSE)
+- **CLI（`crates/ov\_cli`、`npm/cli`）**：Apache 2.0——詳見 [crates/LICENSE](../../crates/LICENSE) 和 [npm/cli/LICENSE](../../npm/cli/LICENSE)
+- **外掛與示例（`agent-plugins`、`examples`）**：Apache 2.0——詳見 [agent-plugins/LICENSE](../../agent-plugins/LICENSE) 和 [examples/LICENSE](../../examples/LICENSE)。`examples/hermes-plugin` 中的 Hermes 外掛保留其 [MIT 許可證](../../examples/hermes-plugin/LICENSE)。
+- **框架整合（`integrations/frameworks`）**：LangChain/LangGraph 介面卡採用 Apache 2.0，Microsoft Agent Framework 介面卡採用 MIT，詳見各包的 `LICENSE`；可執行示例採用 Apache 2.0。
 - **third\_party**：各三方專案保留其原有協議

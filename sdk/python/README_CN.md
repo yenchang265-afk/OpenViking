@@ -107,6 +107,28 @@ with use_actor_peer("assistant-a"):
 已經認證的狀態中解析。服務端只會在支援 actor-peer view 的介面上應用該值；Session
 介面仍然以 user 為作用域。
 
+## 請求級 Request ID
+
+應用可以複用一個已初始化的 client，併為每個需要串聯日誌的業務請求建立輕量檢視：
+
+```python
+request_client = client.with_options(request_id=business_request_id)
+result = request_client.find(query="部署偏好")
+```
+
+使用 `AsyncHTTPClient` 時照常等待 SDK 操作：
+
+```python
+request_client = client.with_options(request_id=business_request_id)
+result = await request_client.find(query="部署偏好")
+```
+
+該檢視會在所有 OpenViking 呼叫中傳送 `X-Request-ID`。它與父 client 共享 HTTP
+連線池，不修改父 client，也不需要單獨初始化或關閉。應用生命週期內保留父 client，
+最終只關閉父 client。
+省略 `request_id`，或傳入空串、純空白時，請求級檢視不會覆蓋 Header，並保留父
+client 上已配置的 `X-Request-ID`。
+
 ## 快速開始：同步客戶端
 
 ```python

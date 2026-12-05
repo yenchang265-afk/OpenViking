@@ -1,21 +1,31 @@
 # 國際化
 
-業務元件和區塊內建簡體中文和英文兩套文案，通過 `locale` 切換，不依賴 i18next 等翻譯庫。
+元件庫持有獨立的 i18next 例項，通過 `openviking-ui` 名稱空間查詢文案，預設使用簡體中文。初始化和切換語言不會影響宿主的 i18next 配置或詞條。元件呼叫處提供中文預設文案，英文譯文隨元件庫釋出。
 
 ## 設定語言
 
-`locale` 的取值是 `'zh-CN' | 'en-US'`，按下面的順序取第一個有值的：
+在應用入口呼叫 `initI18n('en')` 可將介面初始化為英文；呼叫 `initI18n()` 使用中文。可以通過第二個引數傳入詞條，也可以在執行時載入後追加：
 
-1. 元件自己的 `locale`
-2. 元件所在區塊的 `locale`
-3. 最近的 `OpenVikingProvider` 的 `locale`，巢狀的 Provider 省略時繼承外層
-4. 預設值 `'en-US'`
+```ts
+import { getI18n, initI18n } from '@openviking/react/i18n';
 
-在應用根部的 `OpenVikingProvider` 上設定一次，其餘業務元件和區塊都可以省略 `locale`。區塊的語言同時作用於區塊內建檢視和你傳入的插槽。
+await initI18n('en');
+getI18n().addResourceBundle(
+  'en',
+  'openviking-ui',
+  {
+    file_browser_search_title: 'Search library files',
+  },
+  true,
+  true,
+);
+```
+
+如需修改個別文案，使用元件的 `labels`。已有 `locale` 引數只用於日期、數字等格式和相關佈局。[AgentConnect](../components/agent-connect) 的目錄也跟隨 i18next 的當前語言。
 
 ## 覆蓋文案
 
-每個業務元件和區塊的 `labels` 用來修改單條文案：
+元件或區塊提供 `labels` 時，可以用它修改單條文案：
 
 - 傳入的欄位優先於當前語言的預設文案。
 - 省略或為 `undefined` 的欄位使用當前語言的預設文案，切換語言後隨之更新。
@@ -26,13 +36,13 @@
 
 ## 切換語言
 
-切換語言只更新介面文案，不會重新發起請求，也不會清空記錄、會話或輸入草稿。服務端返回的內容、錯誤原文、AI 回覆和使用者輸入保持原樣，不做翻譯。
+呼叫 `getI18n().changeLanguage('en')` 或補充詞條後，已開啟的元件會更新介面文案，已有記錄、會話和草稿會保留。請求仍由業務條件控制，服務端返回的內容、錯誤原文、AI 回覆和使用者輸入保持原樣。AgentConnect 切換語言時會載入對應語言的目錄。
 
 ## 程式碼演示
 
-### 語言繼承
+### 切換全域性語言
 
-切換三個選擇框，再提交 `ov read`，對比錯誤提示的語言。切換前後，請求、記錄、草稿和服務端原文都保持不變。
+先提交 `ov read`，再切換語言，觀察命令區塊與檔案樹的介面文案。切換前後，請求、記錄、草稿和服務端原文都保持不變。
 
 ```tsx file="../../_demos/locale-inheritance.tsx" preview
 

@@ -41,6 +41,14 @@ import '@openviking/react/components/directory-tour/style.css';
 
 示例用 `DirectoryTourIntro` 渲染卡片，影片和「編輯」只觸發示例裡的回撥，已讀狀態只儲存在記憶體裡，實際應用需要自己持久化。
 
+### 快速新增目錄至對話
+
+`DirectorySelectionGuide` 是單步目錄選擇引導，複用控制台的插圖和卡片。傳入 `output="wiki"` 或 `output="daily-report"` 區分入口文案，通過 `locateTarget` 返回目錄行容器；元件顯示 1px、3 秒旋轉的青色描邊，並保留目錄點選操作。確認觸發 `onComplete`，關閉按鈕或 Escape 觸發 `onClose`，已讀記錄和與其他引導的顯示優先順序由宿主管理。
+
+目錄選擇引導的面板與可見框選範圍頂部對齊；其他 `DirectoryTour` 可通過 `alignToTargetTop` 啟用這一定位方式。
+
+已有定位容器時，可單獨使用 `DirectorySelectionGuideContent`，通過 `labels` 覆蓋文案，`busy`、`error`、`onRetry` 保留非同步確認及失敗重試能力。兩者從同一目錄引匯入口匯入，使用同一份樣式。
+
 ### 尺寸約束
 
 在下拉框中選擇一種尺寸約束，點選「測試尺寸約束」檢視長內容下的卡片。
@@ -57,23 +65,23 @@ import '@openviking/react/components/directory-tour/style.css';
 
 ### DirectoryTour
 
-| 引數             | 說明                                                                                                                                                           | 型別                                                                            | 預設值                   |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------ |
-| open             | 是否顯示引導                                                                                                                                                   | `boolean`                                                                       | 必填                     |
-| steps            | 步驟列表，為空陣列時不渲染；只有一項時不顯示進度                                                                                                               | `readonly DirectoryTourStep[]`                                                  | 必填                     |
-| currentStep      | 當前步驟的下標，從 0 開始；提供後為受控模式，需要在 `onStepChange` 裡更新                                                                                      | `number`                                                                        | -                        |
-| defaultStep      | 非受控模式的起始下標；關閉後重新開啟，從這裡重新開始                                                                                                           | `number`                                                                        | `0`                      |
-| placement        | 卡片優先出現在目錄行的哪一側；放不下時換到另一側，兩側都放不下時放在上方或下方                                                                                 | `'right' \| 'left'`                                                             | `'right'`                |
-| locateTimeout    | 定位的等待時間（毫秒），超時後顯示缺失提示卡片                                                                                                                 | `number`                                                                        | `10000`                  |
-| locateTarget     | 返回步驟對應的目錄行元素：宿主載入並展開目錄，等目錄行渲染後再返回，`null` 表示找不到。`signal` 在切換步驟、解除安裝或超時時中止；不傳時每步都顯示缺失提示卡片 | `(target: string, signal: AbortSignal) => Promise<DirectoryTourAnchor \| null>` | -                        |
-| onStepChange     | 使用者繼續到下一步時觸發，引數為新的下標                                                                                                                       | `(index: number) => void`                                                       | -                        |
-| showCloseButton  | 是否顯示預設卡片的關閉按鈕，同時需要傳入 `onClose`；不影響 Escape 或 `context.close()`                                                                         | `boolean`                                                                       | `false`                  |
-| onClose          | 按 Escape、點選已顯示的關閉按鈕或呼叫 `context.close()` 時觸發；不傳時不處理關閉                                                                               | `() => void`                                                                    | -                        |
-| onComplete       | 最後一步結束時觸發（點選確認或呼叫 `context.complete()`），引數包含被跳過的步驟 id；之後不再渲染，宿主負責關閉與持久化                                         | `(result: DirectoryTourResult) => void`                                         | -                        |
-| renderContent    | 替換定位成功後的卡片內容；此時 `title` 只作為對話方塊的無障礙名稱，`description` 不顯示                                                                        | `(context: DirectoryTourContentContext) => ReactNode`                           | -                        |
-| labels           | 覆蓋介面文案                                                                                                                                                   | `DirectoryTourLabels`                                                           | -                        |
-| locale           | 介面語言，規則見[國際化](../guide/i18n)                                                                                                                        | `'zh-CN' \| 'en-US'`                                                            | 繼承上級，預設 `'en-US'` |
-| className、style | 卡片根節點的類名和樣式，可用來設定尺寸和主題變數                                                                                                               | `string`、`CSSProperties`                                                       | -                        |
+| 引數             | 說明                                                                                                                                                           | 型別                                                                            | 預設值                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------- |
+| open             | 是否顯示引導                                                                                                                                                   | `boolean`                                                                       | 必填                       |
+| steps            | 步驟列表，為空陣列時不渲染；只有一項時不顯示進度                                                                                                               | `readonly DirectoryTourStep[]`                                                  | 必填                       |
+| currentStep      | 當前步驟的下標，從 0 開始；提供後為受控模式，需要在 `onStepChange` 裡更新                                                                                      | `number`                                                                        | -                          |
+| defaultStep      | 非受控模式的起始下標；關閉後重新開啟，從這裡重新開始                                                                                                           | `number`                                                                        | `0`                        |
+| placement        | 卡片優先出現在目錄行的哪一側；放不下時換到另一側，兩側都放不下時放在上方或下方                                                                                 | `'right' \| 'left'`                                                             | `'right'`                  |
+| locateTimeout    | 定位的等待時間（毫秒），超時後顯示缺失提示卡片                                                                                                                 | `number`                                                                        | `10000`                    |
+| locateTarget     | 返回步驟對應的目錄行元素：宿主載入並展開目錄，等目錄行渲染後再返回，`null` 表示找不到。`signal` 在切換步驟、解除安裝或超時時中止；不傳時每步都顯示缺失提示卡片 | `(target: string, signal: AbortSignal) => Promise<DirectoryTourAnchor \| null>` | -                          |
+| onStepChange     | 使用者繼續到下一步時觸發，引數為新的下標                                                                                                                       | `(index: number) => void`                                                       | -                          |
+| showCloseButton  | 是否顯示預設卡片的關閉按鈕，同時需要傳入 `onClose`；不影響 Escape 或 `context.close()`                                                                         | `boolean`                                                                       | `false`                    |
+| onClose          | 按 Escape、點選已顯示的關閉按鈕或呼叫 `context.close()` 時觸發；不傳時不處理關閉                                                                               | `() => void`                                                                    | -                          |
+| onComplete       | 最後一步結束時觸發（點選確認或呼叫 `context.complete()`），引數包含被跳過的步驟 id；之後不再渲染，宿主負責關閉與持久化                                         | `(result: DirectoryTourResult) => void`                                         | -                          |
+| renderContent    | 替換定位成功後的卡片內容；此時 `title` 只作為對話方塊的無障礙名稱，`description` 不顯示                                                                        | `(context: DirectoryTourContentContext) => ReactNode`                           | -                          |
+| labels           | 覆蓋介面文案                                                                                                                                                   | `DirectoryTourLabels`                                                           | -                          |
+| locale           | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                                                                                                        | `'zh-CN' \| 'en-US'`                                                            | 繼承上級，預設跟隨 i18next |
+| className、style | 卡片根節點的類名和樣式，可用來設定尺寸和主題變數                                                                                                               | `string`、`CSSProperties`                                                       | -                          |
 
 ### DirectoryTourStep
 
@@ -126,21 +134,23 @@ import '@openviking/react/components/directory-tour/style.css';
 
 ### DirectoryTourIntro
 
+`TeamExperienceGuideIntro` 保留同樣的說明和操作屬性，並內建團隊經驗封面。可通過 `media` 接入宿主播放器。
+
 卡片內容的展示元件，通常在 `renderContent` 裡使用。影片播放、編輯等操作放在 `media` 和 `features` 中，由宿主處理。
 
-| 引數        | 說明                                                                                                                                             | 型別                                | 預設值                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | ------------------------ |
-| title       | 標題                                                                                                                                             | `ReactNode`                         | 必填                     |
-| description | 標題下方的說明                                                                                                                                   | `ReactNode`                         | 必填                     |
-| features    | 說明下方的要點列表，每項一行                                                                                                                     | `readonly ReactNode[]`              | -                        |
-| media       | 標題上方的媒體區域，例如封面圖                                                                                                                   | `ReactNode`                         | -                        |
-| onDone      | 點選確認按鈕時觸發，通常傳入 `context.complete`                                                                                                  | `() => void`                        | -                        |
-| labels      | 覆蓋確認按鈕的文案，只有 `done`                                                                                                                  | `Pick<DirectoryTourLabels, 'done'>` | -                        |
-| locale      | 介面語言，規則見[國際化](../guide/i18n)；在 `renderContent` 裡不繼承 `DirectoryTour` 的 `locale`，需要在這裡傳入，或由 `OpenVikingProvider` 提供 | `'zh-CN' \| 'en-US'`                | 繼承上級，預設 `'en-US'` |
+| 引數        | 說明                                                    | 型別                                | 預設值                     |
+| ----------- | ------------------------------------------------------- | ----------------------------------- | -------------------------- |
+| title       | 標題                                                    | `ReactNode`                         | 必填                       |
+| description | 標題下方的說明                                          | `ReactNode`                         | 必填                       |
+| features    | 說明下方的要點列表，每項一行                            | `readonly ReactNode[]`              | -                          |
+| media       | 標題上方的媒體區域，例如封面圖                          | `ReactNode`                         | -                          |
+| onDone      | 點選確認按鈕時觸發，通常傳入 `context.complete`         | `() => void`                        | -                          |
+| labels      | 覆蓋確認按鈕的文案，只有 `done`                         | `Pick<DirectoryTourLabels, 'done'>` | -                          |
+| locale      | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n) | `'zh-CN' \| 'en-US'`                | 繼承上級，預設跟隨 i18next |
 
 ### getOpenVikingDirectoryTourSteps
 
-`getOpenVikingDirectoryTourSteps(locale = 'en-US')` 返回對應語言的六步預設，支援 `'zh-CN'` 和 `'en-US'`。把宿主已解析的語言同時傳給該函式和 `DirectoryTour.locale`，分別設定步驟文案和控制元件文案；該函式不會讀取 Provider。每步的 `target` 取下表的值。元件不內建任何帳號的路徑，由宿主在 `locateTarget` 裡把 `target` 對映到目錄行：`userResources` 是使用者私有的 resources 目錄，`sharedResources` 是團隊共享的根級 resources 目錄。
+`getOpenVikingDirectoryTourSteps()` 返回 i18next 當前語言的六步預設，控制元件文案也使用同一語言。每步的 `target` 取下表的值。元件不內建任何帳號的路徑，由宿主在 `locateTarget` 裡把 `target` 對映到目錄行：`userResources` 是使用者私有的 resources 目錄，`sharedResources` 是團隊共享的根級 resources 目錄。
 
 | 步驟 id              | `target`          | 介紹的目錄                |
 | -------------------- | ----------------- | ------------------------- |
@@ -151,7 +161,9 @@ import '@openviking/react/components/directory-tour/style.css';
 | `experiences`        | `userExperiences` | Agent 經驗（experiences） |
 | `peers`              | `userPeers`       | 物件記憶（peers）         |
 
-`openVikingDirectoryTourSteps` 保留為英文預設，等同於 `getOpenVikingDirectoryTourSteps('en-US')`。遷移到本地化預設時，移除舊的 `title`、`description` 和 `illustration` 覆蓋，才能使用內建文案和插畫；仍可按需顯式覆蓋。
+`openVikingDirectoryTourSteps` 保留首次載入時的預設快照。需要讀取切換後的語言時，重新呼叫 `getOpenVikingDirectoryTourSteps()`。仍可按需覆蓋 `title`、`description` 和 `illustration`。
+
+宿主自行渲染引導時，可從同一子入口呼叫 `useOpenVikingDirectoryTourPreset()` 獲取 `{ steps, labels }`。語言切換或詞條更新後，它會同時更新步驟與下一步、完成、重試和目錄未找到的文案。
 
 ## 注意
 
@@ -164,7 +176,7 @@ import '@openviking/react/components/directory-tour/style.css';
 - 位置隨滾動、視窗縮放和目錄行尺寸變化更新，卡片限制在可視視口內，包括縮放和軟鍵盤的影響；目錄行滾出可見區域時，卡片和高亮一起隱藏。
 - 卡片是非模態 `dialog`：顯示後獲得焦點，按 Escape 觸發 `onClose`，關閉時焦點回到原來的元素（該元素仍在文件裡時）。宿主控制元件已用 `preventDefault()` 處理的 Escape，卡片不再響應。
 - 卡片通過瀏覽器的 Popover API 渲染在頂層，不需要設定 `z-index`，也不會建立全屏遮罩或 SVG，需要瀏覽器支援該 API。
-- 使用 `getOpenVikingDirectoryTourSteps(locale)` 獲取本地化步驟；自定義步驟的 `title` 和 `description` 按原文顯示。六個預設 `target` 的插畫隨 JS 打包，不需要託管圖片，並隨宿主的 `html.dark` 主題切換淺色和暗色版本。
+- 使用 `getOpenVikingDirectoryTourSteps()` 獲取本地化步驟；自定義步驟的 `title` 和 `description` 按原文顯示。六個預設 `target` 的插畫隨 JS 打包，不需要託管圖片，並隨宿主的 `html.dark` 主題切換淺色和暗色版本。
 - 包根入口只匯出 `DirectoryTour` 和 `DirectoryTourProps`；`DirectoryTourIntro`、`getOpenVikingDirectoryTourSteps`、`openVikingDirectoryTourSteps` 和其餘型別從 `@openviking/react/components/directory-tour` 匯入。
 
 ## 主題變數

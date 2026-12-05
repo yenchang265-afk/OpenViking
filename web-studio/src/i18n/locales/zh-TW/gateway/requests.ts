@@ -1,4 +1,12 @@
 const requests = {
+  cost: {
+    label: '估算費用',
+    estimate: '估算 {{value}}',
+    partial: '部分',
+    partialHint: '部分呼叫缺少價格或用量；估算僅包含已計價的用量。',
+    includesSummary: '含壓縮摘要呼叫。',
+    unavailable: '無法估算：缺少價格或用量，或呼叫使用訂閱帳號。',
+  },
   description:
     '經過閘道器的模型請求，以及每次請求中記憶的處理情況。這裡只記錄後設資料，不儲存提示詞、回覆或記憶內容。',
   filters: {
@@ -50,6 +58,61 @@ const requests = {
     replayed_other: '此前 {{count}} 條訊息補充的記憶仍保留在歷史中',
     recallFailed: '召回失敗',
   },
+  failover: {
+    badge: '已轉移',
+    from: '轉移自',
+    transition: '從 {{name}}（{{reason}}）轉移',
+    reasons: {
+      upstream_unreachable: '連線失敗',
+      upstream_disconnected: '連線斷開',
+    },
+  },
+  sealing: {
+    label: '金鑰封存',
+    badgeSealed: '已封存 {{value}}',
+    badgeEnrolled: '新登記 {{value}}',
+    badgeUnsealed: '已啟封 {{value}}',
+    sealed_one: '封存 {{value}} 段文本',
+    sealed_other: '封存 {{value}} 段文本',
+    enrolled_one: '新登記 {{value}} 個值',
+    enrolled_other: '新登記 {{value}} 個值',
+    unsealed_one: '啟封 {{value}} 個引用',
+    unsealed_other: '啟封 {{value}} 個引用',
+    nothing: '已開啟，本次請求沒有封存任何內容',
+    calls_one: '呼叫封存介面 {{value}} 次',
+    calls_other: '呼叫封存介面 {{value}} 次',
+    cacheHits_one: '快取命中 {{value}} 次',
+    cacheHits_other: '快取命中 {{value}} 次',
+    time: '封存耗時 {{duration}}',
+    failures: {
+      secret_seal_failed: {
+        label: '封存失敗',
+        happened:
+          '已開啟封存金鑰，但這個請求沒能封存：Business Context Platform 低於 0.5.7 或不可達，或者封存呼叫失敗、超時，或需要登記超過 1024 個新值。閘道器以 HTTP 503 拒絕了請求，未封存的內容沒有發給模型。',
+        streamed:
+          '回覆已經開始流式輸出時，為 Business Context Platform 工具發起的後續模型呼叫沒能封存：Business Context Platform 不可達，或者封存呼叫失敗、超時，或需要登記超過 1024 個新值。流以錯誤事件結束，狀態碼仍是上游返回的。這次後續呼叫沒有發給模型。',
+        action:
+          '升級 Business Context Platform 或恢復與它的連線，或者減少單個請求的內容；也可以在上下文配置中關閉封存金鑰。',
+      },
+      secret_seal_invalid_request: {
+        label: '無法封存',
+        happened:
+          '已開啟封存金鑰，但這個請求本身無法封存：某段文本過大，請求體經過壓縮或無法解析，或者工具呼叫無法啟封（在閘道器不認識的介面上帶工具定義、使用舊版 functions，或帶 background: true 的 Responses 請求）。閘道器以 HTTP 400 拒絕了請求，未封存的內容沒有發給模型。',
+        streamed:
+          '回覆已經開始流式輸出時，為 Business Context Platform 工具發起的後續模型呼叫無法封存：其中某段文本（例如工具結果）過大。流以錯誤事件結束，狀態碼仍是上游返回的。這次後續呼叫沒有發給模型。',
+        action:
+          '減少單個請求的內容，傳送未壓縮的合法 JSON，在支援的介面上使用 tools 且不帶 background；也可以在上下文配置中關閉封存金鑰。',
+      },
+      secret_unseal_failed: {
+        label: '啟封失敗',
+        happened:
+          '回覆中工具呼叫裡的引用無法解析，或者回復無法讀取，客戶端收到的是 HTTP 502，而不是工具呼叫。',
+        streamed:
+          '回覆已經開始流式輸出時，其中的工具呼叫無法啟封，所以流以錯誤事件結束，沒有交出工具呼叫；狀態碼仍是上游返回的。',
+        action: '檢查 Business Context Platform 是否可達，或者在上下文配置中關閉封存金鑰。',
+      },
+    },
+  },
   details: {
     show: '展開詳情',
     hide: '收起詳情',
@@ -86,6 +149,7 @@ const requests = {
     compactionApplied: '傳送時較早的歷史已被替換',
     compactionWritten: '生成了約 {{tokens}} Token 的摘要，用時 {{duration}}',
     compactionFailed: '壓縮失敗（{{reason}}），已傳送完整歷史',
+    compactionBackoff: '最近壓縮失敗，這次跳過壓縮，沒有生成新摘要',
     compactionStillOver: '摘要已保留，但用量仍達到壓縮時機（{{reason}}）',
     window: '第 {{number}} 個視窗，由模型管理',
     windowReset: '模型開啟了新視窗',

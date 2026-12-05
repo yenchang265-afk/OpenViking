@@ -1084,7 +1084,8 @@ def _vlm_option_index_for(current: dict[str, Any]) -> int:
     if provider == "litellm" and model.startswith("ollama/"):
         return _WIZARD_VLM_OLLAMA_CHOICE
     if provider == "openai":
-        return 1 if "api.openai.com" in api_base else _WIZARD_VLM_CUSTOM_CHOICE
+        host = urlsplit(api_base if "://" in api_base else f"//{api_base}").hostname
+        return 1 if host == "api.openai.com" else _WIZARD_VLM_CUSTOM_CHOICE
     return 1
 
 
@@ -1194,6 +1195,11 @@ def _prompt_cloud_vlm(
 
         break
 
+    # Every branch below assigns these or returns early.
+    vlm_provider: str | None = None
+    vlm_model: str | None = None
+    vlm_api_base: str | None = None
+    vlm_api_key: str | None = None
     if vlm_mode <= len(CLOUD_PROVIDERS):  # same order as CLOUD_PROVIDERS
         vlm_choice = CLOUD_PROVIDERS[vlm_mode - 1]
         print(f"\n  {_bold(f'{vlm_choice.label} VLM configuration')}")
@@ -1601,9 +1607,7 @@ def _wizard_two_step() -> tuple[dict[str, Any] | None | object, bool | None]:
         reuse_key = None
         if isinstance(dense, dict) and dense.get("api_key"):
             reuse_key = (dense["provider"], dense["api_key"])
-        vlm_config, vlm_ollama = _prompt_cloud_vlm(
-            reuse_key=reuse_key, allow_back=True
-        )
+        vlm_config, vlm_ollama = _prompt_cloud_vlm(reuse_key=reuse_key, allow_back=True)
         if vlm_config is _GO_BACK:
             continue  # back to Step 1
         if vlm_config is None:
@@ -1672,7 +1676,7 @@ def _wizard_server(current: dict[str, Any] | None = None) -> dict[str, Any] | No
     if existing_key:
         key_options.append(("Keep existing key", f"({_mask_secret(existing_key)})"))
     key_options.append(
-        ("Generate one for me", "(recommended — 64-char random key, shown once below)")
+        ("Generate one for me", "(recommended — random ovrk_ key, shown once below)")
     )
     key_options.append(("Enter my own", ""))
 
@@ -1682,7 +1686,8 @@ def _wizard_server(current: dict[str, Any] | None = None) -> dict[str, Any] | No
     if existing_key and key_source == 1:
         root_api_key = existing_key
     elif key_source == 1 + offset:
-        root_api_key = secrets.token_hex(32)
+        # The prefix makes the key a recognizable format for privacy detection.
+        root_api_key = "ovrk_" + secrets.token_hex(32)
         print(f"\n  {_green('Generated root API key — copy it now, clients need it:')}")
         print(f"\n    {_bold(root_api_key)}\n")
         print(f"  {_dim('It is also saved in ov.conf (server.root_api_key).')}")

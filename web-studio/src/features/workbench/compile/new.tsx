@@ -9,17 +9,17 @@ export type NewCompileSearch = {
   skill?: string
   from?: string
   to?: string
-  // Edit the saved schedule of this Compile target.
-  target?: string
+  // Edit this saved Compile configuration.
+  name?: string
 }
 
 export function NewCompile() {
   const { identityScopeKey } = useAppConnection()
   const navigate = useNavigate()
-  const { fromTask, skill, from, to, target } =
+  const { fromTask, skill, from, to, name } =
     getRouteApi('/compile/new').useSearch()
   const [prefill] = useState<CompilePrefill | undefined>(() =>
-    !target && (skill || from || to) ? { skill, from, to } : undefined,
+    !name && (skill || from || to) ? { skill, from, to } : undefined,
   )
   // Read once: a reload must keep the edited draft, not re-apply the link.
   const stripped = useRef(false)
@@ -35,10 +35,10 @@ export function NewCompile() {
   return (
     <CompileForm
       // The prefill is held in state, so stripping it from the URL must not remount.
-      key={`${identityScopeKey}:${target || ''}:${fromTask || ''}`}
-      fromTask={target ? undefined : fromTask}
+      key={`${identityScopeKey}:${name || ''}:${fromTask || ''}`}
+      fromTask={name ? undefined : fromTask}
       prefill={prefill}
-      target={target}
+      compileName={name}
     />
   )
 }

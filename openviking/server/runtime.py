@@ -101,8 +101,11 @@ class ServerRuntime:
         )
 
     async def start(self, bot_gateway_token: str) -> None:
+        from openviking.server.temp_upload_store import TempUploadStore
+
         app, service, config, stack = self.app, self.service, self.config, self._stack
         service.configure_runtime(config)
+        service.pack_tasks.upload_store = TempUploadStore.build(app.state.config)
         set_service(service)
         # In-server Compile has no Runtime backend; the token only serves the bot proxy.
         del bot_gateway_token

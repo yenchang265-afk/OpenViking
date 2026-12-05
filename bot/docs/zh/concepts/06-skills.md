@@ -46,7 +46,7 @@ VikingBot 支援活動 Workspace 中的本地 Skill，以及儲存在 OpenViking
 ### 準備與啟用
 
 1. 按 [OpenViking 整合](./04-openviking-integration.md#連線模式) 配置可用連線，並確保 Bot 當前身份有權讀取目標 Skill。
-2. 將 Skill 上傳到同一 OpenViking 服務。有輔助檔案時上傳目錄，保留整個包：
+2. 用命令列將 Skill 上傳到同一 OpenViking 服務。有輔助檔案時上傳目錄，保留整個包：
 
    ```bash
    ov add-skill ./skills/report-summary/

@@ -73,5 +73,5 @@ python -m pytest -q --noconftest -o addopts='' \
   integrations/frameworks/langchain/tests tests/unit/test_langchain_package_boundary.py
 ```
 
-包後設資料和原始碼宣告 AGPL-3.0，詳見 [LICENSE](https://github.com/volcengine/OpenViking/blob/main/integrations/frameworks/langchain/LICENSE)。
-可執行[示例](https://github.com/volcengine/OpenViking/blob/main/integrations/frameworks/langchain/examples/LICENSE)保留 Apache-2.0 許可。
+包後設資料和原始碼宣告 Apache-2.0，詳見 [LICENSE](https://github.com/volcengine/OpenViking/blob/main/integrations/frameworks/langchain/LICENSE)。
+可執行[示例](https://github.com/volcengine/OpenViking/blob/main/integrations/frameworks/langchain/examples/LICENSE)同樣採用 Apache-2.0 許可。

@@ -161,14 +161,14 @@ uv tool install openviking --upgrade && openviking-server init
 <details>
 <summary><strong>OpenViking Service を使う（Volcengine がホスト）</strong></summary>
 
-同じ OpenViking サービスを Volcengine が代わりに運用します。最初の 50 ファイルは無料です。[Volcengine の製品ページ](https://www.volcengine.com/product/openviking-service?utm_source=github&utm_medium=referral&utm_campaign=readme)で利用を開始したら、コンソールの「User Management → API Key」で API キーを作成してください。サーバーのアドレスは `https://api.vikingdb.cn-beijing.volces.com/openviking` です。エージェントを接続するときに、このアドレスと API キーを使います。
+同じ OpenViking サービスを Volcengine が代わりに運用します。最初の 50 ファイルは無料です。[Volcengine の製品ページ](https://www.volcengine.com/product/openviking-service?utm_source=github&utm_medium=referral&utm_campaign=readme)で利用を開始したら、コンソールの「User Management → API Key」で API キーを作成してください。セットアップウィザードで Volcengine を選ぶと、サービス URL は自動で設定されます。手動で設定する場合は `https://api.vikingdb.cn-beijing.volces.com/openviking` を使います。
 
 </details>
 
 <details>
 <summary><strong>OpenViking Service を使う（BytePlus がホスト）</strong></summary>
 
-[BytePlus](https://openviking.ai/byteplus?utm_source=github&utm_medium=referral&utm_campaign=readme) はアジア太平洋（ジョホール）で OpenViking をホストしています。接続には BytePlus OpenViking のサービス URL と API キーを使います。CLI とエージェントの設定は [BytePlus セットアップガイド（英語）](https://docs.openviking.ai/en/guides/27-byteplus-setup?utm_source=github&utm_medium=referral&utm_campaign=readme)を参照してください。
+[BytePlus](https://openviking.ai/byteplus?utm_source=github&utm_medium=referral&utm_campaign=readme) はアジア太平洋（ジョホール）で OpenViking をホストしています。セットアップウィザードでインスタンスの API キーを入力します。BytePlus を選ぶと、サービス URL は自動で設定されます。CLI とエージェントの設定は [BytePlus セットアップガイド（英語）](https://docs.openviking.ai/en/guides/27-byteplus-setup?utm_source=github&utm_medium=referral&utm_campaign=readme)を参照してください。
 
 </details>
 
@@ -420,10 +420,11 @@ ov chat   # 別のターミナルで実行
 
 ## ライセンス
 
-OpenViking プロジェクトは、コンポーネントごとに異なるライセンスを使用しています:
+OpenViking プロジェクトは、コンポーネントごとに異なるライセンスを使用しています（ディレクトリごとの詳細は [LICENSING.md](../../LICENSING.md) を参照してください）:
 
-- **メインプロジェクト**: AGPLv3 - 詳細は [LICENSE](../../LICENSE) ファイルを参照してください
-- **crates/ov\_cli**: Apache 2.0 - 詳細は [LICENSE](../../crates/LICENSE) を参照してください
-- **examples**: Apache 2.0 - 詳細は [LICENSE](../../examples/LICENSE) を参照してください。`examples/hermes-plugin` の Hermes プラグインは元の [MIT ライセンス](../../examples/hermes-plugin/LICENSE) を保持します。
-- **integrations/frameworks**: LangChain/LangGraph アダプターは AGPLv3、Microsoft Agent Framework アダプターは MIT を採用しています。各パッケージの `LICENSE` を参照してください。実行可能なサンプルは Apache 2.0 を維持し、各パッケージの `examples/LICENSE` に記載されています。
+- **メインプロジェクト（サーバー、フロントエンド、VikingBot）**: AGPLv3 - 詳細は [LICENSE](../../LICENSE) を参照してください
+- **SDK（`sdk/python`、`sdk/typescript`、`sdk/go`）**: Apache 2.0 - 詳細は [sdk/python/LICENSE](../../sdk/python/LICENSE)、[sdk/typescript/LICENSE](../../sdk/typescript/LICENSE)、[sdk/go/LICENSE](../../sdk/go/LICENSE) を参照してください
+- **CLI（`crates/ov\_cli`、`npm/cli`）**: Apache 2.0 - 詳細は [crates/LICENSE](../../crates/LICENSE) および [npm/cli/LICENSE](../../npm/cli/LICENSE) を参照してください
+- **プラグインとサンプル（`agent-plugins`、`examples`）**: Apache 2.0 - 詳細は [agent-plugins/LICENSE](../../agent-plugins/LICENSE) および [examples/LICENSE](../../examples/LICENSE) を参照してください。`examples/hermes-plugin` の Hermes プラグインは元の [MIT ライセンス](../../examples/hermes-plugin/LICENSE) を保持します。
+- **フレームワーク連携（`integrations/frameworks`）**: LangChain/LangGraph アダプターは Apache 2.0、Microsoft Agent Framework アダプターは MIT を採用しています。各パッケージの `LICENSE` を参照してください。実行可能なサンプルは Apache 2.0 です。
 - **third\_party**: 各サードパーティプロジェクトの元のライセンス

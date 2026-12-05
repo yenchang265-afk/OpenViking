@@ -62,7 +62,7 @@ Admin API 用於多租戶環境下的帳戶、使用者和使用者組管理。�
 
 ## 帳號內凍結列表
 
-管理員可以維護帳號內凍結列表，登記本 account 普通 USER（包括以 USER 身份執行的 agent）的檔案路徑。列表持久儲存，最多包含十條。操作只讀寫帳號授權元資訊，不讀取目標檔案，也不授予管理員讀取該 user 資料的許可權。
+管理員可以為本 account 的普通 USER（包括以 USER 身份執行的 agent）維護獨立的凍結檔案列表，每個 user 最多十條。配置按 user 持久儲存，讀寫和配額校驗只處理目標 user 的列表。操作只讀寫授權元資訊，不讀取目標檔案，也不授予管理員讀取該 user 資料的許可權。
 
 ```bash
 ov admin freeze-file acme agent-a skills/example/SKILL.md
@@ -72,13 +72,13 @@ ov admin unfreeze-file acme agent-a skills/example/SKILL.md
 
 這三個 CLI 命令也接受 `viking://user/agent-a/skills/example/SKILL.md` 這樣的完整 user URI，自動轉換為相對路徑。URI 中的 user 必須與命令的 `user-id` 一致，否則 CLI 會報錯。轉換保留原始路徑，不解碼轉義或消除 `..`；服務端繼續校驗相對路徑。
 
-ROOT 可以使用 `--sudo` 管理指定 account。普通 USER 和 GLOBAL 無權管理帳號內凍結列表；新增凍結只允許 USER 目標。服務端接收的路徑相對於目標 user 根目錄，採用 GLOBAL 的嚴格字面路徑語法：不支援萬用字元、URI、編碼轉義、`..` 或內部儲存檔名，單段不得超過 255 位元組。匹配、狀態查詢和解凍均區分大小寫：`a.md` 和 `A.md` 是獨立條目。
+ROOT 可以使用 `--sudo` 管理指定 account。普通 USER 和 GLOBAL 無權管理凍結列表；新增凍結只允許 USER 目標。服務端接收的路徑相對於目標 user 根目錄，採用 GLOBAL 的嚴格字面路徑語法：不支援萬用字元、URI、編碼轉義、`..` 或內部儲存檔名，單段不得超過 255 位元組。匹配、狀態查詢和解凍均區分大小寫：`a.md` 和 `A.md` 是獨立條目。
 
-凍結路徑可以尚不存在。狀態僅表示路徑是否在帳號內凍結列表中，不暴露檔案存在性、內容、大小或摘要。重複凍結、解凍是冪等的；目標 user 已刪除或變更角色後仍可清除舊規則。
+凍結路徑可以尚不存在。狀態僅表示路徑是否在目標 user 的凍結列表中，不暴露檔案存在性、內容、大小或摘要。重複凍結、解凍是冪等的；目標 user 變更角色後仍可解凍；刪除 user 時一併清除其凍結配置。
 
-寫入、追加、刪除、移動、覆蓋、後臺寫入和版本恢復會檢查帳號內凍結列表。刪除或移動包含凍結路徑的目錄、向與凍結路徑相交的目標子樹複製也會拒絕。讀取許可權保持原樣；解凍不會授予原本沒有的許可權。業務租約、`bypass_acl` 和關閉自動 PathLock 都不能解除這層保護。經授權的身份登出通過專用清理任務刪除該 user 的全部資料，包括凍結檔案。
+寫入、追加、刪除、移動、覆蓋、後臺寫入和版本恢復按實際目標路徑的所屬 user 檢查凍結列表。管理員跨 user 操作同樣檢查目標 user；覆蓋多個 user 根目錄的遞迴操作檢查全部受影響的規則。刪除或移動包含凍結路徑的目錄、向與凍結路徑相交的目標子樹複製也會拒絕。讀取許可權保持原樣；解凍不會授予原本沒有的許可權。業務租約、`bypass_acl` 和關閉自動 PathLock 都不能解除這層保護。經授權的身份登出通過專用清理任務刪除該 user 的全部資料，包括凍結檔案。
 
-規則在首次寫入檢查時載入，並在同一個請求或後臺執行中複用；普通讀取和鑑權不載入規則。FileStore 的 watcher 正常執行時直接讀取記憶體列表，不等待變更鎖；否則 FileStore 和直接 SQL provider 將成功讀取的空快照快取 60 秒，Redis/MySQL 則使用配置的快取 TTL，快取經 SQL 確認的本地空快照。空快照命中時不做儲存 IO 或路徑匹配，命中不會延長有效期。每個 provider 最多保留 1,024 個帳號的空快照，當前例項的凍結/解凍操作嘗試會清除目標帳號快照。非空列表沿用既有重新整理/快取機制。執行中已載入的規則快照允許繼續使用。空快照過期後，規則讀取或解析失敗會阻止寫入，不會被解釋為空列表；快取傳播延遲是預期行為。
+GLOBAL 和 frozen 策略由 `UserDataPolicyService` 分別按需載入，共用 600 秒 TTL 和最多 10,000 個策略快照的 FIFO 快取。凍結列表（包括空列表）按 `(account_id, user_id)` 快取；普通讀取和鑑權不載入凍結規則。FileStore 將 `frozen_files` 欄位儲存在現有 `users.json` 的使用者記錄中，SQL provider 使用使用者行，儲存 provider 不再維護獨立的凍結策略快取。當前例項的凍結/解凍嘗試清除目標使用者的凍結快照，身份刪除完成後清除其策略；其他例項可能保留快取規則直到過期。快取命中不讀取後端，也不延長有效期。後端讀取失敗或凍結後設資料無效時會阻止寫入，不會被解釋為空列表。
 
 | 方法 | 路徑 | 引數 |
 |------|------|------|
@@ -87,7 +87,7 @@ ROOT 可以使用 `--sudo` 管理指定 account。普通 USER 和 GLOBAL 無權�
 
 響應 `result` 包含 `account_id`、`user_id`、`path`、`frozen`。該狀態與 `stat.isLocked` 的短期併發租約狀態獨立。變更被拒絕時返回 `PERMISSION_DENIED`，`details.reason` 為 `admin_file_frozen`。
 
-MySQL/PostgreSQL 部署需在升級執行時啟動前執行一次 `openviking/server/account_stores/sql/changes/0002_account_frozen_files.sql`。新建 MySQL 庫先執行 `sql/init.sql`，再按順序執行 `sql/changes/` 中的遷移；新建 PostgreSQL 庫先執行 `sql/postgres/init.sql`，再執行 `0002_account_frozen_files.sql`（之前的列表索引已在 PostgreSQL 初始化 SQL 中）。已有庫只執行尚未應用的遷移。開源與商業部署均需在現有 DBA/部署流程中記錄該遷移，執行時不自動加列。外部帳號儲存 provider 需要實現對應元資訊能力後才能使用管理命令。
+MySQL/PostgreSQL 部署需在升級執行時啟動前執行一次 `openviking/server/account_stores/sql/changes/0002_user_frozen_files.sql`。新建 MySQL 庫先執行 `sql/init.sql`，再按順序執行 `sql/changes/` 中的遷移；新建 PostgreSQL 庫先執行 `sql/postgres/init.sql`，再執行 `0002_user_frozen_files.sql`（之前的列表索引已在 PostgreSQL 初始化 SQL 中）。已有庫只執行尚未應用的遷移。開源與商業部署均需在現有 DBA/部署流程中記錄該遷移，執行時不自動加列。外部帳號儲存 provider 需要實現對應元資訊能力後才能使用管理命令。
 
 ## 使用者組
 
@@ -1761,6 +1761,7 @@ ov admin list-users acme --limit 50 --page 2
 - ADMIN 只能移除自己所屬的 account 中的使用者
 - 不能刪除帳戶的最後一個 admin 使用者
 - 刪除開始後，使用者 key 立即失效，list_users 不再返回該使用者
+- 該使用者擁有的 Compile 配置和執行歷史也會被清理，適用於所有 `compile_store` provider
 - 向量刪除以刪除介面成功為準，不等待遠端索引同步；Task 完成後，Count 或查詢結果仍可能短暫滯後
 
 #### 3. 使用示例

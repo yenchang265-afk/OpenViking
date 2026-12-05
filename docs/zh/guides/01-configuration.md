@@ -985,7 +985,7 @@ python -c "from tree_sitter_language_pack import download_all; download_all()"
 
 ### pdf
 
-PDF 解析配置。支援三種策略：`local`（本地 pdfplumber）、`mineru`（遠端 MinerU API）、`auto`（先本地、失敗回退 MinerU）。
+PDF 解析配置。`local` 只在本地解析，`mineru` 要求遠端解析成功，`auto` 會先把 PDF 發給已配置的 MinerU，遠端失敗時回退到本地解析。未配置端點時，`auto` 直接在本地解析。
 
 ```json
 {
@@ -1006,10 +1006,11 @@ PDF 解析配置。支援三種策略：`local`（本地 pdfplumber）、`mineru
 |------|------|------|
 | `strategy` | str | 解析策略：`local` / `mineru` / `auto`（預設 `auto`） |
 | `mineru_endpoint` | str | MinerU API **base URL**（如 `http://127.0.0.1:8000`） |
-| `mineru_timeout` | float | 請求超時秒數（預設 `300.0`） |
-| `mineru_bodys` | dict | MinerU API multipart form 引數 |
+| `mineru_timeout` | float | 請求和託管版結果輪詢的超時秒數（預設 `300.0`） |
+| `mineru_bodys` | dict | 額外的 MinerU 請求引數（自託管版表單或託管版 JSON） |
+| `mineru_token` | str | MinerU 官方託管版 v4 API 的 Bearer token |
 
-**MinerU 協議**：同步呼叫 `POST {mineru_endpoint}/file_parse`，multipart 檔案欄位為 `files`，form 引數由 `mineru_bodys` 透傳。
+使用自託管 MinerU 時，填寫服務地址，OpenViking 通過 `/file_parse` 上傳 PDF。使用官方託管版時，將 `mineru_endpoint` 設為 `https://mineru.net/api/v4` 並填寫 `mineru_token`，OpenViking 會通過 v4 介面上傳檔案和獲取結果。
 
 ### 外部解析 API（`parser_api`） {#parser-api}
 
@@ -1069,77 +1070,6 @@ Account 已配置时，远端认证失败不会回退到 Cluster Key。普通 ad
 }
 ```
 
-**Jev (TypeSafe System One) 提供方:**
-
-```json
-{
-  "rerank": {
-    "provider": "jev",
-    "api_key": "your-typesafe-api-key",
-    "model": "jev-latest",
-    "mode": "noul",
-    "candidates_visible": false,
-    "timeout": 120,
-    "log_payloads": false,
-    "threshold": 0.1
-  }
-}
-```
-
-通過 Vercel AI Gateway 使用 Jev 時，把 `api_base` 指向 Vercel 的
-[TypeSafe 相容端點](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe)，
-`model` 使用 Vercel 模型 ID。請求和響應格式與 TypeSafe 直連完全相同，介面卡
-不做任何區分：
-
-```json
-{
-  "rerank": {
-    "provider": "jev",
-    "api_key": "your-vercel-ai-gateway-api-key",
-    "api_base": "https://ai-gateway.vercel.sh/typesafe/v1/systemone",
-    "model": "typesafe-ai/jev",
-    "threshold": 0.1
-  }
-}
-```
-
-走 Vercel 時注意：
-
-- `api_key` 用 `vercel ai-gateway api-keys create` 生成的長期 AI Gateway API
-  key，不要用 `vercel env pull` 拉取的 OIDC token，後者 12 小時過期。
-- Vercel 團隊須先在 AI Gateway 頁面繫結信用卡，否則請求返回 403
-  `customer_verification_required`。
-- `api_base` 必須帶 `/typesafe` 字尾；`https://ai-gateway.vercel.sh/v1` 是
-  Vercel 自有的 evaluate 協議，介面卡不支援。
-
-Jev 介面卡支援兩種評分模式：
-
-- `noul`（預設）：為每篇文件提出獨立的相關性問題，返回的 yes 機率作為分數。
-  所有問題放在一次 HTTP 請求中，各文件分數不要求總和為 1。
-- `choice`：用一個問題橫向比較所有候選文件，以 `candidate_{index}` 對應輸入
-  下標，並按原文件順序讀取 `probabilities` 作為分數。
-
-Noul 的候選可見性由 `rerank.candidates_visible` 控制：
-
-- `false`（預設，僅限 Noul）：共享 `state` 只保留 query，每個問題通過
-  `instructions.candidate_document` 攜帶自己的文件；該問題及共享 state
-  不包含其他候選。所有問題仍在一次 HTTP 請求中傳送，分數保持原文件順序。
-- `true`：query 和所有候選文件都放在共享 `state` 中。
-  Noul 獨立評分不代表候選互相不可見。
-
-Noul 現在省略 `candidates_visible` 即預設隔離。要保留共享候選上下文，需顯式
-設定 `"candidates_visible": true`。
-
-Choice 不受這個 Noul 專用開關影響，始終將全部候選放入共享 `state` 進行比較。
-配置 `"mode": "choice"` 時，省略 `candidates_visible`、設定為 `false` 或 `true`，
-請求結構和評分行為均相同。
-
-通過 `rerank.mode` 選擇模式；未配置或配置為 `null` 時預設使用 `noul`。Choice
-返回候選池內總和為 1 的相對機率，不是絕對相關機率，不適合使用絕對分數閾值。
-啟用 Choice 時建議同時設定 `"threshold": 0`。MCP `find` 和 `search` 的
-`min_score` 會覆蓋該配置，因此通過 MCP 使用 Choice 時還需要顯式傳入
-`min_score=0`。
-
 **引數**
 
 | 引數 | 型別 | 說明 |
@@ -1147,7 +1077,8 @@ Choice 不受這個 Noul 專用開關影響，始終將全部候選放入共享 
 | `provider` | str | `"cohere"`、`"openai"`、`"litellm"` 或 `"jev"`。省略時基於欄位自動識別。 |
 | `model_name` | str | Cohere 模型名稱（預設：`rerank-v3.5`） |
 | `api_key` | str | API Key（用於 `openai`、`cohere` 或 `jev` 提供方） |
-| `api_base` | str | 完整介面地址（用於 `openai` 或 `jev`；Jev 預設為 `https://api.typesafe.ai/v1/systemone`，Vercel 使用 `https://ai-gateway.vercel.sh/typesafe/v1/systemone`；自定義 Jev URL 會原樣使用） |
+| `api_base` | str | 介面基礎地址（用於 `openai` 或 `jev`；Jev 預設為 `https://api.typesafe.ai`，缺少 `/v1/systemone` 時自動追加；Vercel 使用 `https://ai-gateway.vercel.sh/typesafe/v1/systemone`） |
+| `api_url` | str 或 `null` | 僅用於 Jev：完整請求地址，原樣使用並優先於 `api_base`；未配置或 `null` 時保留 `api_base` 行為 |
 | `model` | str | 模型名稱（用於 OpenAI 相容、LiteLLM 或 `jev` 提供方） |
 | `mode` | `"noul"`、`"choice"` 或 `null` | Jev Rerank 模式；省略或 `null` 時使用 `"noul"` |
 | `candidates_visible` | bool | 僅用於 Jev Noul；預設 `false`，每個候選隔離到自己的問題中。顯式 `true` 可共享候選上下文；Choice 忽略此選項。 |
@@ -1161,7 +1092,7 @@ Choice 不受這個 Noul 專用開關影響，始終將全部候選放入共享 
 - `cohere`: Cohere Rerank API
 - `openai`: OpenAI 相容的 Rerank 介面
 - `litellm`: LiteLLM Rerank 介面
-- `jev`: Jev (TypeSafe System One) 結構化判定介面，支援 Choice 橫向比較和 Noul 獨立評分
+- `jev`: Jev (TypeSafe System One) 結構化判定介面（端點與模式說明見[服務端配置](../configuration/01-server.md#rerank)）
 
 如果未配置 Rerank，搜尋僅使用向量相似度。
 
@@ -1208,6 +1139,7 @@ Choice 不受這個 Noul 專用開關影響，始終將全部候選放入共享 
 | `vectordb` | object | 向量庫儲存配置 | {} |
 | `task_store` | object | 持久化 Task/Work 後端配置 | `{"provider":"file"}` |
 | `watch_store` | object | Watch 儲存：`file`（單程序）、`sqlite`（同機）或 `mysql` / `postgres`（多節點共享） | `{"provider":"file"}` |
+| `compile_store` | object | Compile 配置和執行歷史的儲存後端 | `{"provider":"file"}` |
 
 
 ```json
@@ -1230,7 +1162,7 @@ Choice 不受這個 Noul 專用開關影響，始終將全部候選放入共享 
 Task 記錄預設使用本地 FileStore。需要多個 OpenViking 程序共享
 Task/Work 狀態時，先在 MySQL 中執行
 `openviking/service/sql/task_store_init.sql`，再按順序執行
-`openviking/service/sql/changes/` 下的變更指令碼，配置穩定的頂層
+`openviking/service/sql/changes/` 下適用於 MySQL 的變更指令碼，配置穩定的頂層
 `service_name` 後選擇關係型後端：
 
 ```json
@@ -1305,6 +1237,36 @@ Task/Work/Event 更新使用 READ COMMITTED 事務，先鎖 Task 行，再修改
 持久化恢復、事件歷史、活躍任務去重、服務與使用者隔離語義與 MySQL 一致。
 共享任務的程序應使用穩定且相同的 `service_name`。切換 provider 不會自動遷移
 已有任務；生產部署切換前需安排資料遷移。
+
+Task 表結構變更通過 `openviking/service/sql/changes/` 下的獨立檔案維護，
+已釋出的 init 檔案保持不變。運維根據後端和當前表結構選擇增量指令碼，在升級前執行。
+自定義表名字首需替換指令碼中的 `ov_tasks`。SQLite 在啟動時自動建表。
+
+#### Compile store
+
+在 `ov.conf` 中設定 `storage.compile_store`。這項配置隻影響已儲存的 Compile
+配置和執行歷史；Task/Work 儲存獨立配置。
+
+File 後端沿用原有配置和 Run 路徑。命名執行的快照和結果儲存在選定的
+Compile 儲存中，一次性執行在 Task 中保留私有恢復檢查點。
+切換 provider 不會自動遷移已有配置或執行記錄。
+刪除使用者或帳號時，所有 provider 都會清理對應身份的 Compile 配置和執行歷史。
+
+| `provider` | 部署方式 |
+|------------|----------|
+| `file`（預設） | 無需額外配置。 |
+| `mysql` | 安裝 `openviking[mysql]`，啟動前執行 `openviking/service/sql/compile_store_init.sql`。MySQL 5.7.44 使用 InnoDB，需配置 16 KiB 頁、`DYNAMIC` 行格式並啟用大索引字首。 |
+| `postgres` | 安裝 `openviking[postgres]`，啟動前執行 `openviking/service/sql/compile_store_postgres_init.sql`。 |
+| `sqlite` | 安裝 `openviking[sqlite]`，服務啟動時自動建表。可通過 `params.path` 指定本地資料庫路徑，預設是 `<workspace>/compile_store/compile.db`。 |
+
+MySQL 和 PostgreSQL 按需配置 `params.host`、`params.port`、`params.user`、
+`params.password` 和 `params.database`，預設埠分別為 `3306` 和 `5432`。
+`params.table` 設定表字首（預設 `ov_compile`），建表時使用相同字首。字首須以
+ASCII 字母開頭，只含 ASCII 字母、數字或下劃線；MySQL 最多 51 個字元，
+PostgreSQL 最多 47 個字元。共享 Compile 資料的例項須使用相同的資料庫、表字首和 `service_name`。
+
+切換後端不會自動遷移已有配置或歷史。已有部署切換前應先停止 Compile 寫入並遷移資料。
+初始化指令碼和 SQLite 自動建表均不會升級已有 SQL 表。
 
 #### watch_store
 
@@ -1776,6 +1738,7 @@ Python 的 `cache_runtime()` 僅能取得由這些消費者建立的 Runtime；
 | `use_ssl` | bool | 為 S3 連線啟用/停用 SSL（HTTPS）。也用於決定 `endpoint` 僅填主機名時自動補的協議字首 | true |
 | `use_path_style` | bool | true 表示對 MinIO 和某些 S3 相容服務使用 PathStyle；false 表示對 TOS 和某些 S3 相容服務使用 VirtualHostStyle | true |
 | `auto_detect_content_type` | bool | 上傳時根據 object key / 檔名字尾自動推斷 MIME 型別，並寫入 S3 物件的 `Content-Type` | false |
+| `cache_enabled` | bool | 啟用原生 S3 目錄和 stat 快取；多個程序共享可寫物件且要求即時可見時設為 false | true |
 | `directory_marker_mode` | str | 目錄 marker 的持久化方式，可選 `none`、`empty`、`nonempty` | `"empty"` |
 | `normalize_encoding_chars` | str | 需要在 S3 object key 中轉義為 `!HH` 十六進位制位元組的字元集合；空字串表示關閉編碼 | `"?#%+@"` |
 
@@ -2064,6 +2027,13 @@ OpenViking 使用兩個配置檔案：
 > 副本。如果該 CLI 用於管理這個服務端，兩處值必須一致，並在輪換時同時更新。
 > 普通租戶資料使用的 `api_key` 仍是另一把 user/admin 憑據。
 
+### 讀副本的任務歷史清理 {#task-history-cleanup}
+
+啟動引數 `server.enable_task_history_cleanup` 預設為 `true`。開啟時，本節點每 5 分鐘清理過期的 Task 和 Compile 歷史。
+在讀副本的 `ov.conf` 中設為 `false` 並重啟服務，執行中的任務仍能收到取消訊號。
+
+每組共享的 Task 儲存和 Compile 歷史儲存，都應至少有一個能寫入相應儲存的節點開啟清理。
+
 ### 配置過載邊界
 
 服務端只在程序啟動時讀取 `ov.conf`，不會監聽檔案變化。修改 `embedding`、
@@ -2148,7 +2118,7 @@ openviking-server --config /path/to/ov.conf
   - 既無顯式 policy、也無部署級預設 policy 的新 Session 會帶上下方內建 policy。
   - `idle_backend="local"` 時，`scheduler` 節點啟動 `SessionAutoCommitScheduler` 並立即掃描；掃描過程以 `scan_rate_limit_files_per_second` 為上限序列讀取 session `.meta.json`，每輪結束後至少等待 `check_interval_seconds`。
   - `idle_backend="redis"` 時，頂層 `expiry` 配置控制共享排程：`scheduler` 節點發布到期事件，`queue_worker` 節點執行 callback。
-- token 和 message-count 自動觸發在訊息寫入後內聯執行，不依賴 scheduler，但同樣以 session 是否帶有 `auto_commit_policy` 為前提。
+- token 和 message-count 自動觸發在每次訊息寫入後、以及通過 `PATCH` 儲存策略後檢查，不依賴 scheduler，但同樣以 session 是否帶有 `auto_commit_policy` 為前提。
 
 #### 分散式 Expiry 配置
 
@@ -2156,17 +2126,34 @@ openviking-server --config /path/to/ov.conf
 
 ```json
 {
+  "cache": {
+    "instances": {
+      "default": {
+        "provider": "redis",
+        "params": {
+          "endpoints": ["redis://redis-cache.example.com:6379"]
+        }
+      },
+      "expiry": {
+        "provider": "redis",
+        "params": {
+          "mode": "cluster",
+          "endpoints": ["redis://redis-proxy.example.com:6379"],
+          "username": "openviking",
+          "password_env": "OPENVIKING_EXPIRY_REDIS_PASSWORD",
+          "default_ttl_seconds": 0
+        }
+      }
+    }
+  },
   "expiry": {
     "service_name": "openviking-documents",
     "publisher_separate_process": true,
     "shard_count": 128,
     "session_consumer_concurrency": 8,
-    "redis": {
-      "mode": "cluster",
-      "endpoints": ["redis://redis-proxy.example.com:6379"],
-      "username": "openviking",
-      "password_env": "OPENVIKING_EXPIRY_REDIS_PASSWORD"
-    }
+    "cache": {"instance": "expiry"},
+    "request_budget_seconds": 5,
+    "max_inflight_requests": 128
   }
 }
 ```
@@ -2177,13 +2164,38 @@ openviking-server --config /path/to/ov.conf
 | `publisher_separate_process` | bool | `scheduler` 節點由父程序託管 publisher 子程序；為 `false` 時在各 `scheduler` 程序內執行 | `true` |
 | `shard_count` | int | expiry 邏輯分片數；所有共享同一 namespace 的例項必須一致，取值範圍為 `1..512` | `128` |
 | `session_consumer_concurrency` | int | 每個 `queue_worker` 程序中 Session expiry callback 的併發數，必須大於 `0` | `8` |
-| `redis.mode` | string | Redis 部署模式：`standalone` 或 `cluster` | `standalone` |
-| `redis.endpoints` | string array | Redis 地址；叢集模式可以只配置一個統一 proxy 地址 | `[]` |
-| `redis.username` | string | Redis ACL 使用者名稱 | `""` |
-| `redis.password_env` | string | 儲存 Redis 密碼的環境變數名；變數不存在時啟動失敗 | `""` |
-| `redis.password` | string | 相容用明文密碼；建議使用 `password_env`，兩者互斥 | `""` |
+| `cache.instance` | string | expiry 狀態使用的命名 Redis CacheRuntime | 啟用 expiry 時必填 |
+| `request_budget_seconds` | number | 單次 expiry Store 操作的總預算；必須短於 owner 續約週期 | `5` |
+| `max_inflight_requests` | int | 同時執行的 expiry Store 操作上限 | `128` |
 
-啟用 Redis idle auto commit 時必須配置 `service_name` 和 Redis 地址。使用者名稱與密碼只能使用上述獨立欄位，不能寫入 endpoint URI。`publisher_separate_process=true` 時，`scheduler` 啟動會拉起一個內部 publisher 子程序，關閉時停止它，子程序異常退出時一併退出。publisher 不提供公共 CLI 入口。
+所選 `cache.instances.<instance>` 必須使用 `provider="redis"`，並設定
+`params.default_ttl_seconds=0`。expiry 狀態是持久排程狀態，只有其 Lua 指令碼會為
+metadata 和 owner lease 設定 TTL。
+
+啟用 Redis idle auto commit 時必須配置 `service_name` 和 `cache.instance`。Redis
+地址、認證、連線池和超時配置位於
+`cache.instances.<instance>.params`；endpoint URI 不能包含認證資訊。預設
+`publisher_separate_process=true` 時，`openviking-server` 會在開始服務前拉起一個
+內部 publisher 子程序，在服務關閉時停止它，並在子程序異常退出時一併退出。
+publisher 不再暴露為公共 CLI 命令。
+
+不支援 `expiry.redis`。將連線欄位遷移到
+`cache.instances.<instance>.params`，將 `request_budget_seconds` 和
+`max_inflight_requests` 遷移到 `expiry`，再通過 `expiry.cache.instance` 選擇例項。
+
+| 舊欄位 | 新欄位 | 轉換規則 |
+| --- | --- | --- |
+| `expiry.redis.mode` | `cache.instances.<instance>.params.mode` | 直接複製。 |
+| `expiry.redis.endpoints` | `cache.instances.<instance>.params.endpoints` | 補充 `redis://` 或 `rediss://`；裸 `host:port` 會被拒絕。 |
+| `expiry.redis.tls` | endpoint scheme | 保留顯式 `redis://` 或 `rediss://` scheme；僅將 `tls=true` 的裸 endpoint 轉為 `rediss://`。 |
+| `expiry.redis.username` | `cache.instances.<instance>.params.username` | 直接複製。 |
+| `expiry.redis.password_env` | `cache.instances.<instance>.params.password_env` | 直接複製。 |
+| `expiry.redis.password` | `cache.instances.<instance>.params.password` | 直接複製；新部署建議使用 `password_env`。 |
+| `expiry.redis.connect_timeout_seconds` | `connect_timeout_ms` | 乘以 1000。 |
+| `expiry.redis.socket_timeout_seconds` | `command_timeout_ms` | 乘以 1000。 |
+| `expiry.redis.max_connections` | `pool_size` | 直接複製。 |
+| `expiry.redis.request_budget_seconds` | `expiry.request_budget_seconds` | 直接複製。 |
+| `expiry.redis.max_inflight_requests` | `expiry.max_inflight_requests` | 直接複製。 |
 
 ##### 單 session 自動 commit 策略
 
@@ -2300,7 +2312,8 @@ ov add-resource ./docs --exclude "*.tmp"
 | `root_api_key` | str | `api_key` 模式必填的 Root API Key；`trusted` 模式在所有部署中均必填，包括 localhost，不負責解析普通使用者身份 | `null` |
 | `account_store.provider` | str | 完整 Account Store Provider。內建 `"file"`、`"mysql"`、`"postgres"` 和 `"redis_mysql"`；統一持久化 Account、User、Group 和 API Key。`"file"` 相容現有 AGFS JSON 登錄檔，並由 Provider 自身維護程序內查詢索引。`"postgres"` 直接使用 PostgreSQL。`"redis_mysql"` 保持 MySQL 為權威儲存，並增加共享 Redis 認證和請求身份讀取快取。 | `"file"` |
 | `account_store.params` | object | Provider 啟動引數。不能通過這裡覆蓋框架注入的 VikingFS 和 File Provider API Key Hash 配置。 | `{}` |
-| `account_store.params.read_only` | bool | 僅 File Provider。只讀取 writer 已建立的登錄檔，啟動時不寫鎖、不初始化、不遷移憑據，並拒絕身份變更。副本資料盤仍保持只讀掛載，設定 `reconcile_system_assets_on_startup=false`；開啟 `api_key_watch_enabled` 感知 writer 的變更。登錄檔缺失時拒絕啟動。 | `false` |
+| `account_store.params.read_only` | bool | 僅 File Provider。只讀取 writer 已建立的登錄檔，啟動時不寫鎖、不初始化、不遷移憑據，並拒絕身份變更。副本資料盤仍保持只讀掛載，設定 `reconcile_system_assets_on_startup=false`；開啟 `api_key_watch_enabled` 感知 writer 的變更。登錄檔缺失時拒絕啟動。[任務歷史清理](#task-history-cleanup)需另行配置。 | `false` |
+| `enable_task_history_cleanup` | bool | 是否在本節點定期清理過期的 Task 和 Compile 歷史。 | `true` |
 | `profile_enabled` | bool | 是否允許 HTTP 請求通過 `profile=1` 開啟請求級 cProfile。關閉時服務端會忽略該請求引數；開啟後，CLI 可以顯示返回的 `profile`，而 Python HTTP client 預設只觸發服務端 profile，不會把頂層 `profile` 欄位自動附著到大多數 SDK 返回值上。 | `false` |
 | `cors_origins` | list | CORS 允許的來源 | `["*"]` |
 | `public_base_url` | str | MCP `add_resource` 和 `add_skill` 工具向客戶端返回的上傳指令裡使用的對外可見 base URL。解析順序：環境變數 `OPENVIKING_PUBLIC_BASE_URL` → 本欄位 → 請求頭 `X-Forwarded-Host` / `X-Forwarded-Proto` → 請求頭 `Host` → 監聽地址兜底。當 server 部署在反向代理後且代理不轉發 `X-Forwarded-*` 時，請顯式設定本欄位（或環境變數）。 | `null` |
@@ -2358,7 +2371,7 @@ PostgreSQL Account Store 使用 `postgres` provider，安裝 `pip install 'openv
 它直接通過 psycopg 3 和 SQLAlchemy 連線 PostgreSQL，無需 Redis 或 pgvector。
 先由遷移帳號執行
 `openviking/server/account_stores/sql/postgres/init.sql`，再執行
-`openviking/server/account_stores/sql/changes/0002_account_frozen_files.sql`。
+`openviking/server/account_stores/sql/changes/0002_user_frozen_files.sql`。
 已有資料庫只需執行一次該遷移，啟動不會建立或遷移表。
 執行帳號需要目標 schema 的 `USAGE`、五張 `ov_accounts*` 表的
 `SELECT, INSERT, UPDATE, DELETE` 和三個主鍵序列的 `USAGE, SELECT`，

@@ -2,6 +2,8 @@ import './helpers/history-viewer-dom.mjs';
 import { notificationContent } from './helpers/feedback-dom.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { act } from 'react';
 import {
   fixture,
   tree,
@@ -14,6 +16,13 @@ import {
   ok,
   settle,
 } from './helpers/preview-native-dom.mjs';
+
+async function waitForText(patterns) {
+  const deadline = Date.now() + 2000;
+  const ready = () =>
+    patterns.every((pattern) => pattern.test(workflow()?.textContent ?? ''));
+  while (!ready() && Date.now() < deadline) await act(() => delay(16));
+}
 
 for (const directory of [true, false]) {
   test(`${directory ? 'directory' : 'file'} history retains the selected version and re-confirms after a restore conflict`, async () => {
@@ -65,11 +74,15 @@ for (const directory of [true, false]) {
     try {
       await openAction('Version history');
       await settle(10);
+      // The directory view lists files, then versions, then reads both bodies;
+      // a slow runner needs more turns than settle() gives.
+      await waitForText(directory ? [/new body/, /old body/] : [/new body/]);
       if (directory)
-        assert.equal(
-          workflow().querySelector('[aria-label="Select file"] input')?.value ??
-            workflow().querySelector('input[name="history-file"]')?.value,
-          uri,
+        assert.match(
+          workflow()
+            .querySelector('[aria-label="Select file"]')
+            ?.textContent?.trim(),
+          /doc\.md/,
         );
       assert.match(workflow().textContent, /new body/);
       if (directory) assert.match(workflow().textContent, /old body/);
@@ -89,7 +102,14 @@ for (const directory of [true, false]) {
       await click(button('Confirm restore', confirmation()));
       assert.match(notificationContent()?.textContent ?? '', /File changed/);
       assert.ok(confirmation());
-      assert.equal(fetch.countOf('/api/v1/snapshot/versions'), 2);
+      assert.equal(
+        fetch.calls.filter(
+          (call) =>
+            call.path.endsWith('/snapshot/versions') &&
+            call.query.limit === '100',
+        ).length,
+        2,
+      );
       assert.equal(fetch.countOf('/api/v1/snapshot/restore'), 1);
       blocked = false;
       if (!directory) {
@@ -99,7 +119,7 @@ for (const directory of [true, false]) {
       await click(button('Confirm restore', confirmation()));
       assert.equal(confirmation(), undefined);
       const success = () =>
-        [...document.querySelectorAll('.ov-toast--success')].map(
+        [...document.querySelectorAll('.arco-message-success')].map(
           (node) => node.textContent,
         );
       assert.deepEqual(success(), [

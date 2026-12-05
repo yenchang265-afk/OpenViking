@@ -45,7 +45,7 @@
       "name": "Claude Code",
       "tags": ["Plugin"],
       "logo": "https://docs.openviking.net/agents/image/claude-code/logo.png",
-      "summary": "為 Claude Code 新增跨專案、跨會話（session）的長期記憶功能。安裝完成後，每輪對話均會自動召回相關記憶並捕獲新內容，無需模型主動呼叫任何工具",
+      "summary": "為 Claude Code 新增跨專案、跨會話（session）的持久上下文。安裝完成後，每輪對話均會自動召回相關上下文（記憶、資源與技能）並捕獲新內容，無需模型主動呼叫任何工具",
       "detailPath": "https://docs.openviking.net/agents/zh/claude-code.md"
     },
     {
@@ -53,7 +53,7 @@
       "name": "Codex",
       "tags": ["Plugin"],
       "logo": "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_sth/ljhwZthlaukjlkulzlp/agent_logo/codex.png",
-      "summary": "為 Codex 提供持久化的跨會話（session）記憶。一次安裝，即可實現：在使用者每次輸入前自動召回記憶，每輪對話結束後進行增量捕獲，並在上下文壓縮（compaction）前將記憶提交給抽取器",
+      "summary": "為 Codex 提供持久化的跨會話（session）上下文。一次安裝，即可實現：在使用者每次輸入前自動召回上下文，每輪對話結束後進行增量捕獲，並在上下文壓縮（compaction）前將記憶提交給抽取器",
       "detailPath": "https://docs.openviking.net/agents/zh/codex.md"
     },
     {
@@ -61,7 +61,7 @@
       "name": "豆包工作",
       "tags": ["MCP"],
       "logo": "https://docs.openviking.net/agents/image/doubao-work/logo.png",
-      "summary": "通過連接器接入，為豆包工作提供持久化上下文記憶，接入後可在對話中自動召回相關記憶並存儲新內容。",
+      "summary": "通過連接器接入，為豆包工作提供持久化上下文，接入後可在對話中自動召回相關記憶並存儲新內容。",
       "detailPath": "https://docs.openviking.net/agents/zh/doubao-work.md"
     },
     {
@@ -83,9 +83,9 @@
     {
       "id": "cursor",
       "name": "Cursor",
-      "tags": ["Plugin", "Memory"],
+      "tags": ["Plugin", "Context"],
       "logo": "https://docs.openviking.net/agents/image/cursor/logo.png",
-      "summary": "一條命令安裝 Cursor 生命週期 Hook、MCP 工具、Rules 與 Skills，實現自動記憶召回和會話捕獲",
+      "summary": "一條命令安裝 Cursor 生命週期 Hook、MCP 工具、Rules 與 Skills，實現自動上下文召回和會話捕獲",
       "detailPath": "https://docs.openviking.net/agents/zh/cursor.md"
     },
     {
@@ -117,7 +117,7 @@
       "name": "DeepSeek Harness",
       "tags": ["Plugin"],
       "logo": "https://docs.openviking.net/agents/image/deepseek-harness/logo.png",
-      "summary": "為 DeepSeek Harness 提供跨專案、跨會話的長期記憶；安裝後可自動召回相關記憶、捕獲新內容，並直接使用 OpenViking 工具與 openviking-memory 技能，無需額外配置。",
+      "summary": "為 DeepSeek Harness 提供跨專案、跨會話的持久上下文；安裝後可自動召回相關上下文、捕獲新內容，並直接使用 OpenViking 工具與 openviking-memory 技能，無需額外配置。",
       "detailPath": "https://docs.openviking.net/agents/zh/deepseek-harness.md"
     },
     {
@@ -145,7 +145,7 @@
       "name": "pi",
       "tags": ["Plugin"],
       "logo": "https://docs.openviking.net/agents/image/pi/logo.png",
-      "summary": "為 pi 提供跨會話長期記憶，自動召回、逐輪捕獲並接管上下文；服務端的 MCP 工具註冊為 pi 原生工具",
+      "summary": "為 pi 提供跨會話上下文，自動召回、逐輪捕獲並接管上下文；服務端的 MCP 工具註冊為 pi 原生工具",
       "detailPath": "https://docs.openviking.net/agents/zh/pi.md"
     },
     {
@@ -161,7 +161,7 @@
       "name": "Kimi Code",
       "tags": ["Plugin"],
       "logo": "https://docs.openviking.net/agents/image/kimi-code/logo.png",
-      "summary": "Kimi Code 原生外掛，自動召回記憶、捕獲對話，並提供 OpenViking MCP 工具",
+      "summary": "Kimi Code 原生外掛，自動召回上下文、捕獲對話，並提供 OpenViking MCP 工具",
       "detailPath": "https://docs.openviking.net/agents/zh/kimi-code.md"
     }
   ]

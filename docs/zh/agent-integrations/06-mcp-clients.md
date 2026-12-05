@@ -35,7 +35,7 @@ claude mcp add --transport http openviking \
 
 加 `--scope user` 使配置全局生效。
 
-> 如果你需要免工具呼叫的自動召回與自動捕獲，請使用 [Claude Code 記憶外掛](./02-claude-code.md)。
+> 如果你需要免工具呼叫的自動召回與自動捕獲，請使用 [Claude Code 外掛](./02-claude-code.md)。
 
 ### Trae / Cursor
 
@@ -47,7 +47,7 @@ claude mcp add --transport http openviking \
 
 ### Codex
 
-Codex 請使用 [Codex 記憶外掛](./04-codex.md)。外掛通過 manifest 提供 stdio MCP 代理，並讓 MCP 與生命週期 hooks 共用同一套憑據配置。
+Codex 請使用 [Codex 外掛](./04-codex.md)。外掛通過 manifest 提供 stdio MCP 代理，並讓 MCP 與生命週期 hooks 共用同一套憑據配置。
 
 ### OpenCode
 
@@ -80,6 +80,32 @@ HTTPS 配置、部署模板和完整授權流程詳見 [OAuth 2.1 指南](../gui
 ## 可用工具
 
 連線後，OpenViking 會提供檢索、記憶、資源、watch 和檔案系統工具。完整工具清單、引數、漸進式檔案上傳和進階配置見 [MCP 整合指南](../guides/06-mcp-integration.md#可用的-mcp-工具)。
+
+## 給模型的使用說明
+
+MCP 工具只有在模型呼叫時才會執行，直連 MCP 時不會自動召回，也不會自動儲存。把下面這段文本加入客戶端的系統提示詞、自定義指令或規則檔案（`AGENTS.md`、`CLAUDE.md`、Cursor rules），模型就會在動手前先召回、在回覆前先儲存。
+
+只在沒有安裝 OpenViking 外掛的客戶端裡使用。[外掛](./01-overview.md)已經會自動召回和儲存，再加這段文本會讓模型重複儲存。載入 [Agent Plugins 包](./15-agent-plugins.md)的客戶端會從其中的 `openviking-memory` 技能得到這些規則。
+
+```markdown
+## OpenViking
+
+OpenViking (OV) is this user's context database: memories (profile, preferences, people, past decisions and lessons), resources (documents and team knowledge) and skills, addressed by `viking://` URIs. You reach it only through the OpenViking tools. No plugin runs here: nothing is recalled or saved for you automatically, so ignore any OV skill text saying context is injected or the conversation is captured for you.
+
+Recall
+- For a request that may depend on what the user or their team has said, decided or done before (messages, scheduling, reports, people, incidents, team process, project conventions, past decisions), first call OpenViking's `search` with `mode="context"` and the user's message verbatim as `query`. Don't shorten it into keywords: that drops the user's preferences from the results. On the first such request in a conversation, also read `viking://~/memories/profile.md` in the same turn; it says who the user is and who they work with. Use what comes back and follow stored preferences exactly.
+- If you need an exact detail (ID, command, error code, number) that the result only summarizes, use OpenViking's `read` on the cited URI or its `grep` for the literal string.
+- You can skip OV for a request that clearly stands on its own (arithmetic, general knowledge, small talk).
+- If OV has nothing relevant, carry on with the conversation and your other tools; don't present a guess as something remembered. `viking://` URIs are not local paths: open them only with the OpenViking tools.
+
+Save — you are the only thing that saves
+- Save first, then answer. Before you write your reply, check: did the user state something that will still matter in a future conversation? If so, call OpenViking's `remember` once with that information in the user's words (who/what/when), even if they didn't ask you to remember: a changed schedule or routine, a preference or rule, a decision, a lesson or pitfall (what went wrong and the fix), a person's role or ID. Then give your complete answer in your final message; never end with only a note that you saved.
+- Don't save secrets or credentials, chit-chat, one-off questions or calculations, or drafts you wrote.
+- When the user gives you a document, file or link to keep, ingest it with OpenViking's `add_resource` (for a local file, follow the upload instruction it returns).
+- If the `ov` CLI is installed, it does what the tools can't, such as export and backup (`ov export`). Check `ov <command> --help` before using a command.
+```
+
+這段文本要求服務端 0.4.16 及以上，才有 `search` 的 `mode="context"` 和 `viking://~` 別名。與外掛相比，每次需要召回的請求會多一輪工具往返，因為外掛在模型開始推理前就已完成召回。
 
 ## 故障排查
 

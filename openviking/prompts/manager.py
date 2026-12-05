@@ -7,13 +7,20 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import jinja2
 import yaml
-from jinja2 import Template
 from pydantic import BaseModel, Field
 
+from openviking.system_assets import BUILTIN_SEMANTIC_TEMPLATES_DIR
 from openviking_cli.utils.config import (
     OPENVIKING_PROMPT_TEMPLATES_DIR_ENV,
     get_openviking_config,
+)
+
+# Prompts are plain text, not HTML: keep autoescape off for string templates
+# (same output as a bare jinja2.Template) while satisfying explicit-autoescape checks.
+_JINJA_ENV = jinja2.Environment(
+    autoescape=jinja2.select_autoescape(enabled_extensions=(), default_for_string=False)
 )
 
 
@@ -153,6 +160,11 @@ class PromptManager:
         if primary_path.exists():
             return primary_path
 
+        if category == "semantic":
+            system_path = BUILTIN_SEMANTIC_TEMPLATES_DIR / relative_path.name
+            if system_path.exists():
+                return system_path
+
         bundled_path = self._get_bundled_templates_dir() / relative_path
         if bundled_path.exists():
             return bundled_path
@@ -201,7 +213,7 @@ class PromptManager:
                 variables[var_def.name] = variables[var_def.name][: var_def.max_length]
 
         # Render template with Jinja2
-        jinja_template = Template(template.template)
+        jinja_template = _JINJA_ENV.from_string(template.template)
         return jinja_template.render(**variables)
 
     def _validate_variables(self, template: PromptTemplate, variables: Dict[str, Any]) -> None:
@@ -246,7 +258,7 @@ class PromptManager:
         Returns:
             List of prompt IDs
         """
-        prompts = []
+        prompts = set()
         for yaml_file in self.templates_dir.rglob("*.yaml"):
             rel_path = yaml_file.relative_to(self.templates_dir)
             category_name = rel_path.parent.name
@@ -254,7 +266,15 @@ class PromptManager:
             prompt_id = f"{category_name}.{file_stem}"
 
             if category is None or category_name == category:
-                prompts.append(prompt_id)
+                prompts.add(prompt_id)
+
+        if self.templates_dir == self._get_bundled_templates_dir() and category in (
+            None,
+            "semantic",
+        ):
+            prompts.update(
+                f"semantic.{path.stem}" for path in BUILTIN_SEMANTIC_TEMPLATES_DIR.glob("*.yaml")
+            )
 
         return sorted(prompts)
 

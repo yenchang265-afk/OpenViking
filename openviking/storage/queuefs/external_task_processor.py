@@ -4,11 +4,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, Dict, Optional
 
 from openviking.service import external_task_service
 from openviking.service.external_task_service import ExternalTaskService
+from openviking.service.task_domain import sanitize_error
 from openviking.storage.queuefs.named_queue import DequeueHandlerBase
 from openviking.storage.queuefs.process_result import ProcessResult
 
@@ -41,9 +43,18 @@ class ExternalTaskProcessor(DequeueHandlerBase):
             task_id, account_id, user_id = self._parse(data)
         except (json.JSONDecodeError, TypeError, ValueError) as exc:
             return ProcessResult.failed(str(exc))
-        # Escaped execution/persistence errors leave this delivery open for recovery.
-        if not await self._service.execute(task_id, account_id, user_id):
-            return ProcessResult.retry()
+        # Keep recoverable deliveries open; settle permanent compile failures so they cannot hang.
+        try:
+            if not await self._service.execute(task_id, account_id, user_id):
+                return ProcessResult.retry()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            if self._service.is_recoverable_delivery_error(exc):
+                raise
+            if await self._service.settle_failed(task_id, account_id, user_id, exc):
+                return ProcessResult.failed(sanitize_error(str(exc) or type(exc).__name__))
+            raise
         # Resolve the tracker the service uses, so one patch point covers both.
         tracker = external_task_service.get_task_tracker()
         task = await tracker.get(task_id, account_id=account_id, user_id=user_id)

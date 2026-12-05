@@ -16,8 +16,6 @@ L0 和 L1 通常成對生成，但系統允許只存在其中一個。例如，`
 
 資源目錄摘要的生成預算按字元計算，由 `semantic.abstract_max_chars` 和 `semantic.overview_max_chars` 配置；上表是預設值。預算作用於生成的 Markdown 正文，不包含 sidecar 後設資料。
 
-截斷優先保留完整句子。如果預算內沒有完整句子，可能保留首個完整句子，即使它超過預算。因此，這些配置不是已儲存 sidecar 檔案的大小硬上限。
-
 ## L0：摘要
 
 L0 是目錄內容的最精簡表示，用於向量召回和快速相關性判斷。
@@ -52,7 +50,7 @@ L1 提供更完整的目錄摘要和導航資訊，用於 Rerank 和決定是否
 overview = client.overview(uri="viking://resources/docs/auth")
 ```
 
-資源目錄生成語義摘要時，L0 從 L1 正文中提取：取 H1 標題之後、第一個 `##` 標題之前的 Brief Description 段落。YAML frontmatter 不參與提取。
+普通目錄由模型根據檔案摘要和子目錄 L0 寫一份目錄簡介。L1 開頭保留完整簡介，模板補上條目導航和讀取指引，按剩餘空間放入連結和說明。L0 從同一份簡介取短版。記憶目錄重新整理時，如果 L0 缺失且型別提供了預設文案，就寫入預設 L0 並標記為 `manual`。L1 直接使用已存的記憶欄位渲染，普通記憶寫入後的目錄重新整理無需呼叫文本生成模型。Skill 根目錄的 L0 來自 Skill 元資訊，L1 使用 `SKILL.md` 正文。
 
 ## L2：詳情
 
@@ -152,7 +150,7 @@ API 認證指南，涵蓋 OAuth 2.0、JWT 令牌和 API 金鑰。
 
 `pending_child_changes > 0` 表示正文仍然可讀，但已知落後於下層變化。父目錄重新整理成功後，該值會隨新的覆蓋率後設資料重置為 0。
 
-resource/skill 的父目錄重新整理已使用 freshness 決策。子目錄 L0 正文不變時，不觸發向上傳播。正文變化後，若父目錄沒有 freshness 基線，或直接子項數不超過 `semantic.overview_sample_limit`，則立即安排重新整理。更大的目錄會累計 `pending_child_changes`，其與 `total_entries` 的比值達到 `semantic.freshness_refresh_ratio`（預設 `0.10`）時才重新整理。手動重新整理或匯入僅對請求的根目錄跳過閾值，不會強制重新整理所有祖先。傳播止於 namespace 根邊界。未達閾值時父目錄仍可讀，但保留 pending 狀態；閾值策略不承諾定時重新整理。
+資源、記憶和 Skill 的自動目錄重新整理共用 freshness 決策。子目錄 L0 正文不變時，不觸發向上傳播。正文變化後，若父目錄沒有 freshness 基線，或直接子項數不超過 `semantic.overview_sample_limit`，則立即安排重新整理。更大的目錄會累計 `pending_child_changes`，其與 `total_entries` 的比值達到 `semantic.freshness_refresh_ratio`（預設 `0.10`）時才重新整理。手動重新整理或匯入僅對請求的根目錄跳過閾值，不會強制重新整理所有祖先。傳播止於 namespace 根邊界。未達閾值時父目錄仍可讀，但保留 pending 狀態；閾值策略不承諾定時重新整理。
 
 ## 防寫
 
@@ -165,15 +163,19 @@ L0/L1 正文可以通過公共 `write` / `batch_write` 更新，但 metadata 受
 - `append` 只追加正文，不會把使用者內容追加到 frontmatter。
 - 正文更新只重建該目錄實際存在的 L0/L1 向量，不觸發語義重新生成，避免剛寫入的正文被覆蓋。
 
+通過 `write` / `batch_write` 修改已有 L0 正文後，系統將其標記為 `maintenance: manual`。該標記由系統維護，不能通過公共寫入 API 修改或刪除。之後的自動重新整理和語義重建保留人工 L0，L1 導航仍自動更新。L1 不支援人工保留區域，直接修改的正文會在後續生成時被替換。
+
+系統預置的 L0 同樣屬於 `manual`。新建時寫入該標記；此前由目錄初始化寫入、尚無該標記的 L0 按已有生成來源識別為人工維護。預置 L1 不受此保護。
+
 ## 生成機制
 
 SemanticProcessor 自底向上處理目錄：
 
 ```text
-檔案摘要 → 葉子目錄 L1 → 葉子目錄 L0 → 父目錄 → namespace 根邊界
+檔案摘要 / 子目錄 L0 → 目錄 L0 → 模板渲染目錄 L1 → 父目錄
 ```
 
-子目錄 L0 被聚合到父目錄 L1。Memory 目錄也通過統一的 SemanticProcessor 入口處理，但當前父級冒泡邏輯只用於 resource/skill。多模態檔案會先生成文本摘要，再作為普通檔案摘要參與其所在目錄的 L0/L1；不會為每個圖片、音訊或影片建立 per-file L0/L1 sidecar。
+子目錄 L0 被聚合到父目錄 L0，再作為父目錄 L1 的簡介。父目錄傳播沿用各名稱空間的語義根邊界。多模態檔案會先生成文本摘要，再作為普通檔案摘要參與其所在目錄的 L0/L1；不會為每個圖片、音訊或影片建立 per-file L0/L1 sidecar。
 
 ## 最佳實踐
 

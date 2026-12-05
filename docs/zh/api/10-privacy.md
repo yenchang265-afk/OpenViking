@@ -15,6 +15,7 @@
 - 輪換金鑰（新版本）
 - 回滾到歷史版本
 - 在讀取 skill 或 session 內容時按佔位符恢復配置值
+- 把金鑰擋在模型請求之外（見 [seal_privacy_texts()](#seal-privacy-texts)）
 
 ---
 
@@ -25,6 +26,7 @@
 | GET | `/api/v1/privacy-configs` | 列出隱私配置分類 |
 | GET | `/api/v1/privacy-configs/tree` | 樹形列出當前目標和欄位後設資料，不返回值 |
 | POST | `/api/v1/privacy-configs/scan` | 掃描或修復已儲存正文中的登記值 |
+| POST | `/api/v1/privacy-configs/seal` | 把呼叫方提交的文本中已登記的金鑰換成引用，可選登記新金鑰 |
 | GET | `/api/v1/privacy-configs/{category}` | 列出分類下目標 |
 | GET | `/api/v1/privacy-configs/{category}/{target_key}` | 獲取當前生效配置（meta + current） |
 | GET | `/api/v1/privacy-configs/{category}/{target_key}/fields` | 列出不含明文值的安全欄位後設資料 |
@@ -121,6 +123,89 @@ POST /api/v1/privacy-configs/scan
 
 ---
 
+### seal_privacy_texts()
+
+把呼叫方提交的文本中、呼叫者已登記的值（`credential` 和 `auto` 分類中的值）換成規範引用，並可選地登記識別出的新 token，例如在文本發給模型廠商之前呼叫。結果不受使用者隱私 `mode` 影響，`mode` 為 `off` 時同樣生效。供閘道器、agent 外掛等客戶端使用。閘道器的用法見[封存金鑰](../gateway/14-seal-secrets.md)。
+
+```text
+POST /api/v1/privacy-configs/seal
+```
+
+```json
+{
+  "texts": [
+    {"text": "這是新的 GitHub token ghp_...，以後用它", "enroll": true},
+    {"text": "（一段工具輸出）"}
+  ]
+}
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "revision": "4f0c...-9a1b...",
+    "texts": [
+      {
+        "text": "這是新的 GitHub token {{ov_privacy:alice:viking://~/privacy/auto/github-k3j2m8#/values/token}}，以後用它",
+        "replaced": [
+          {"start": 18, "end": 58, "reference": "{{ov_privacy:alice:viking://~/privacy/auto/github-k3j2m8#/values/token}}", "created": true, "temporary": true}
+        ]
+      },
+      null
+    ]
+  }
+}
+```
+
+**請求**
+
+| 欄位 | 型別 | 必填 | 說明 |
+|------|------|------|------|
+| `texts` | array | 是 | 1–1024 項，所有文本的 UTF-8 大小合計不超過 16 MiB |
+| `texts[].text` | string | 是 | 要封存的文本 |
+| `texts[].enroll` | bool | 否（預設 `false`） | 同時登記識別出的、尚未登記的 token，見下文**自動登記** |
+
+**響應**
+
+| 欄位 | 說明 |
+|------|------|
+| `result.revision` | 不透明字串，每次寫入 `credential` 或 `auto` 以及 `never_mask`、`custom_rules` 變化後都會改變，且已包含本次呼叫的登記。只用於相等比較，例如作為快取鍵的一部分 |
+| `result.texts[i]` | 為 `null` 表示該文本沒有任何替換，呼叫方保留原文 |
+| `result.texts[i].text` | 值已換成引用的文本 |
+| `result.texts[i].replaced[].start`、`end` | 原文中的 Unicode 碼點偏移，`end` 不含 |
+| `result.texts[i].replaced[].reference` | 替換該片段的規範引用 |
+| `result.texts[i].replaced[].temporary` | 當且僅當引用位於 `auto` 分類時為 true，即該值尚未以正式名字儲存。它只取決於返回的 `revision` 時刻的保險庫內容，呼叫方可以按該 revision 快取 |
+| `result.texts[i].replaced[].created` | 本次呼叫新登記的值，在請求內任何文本中的每次出現都為 true。它只是關於本次呼叫的統計，不要快取它，也不要據此做決定 |
+
+**匹配哪些值**
+
+- 匹配規則與落盤路徑一致：只匹配不短於 6 個字元的字串值，排除 `never_mask`，跳過已有的 <code v-pre>{{ov_privacy:...}}</code> 片段，歧義處理也相同。
+- 已登記的值包括 `credential` 分類中的值，以及存放自動登記值的 `auto` 分類中的值（見**自動登記**）。落盤路徑的替換不看 `auto`。
+- 與落盤路徑不同，seal 還會匹配每個目標早先儲存的各版本中的值，因此輪換後仍留在對話歷史裡的舊 token 會繼續被替換。舊值換成其欄位的引用，與當前值得到的引用相同。同一個值由多個欄位持有時，`credential` 欄位優先於 `auto` 欄位；同一分類內，當前值優先於舊值。刪除目標會一併刪除其歷史，其值隨後不再被替換。
+
+**自動登記**
+
+- `enroll: true` 的文本中，內建探測規則和使用者 `custom_rules` 識別出的、尚未登記的 token（排除 `never_mask`）會各自登記為 `auto` 分類中的一個新目標：名稱為 `<規則名>-<隨機字尾>`，欄位為 `token`，label 為 `{"ov.rule": "<規則名>"}`，引用為 <code v-pre>{{ov_privacy:&lt;owner&gt;:viking://~/privacy/auto/&lt;target&gt;#/values/token}}</code>。
+- 同一個值總是得到同一個引用，跨 worker 也一樣。本次呼叫新登記的值，在請求內任何文本中的每次出現都返回 `created: true`。
+- 單次呼叫最多登記 1024 個新值，超出時返回 `RESOURCE_EXHAUSTED`，且一個都不登記。登記是冪等的，超時的呼叫方直接重試即可。
+
+要給自動登記的條目起正式名字，把它的引用作為值寫入（見 [upsert_privacy_config()](#upsert-privacy-config)），`auto` 中的條目隨後會被刪除。除此之外，`auto` 中的條目會一直保留並不斷累積；它們可以像其他目標一樣列出、解析和刪除。只有 seal 介面會寫入 `auto`：以 `category=auto` 呼叫 upsert 或 patch 會以 `INVALID_ARGUMENT` 拒絕。
+
+**錯誤**
+
+| 情況 | 錯誤 |
+|------|------|
+| `texts` 少於 1 項或多於 1024 項 | `INVALID_ARGUMENT` |
+| 所有文本的 UTF-8 大小合計超過 16 MiB | `RESOURCE_EXHAUSTED` |
+| 需要登記的新值超過 1024 個 | `RESOURCE_EXHAUSTED`，一個都不登記 |
+| 整個請求的替換總數超過 10000 | `RESOURCE_EXHAUSTED` |
+
+- 出錯時只返回錯誤，不會原樣返回文本。
+- 呼叫方應把任何非 `ok` 的結果（包括舊版本服務端返回的 HTTP 404）視為失敗，不要轉發原文。
+
+---
+
 ### list_privacy_categories()
 
 列出當前使用者下已有隱私配置的分類。
@@ -145,7 +230,7 @@ curl -X GET http://localhost:1933/api/v1/privacy-configs \
 }
 ```
 
-只返回已有配置的分類；Session 未提取到原值時，不會建立對應的 Privacy 配置。
+只返回已有配置的分類，有過自動登記後也包括 `auto`；Session 未提取到原值時，不會建立對應的 Privacy 配置。
 
 ---
 
@@ -162,6 +247,7 @@ GET /api/v1/privacy-configs/tree
 
 可選查詢引數 `category` 將結果限制在一個分類。非法識別符號返回 `INVALID_ARGUMENT`。
 空存量返回 `categories: []`；過濾的分類不存在時返回該分類和 `targets: []`。
+HTTP 介面和 `ov privacy tree` 列出全部分類；MCP 工具 `privacy_tree` 只有在以 `category="auto"` 呼叫時才列出 `auto` 分類。
 
 ```bash
 curl "http://localhost:1933/api/v1/privacy-configs/tree?category=credential" \
@@ -350,6 +436,10 @@ OpenViking 生成、儲存和返回的 canonical reference 始終不帶空格。
 - `values` 完整替換該版本的鍵值；本次省略的 key 不會出現在新快照中
 - 傳入新 key 會直接寫入（允許新增）
 - 若與當前版本完全一致，則複用當前版本號，不新建版本
+- 頂層字串值整串恰好是呼叫者自己 `credential` 或 `auto` 分類中某個欄位的引用時，服務端寫入該欄位的當前值，而不是引用文本。目標不存在時相當於改名，目標已存在時相當於輪換並生成新版本。來源在 `auto` 中時，寫入成功後會刪除它（刪除失敗不影響本次寫入）；來源在 `credential` 中時保留。寫入目標不能位於 `auto`
+- 請求中至少有一個值是這樣的引用時，響應的 `values` 中每個已儲存的值都換成該欄位自己的規範引用，因此不會回顯被複制的明文（`ov privacy upsert` 的表格和 JSON 輸出也一樣）。只含普通值的請求仍照舊返回儲存的值
+- 其他包含引用的頂層字串值一律以 `INVALID_ARGUMENT` 拒絕：指向其他分類或其他使用者、指向不存在的目標或欄位，或嵌在更長字串中；巢狀在物件或陣列值中的引用不檢查，按原樣儲存。PATCH、MCP `privacy_upsert` 工具和 CLI 同樣適用
+- 目標可以在 label `description` 中儲存一段簡短說明。`list_privacy_tree()` 會在帶有說明的目標上返回它，其他 label 不在樹中返回。MCP `privacy_upsert` 工具接受可選的 `description` 引數（最多 500 個字元），設定該 label 並保留其他 label；不傳時 label 保持不變。CLI 可通過 `--labels-json '{"description":"..."}'` 設定
 
 **HTTP API**
 
@@ -416,6 +506,12 @@ PATCH /api/v1/privacy-configs/{category}/{target_key}
   "values": {"pat": "github_pat_..."},
   "change_reason": "configure GitHub PAT"
 }
+```
+
+指向 `credential` 或 `auto` 欄位的整串引用會和 upsert 一樣被換成被引用欄位的值，因此只持有引用的模型也能在看不到明文的情況下改名或輪換憑據。與 upsert 一樣，此時響應中的每個值都顯示為其欄位的引用。例如，下面的請求體把一個自動登記的 token 儲存為 `pat`：
+
+```json
+{"values": {"pat": "{{ov_privacy:alice:viking://~/privacy/auto/github-k3j2m8#/values/token}}"}}
 ```
 
 CLI 規範引數 `--field` 與 `--field-*` 使用該介面，不在 CLI 中預讀 current；`--key` 與 `--key-*` 繼續作為相容別名：
@@ -659,3 +755,4 @@ ov privacy run --env GITHUB_TOKEN='{{ov_privacy:alice:viking://~/privacy/credent
 - [隱私配置](../concepts/13-privacy.md) - 隱私敏感值的提取與還原機制
 - [檔案系統](03-filesystem.md) - `read`/`write`/`ls` 等
 - [系統](07-system.md) - 服務狀態與可觀測性
+- [閘道器中的金鑰封存](../gateway/14-seal-secrets.md) - 在模型請求中封存金鑰

@@ -4,14 +4,14 @@
 
 你可以自行執行 OpenViking，連線 BytePlus 或火山引擎的託管服務，或申請企業私有化交付。選擇時先看資料放在哪裡、誰負責執行和需要怎樣的支援。
 
-已有服務地址與 API Key 的使用者無需重新部署，直接進入 [CLI 入門](05-cli-setup.md)。想在本機跑一次完整問答，按[快速開始](02-quickstart.md)操作。
+如果已有 OpenViking 服務，無需重新部署，直接進入 [CLI 入門](05-cli-setup.md)。想在本機跑一次完整問答，按[快速開始](02-quickstart.md)操作。
 
 ## 選擇一條路徑
 
 | 方式 | 資料與執行環境 | 運維與支援 | 需要準備 |
 | --- | --- | --- | --- |
 | **開源自建** | 自己的本機、伺服器或雲環境，儲存由自己配置 | 自行部署、升級、備份與配置訪問控制；通過開源社群獲取幫助 | 執行環境、模型訪問憑據和儲存 |
-| **雲服務** | 由 BytePlus 或火山引擎託管，區域和資料使用條件以對應服務說明為準 | 服務方執行基礎設施；使用者管理自己的接入、資料與授權 | 開通服務，獲取連線資訊和 API Key |
+| **雲服務** | 由 BytePlus 或火山引擎託管，區域和資料使用條件以對應服務說明為準 | 服務方執行基礎設施；使用者管理自己的接入、資料與授權 | 開通服務，獲取 API Key |
 | **企業部署** | 按交付方案部署到自己的雲帳號、VPC 或離線環境 | 運維分工、技術支援及驗收範圍按實際交付約定 | 申請部署物料與 License，完成環境檢查 |
 
 “開源/商業”描述軟體與支援方式，“自建/託管”描述部署責任。開源自建也可用於團隊環境，選擇時可以結合訪問控制需求、部署條件和支援方式綜合考慮。各版本的具體能力與限制見相應版本和服務說明。
@@ -24,7 +24,7 @@
 
 ## 雲服務
 
-BytePlus 在亞太地區（柔佛）託管 OpenViking。已有 BytePlus 例項時，可使用其服務地址和 API Key [連線客戶端](../guides/27-byteplus-setup.md)。
+BytePlus 在亞太地區（柔佛）託管 OpenViking。按照 [BytePlus 接入指南](../guides/27-byteplus-setup.md)，使用例項的 API Key 連線。選擇 BytePlus 後，嚮導會自動設定服務地址。
 
 火山引擎的 OpenViking Context 是基於開源 OpenViking 核心的託管服務。開通後，在 [OpenViking 控制台](https://console.volcengine.com/vikingdb/openviking/region:openviking+cn-beijing)獲取 API Key，在 `ov config` 中選擇 **OpenViking 託管服務 → Volcengine** 並儲存連線，無需在本機啟動資料服務。
 
@@ -32,6 +32,6 @@ BytePlus 在亞太地區（柔佛）託管 OpenViking。已有 BytePlus 例項�
 
 ## 選好之後
 
-取得 URL 和資料訪問憑據後，進入 [CLI 入門](05-cli-setup.md)。如果想先驗證完整本地體驗，使用[快速開始](02-quickstart.md)。
+服務就緒後，按照 [CLI 入門](05-cli-setup.md) 連線。如果想先驗證完整本地體驗，使用[快速開始](02-quickstart.md)。
 
 依據：[專案商業版本說明](https://github.com/volcengine/OpenViking/blob/main/docs/repository/README_CN.md#商業版本)、[雲服務產品介紹](https://docs.volcengine.com/docs/84313/2374478)。核對日期：2026-10-27。

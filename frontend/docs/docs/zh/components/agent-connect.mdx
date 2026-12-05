@@ -5,15 +5,20 @@ Agent 接入面板，列出主流 Agent 和 MCP、CLI、API、SDK 四種開發�
 ## 何時使用
 
 - 需要引導使用者把 OpenViking 接入 Codex、Claude Code、Cursor 等 Agent，或通過 MCP、CLI、API、SDK 自行開發時。
-- 需要自己決定 API Key 和服務地址的來源時：元件只負責展示和複製，不發起請求，也不需要 `OpenVikingProvider`。
+- 需要自己提供 API Key 和服務地址時。元件無需 `OpenVikingProvider` 即可載入公開目錄，並在本地填入這些引數。
 - 需要放在檔案瀏覽區頂部時，使用 [FileBrowserActionBar](./file-browser-action-bar)，它通過 `agentConnect` 在右側抽屜中展示本元件。
 
 ## 引入
 
 ```tsx
+import { initI18n } from '@openviking/react/i18n';
 import { AgentConnect } from '@openviking/react/components/agent-connect';
 import '@openviking/react/components/agent-connect/style.css';
+
+await initI18n('zh');
 ```
+
+在應用入口初始化元件庫語言後再渲染元件。AgentConnect 的介面文案和目錄都跟隨該語言，無需傳 `locale`。應用切換語言時再次呼叫 `initI18n`。
 
 ## 程式碼演示
 
@@ -37,45 +42,47 @@ import '@openviking/react/components/agent-connect/style.css';
 | ---------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------- |
 | apiKey           | 寫入接入說明的 API Key，介面脫敏顯示，複製時使用原值                                               | `string`                                    | 必填                                                    |
 | baseUrl          | OpenViking 服務地址，替換接入說明裡的預設地址                                                      | `string`                                    | `https://api.vikingdb.cn-beijing.volces.com/openviking` |
-| isPrelaunch      | 使用預釋出接入地址（優先於 baseUrl），適用於所有接入示例                                           | `boolean`                                   | `false`                                                 |
 | isEnterprise     | 企業版資料庫標識，為支援官方安裝器的 Agent 使用團隊接入文案                                        | `boolean`                                   | `false`                                                 |
 | agreementUrl     | 使用者協議連結，提供後頁尾顯示協議連結，省略時只顯示資料訪問提示                                   | `string`                                    | -                                                       |
 | showOverseasTag  | 「境外」標籤的範圍：省略時標記 Codex 和 Claude Code，`true` 標記全部適用的 Agent，`false` 隱藏標籤 | `boolean`                                   | -                                                       |
 | activeTabId      | 受控的當前頁籤，省略時由元件維護                                                                   | `'mainstream' \| 'custom'`                  | `'mainstream'`                                          |
-| selectedId       | 受控的選中條目，取值為 `AgentConnectItem` 的 `id`，當前頁籤不含該條目時顯示第一項                  | `string`                                    | 當前頁籤的第一項                                        |
+| selectedId       | 受控的選中條目 ID，當前頁籤不含該條目時顯示該頁籤的預設項                                          | `string`                                    | `mainstream` 選中 `codex`，`custom` 選中 `mcp`          |
 | onTabChange      | 選擇頁籤時觸發，點選、方向鍵、Home、End 都會觸發                                                   | `(tabId: 'mainstream' \| 'custom') => void` | -                                                       |
 | onSelect         | 選擇條目時觸發                                                                                     | `(item: AgentConnectItem) => void`          | -                                                       |
 | onCopy           | 複製成功後觸發，引數是實際複製的程式碼塊或整段說明，包含原始 API Key                               | `(text: string) => void`                    | -                                                       |
-| locale           | 介面語言，規則見[國際化](../guide/i18n)                                                            | `'zh-CN' \| 'en-US'`                        | 繼承上級，預設 `'en-US'`                                |
 | className、style | 外觀與佈局，其餘 HTML 屬性透傳到根元素                                                             | HTML 屬性                                   | -                                                       |
 
 ### AgentConnectItem
 
 | 引數 | 說明                     | 型別     | 預設值 |
 | ---- | ------------------------ | -------- | ------ |
-| id   | 內建條目的標識，取值見下 | `string` | 必填   |
+| id   | 目錄條目的標識，取值見下 | `string` | 必填   |
 | name | 條目在當前語言下的名稱   | `string` | 必填   |
 
-內建條目的 `id`：
+當前目錄條目的 `id`：
 
-- `mainstream` 頁籤（接入主流 Agent）：`codex`、`claude-code`、`doubao`、`workbuddy`、`trae`、`cursor`、`openclaw`、`hermes`、`opencode`、`deepseek-harness`、`deerflow`、`pi`、`zcode`、`kimi-code`。
+- `mainstream` 頁籤（接入主流 Agent）：`codex`、`claude-code`、`doubao`、`qoder`、`codebuddy`、`workbuddy`、`trae`、`cursor`、`openclaw`、`hermes`、`opencode`、`deepseek-harness`、`deerflow`、`pi`、`zcode`、`kimi-code`。
 - `custom` 頁籤（開發自己的 Agent）：`mcp`、`cli`、`api`、`sdk`。
 
 ## 注意
 
-- Agent 目錄、接入說明和圖示內建，不提供增刪或替換的 prop。語言只能通過 `locale` 切換，元件沒有語言選擇介面。
-- 接入內容和圖示隨元件打包，不需要配置資源地址，執行時不請求遠端文件。元件不執行說明裡的命令，只負責展示和複製。
+- 介面缺少譯文時顯示中文原文。元件從 `https://docs.openviking.net/agents/{en,zh}/agent-connect.v1.json` 載入當前語言的有序列表、接入指南和安裝模板。目錄中的列表圖示和詳情圖示從 `https://docs.openviking.net/agents/image/agent-connect/` 載入。啟用了內容安全策略的宿主需在 `connect-src` 和 `img-src` 中允許 `https://docs.openviking.net`。
+- 首次載入目錄時顯示骨架屏。請求在收到響應前遇到網路錯誤或超時，使用隨包釋出的同語言官方目錄；收到 HTTP 錯誤或無效目錄時，顯示錯誤及重試入口。後臺重新整理失敗時保留正在顯示的目錄。元件只展示和複製說明裡的命令，不執行命令。
+- 每種語言的目錄都必須在 `mainstream` 中包含 `codex`、在 `custom` 中包含 `mcp`。目錄排序不影響預設項。目錄更新移除元件內已選條目時，該頁籤回到預設項；即使該條目後來恢復，也不會自動重新選中。
+- 在中英文目錄的條目裡設定 `installerHarness`，即可使用目錄的 `installerCommand` 安裝命令模板。例如 `claude-code` 使用 `claude`。安裝器條目的 `guides` 必須為空；僅省略 `installerHarness` 時才能配置非空的 `guides`。
+- `installerCommand` 是單行命令，可用兩側各有一個空格的 `|` 連線命令。模板須各包含一次 `{{harness}}`、`{{baseUrl}}` 和 `{{apiKey}}`；安裝目標可追加逗號分隔的目標（如 `{{harness}},cli`）。服務地址和金鑰作為獨立引數，由元件填充並轉義，模板裡不要加引號。
+- Qoder 和 CodeBuddy 的完整指令包含安裝命令、個人或團隊引導，以及如何新開對應 CLI 會話接續。程式碼塊只複製安裝命令。
 - 預設最大寬度 1000px，寬佈局最小高度 949px；背景鋪滿設定了高度的父容器，並隨較長的接入說明延伸。寬佈局滾動時 Agent 導航保持可見，列表超出視口高度時可獨立滾動。容器寬度小於 720px 時縱向排列，Agent 列表可橫向滾動。
 - 說明標題欄隨內容增高，複製按鈕在可用寬度內換行，不受其他元件樣式引入順序影響。
 - 說明卡片、程式碼塊和表格統一使用 8px 圓角與主題面板背景，淺色模式下為白色，深色模式跟隨主題。表格保留單層外框和單元格分隔線，邊框隨圓角裁切，僅有表頭的表格也保持單層外框。
 - 程式碼塊裡的 API Key 預設顯示為 `********`，點選程式碼塊上的「顯示 API Key」檢視原值，同一份說明裡一次只顯示一個程式碼塊的金鑰。即使原始金鑰恰好也是 `********`，仍可通過按鈕圖示、提示及按下狀態確認顯示或隱藏狀態；不含金鑰的程式碼塊不顯示該按鈕。複製始終使用原始金鑰，與顯示狀態無關。
 - 元件不持久化 `apiKey`，也不把它寫進 DOM 屬性。`onCopy` 收到的文本包含原始 API Key，宿主按憑據處理，不要寫入日誌。
 - 複製使用 Clipboard API，需要安全上下文（如 HTTPS）和剪貼簿許可權。失敗時顯示「複製失敗，請重試」，不會呼叫 `onCopy`。
-- DeerFlow 和 CLI 的詳情帶有說明頁籤：DeerFlow 為 MemoryManager 與 MCP，CLI 為「手動終端安裝」與「通過 AI Agent 安裝」。預設選中第一個，複製的是當前選中的說明。
+- DeerFlow 和 CLI 的詳情帶有說明頁籤：DeerFlow 為 MemoryManager 與 MCP，CLI 為「手動終端安裝」與「通過 AI Agent 安裝」。預設選中第一個，複製的是當前選中的說明。切換語言時，只要新目錄仍包含同一條目和說明 ID，就會保留所選說明，即使需要重新請求目錄。
 - 切換條目、說明頁籤、語言、`apiKey`、`baseUrl` 或 `isEnterprise` 後，金鑰顯示和複製反饋恢復初始狀態。此前發起的複製完成後不再更新介面，也不呼叫 `onCopy`。
 - TRAE 的安裝命令面向國際版。
 - Hermes 使用自定義 `baseUrl`（不同於預設地址）時，說明改用 Custom 連線步驟。
-- 「境外」標籤顯示在詳情標籤行的末尾，按 Agent 產品的歸屬標記，不根據它使用的模型推斷部署地區。`showOverseasTag` 為 `true` 時，除 Codex 和 Claude Code 外，還標記 Cursor、OpenClaw、Hermes Agent、OpenCode 和 pi。
+- 「境外」標籤顯示在詳情標籤行的末尾，按 Agent 產品的歸屬標記。目錄省略 `overseas` 時，Codex 和 Claude Code 仍顯示預設標籤；`showOverseasTag` 為 `true` 時，標記為 `optional` 的條目也會顯示。
 - 型別從 `@openviking/react/components/agent-connect` 匯出，包根入口只匯出元件和 `AgentConnectProps`。
 
 ## 埋點

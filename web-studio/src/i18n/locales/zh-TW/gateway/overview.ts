@@ -106,6 +106,22 @@ const overview = {
       none: '還沒有召回',
     },
   },
+  cost: {
+    title: '預估費用',
+    today: '今日',
+    recent_one: '最近 {{number}} 次請求',
+    recent_other: '最近 {{number}} 次請求',
+    since: '自 {{time}} 起',
+    amount: '預估 {{value}}',
+    description: '根據配置的模型價格和上報的 Token 用量估算，各幣種分別統計。',
+    unavailable: '此時段暫無可用的費用估算。',
+    byModel: '各模型預估費用',
+    model: '模型',
+    coverage:
+      '用量上報覆蓋率：{{reported}} / {{eligible}} 次成功的 API Key 請求（{{percent}}）',
+    missingUsage:
+      '缺少 Token 用量會導致部分費用無法計入估算。對於 Chat 流式請求，請檢查上游是否返回 usage。',
+  },
   cacheMiss: {
     title_one: '有 {{count}} 段長對話連續沒有命中提示詞快取',
     title_other: '有 {{count}} 段長對話連續沒有命中提示詞快取',

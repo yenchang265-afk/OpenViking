@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
-# SPDX-License-Identifier: AGPL-3.0
+# SPDX-License-Identifier: Apache-2.0
 """LangChain and LangGraph integrations for OpenViking.
 
 The base distribution depends on ``langchain-core``. LangGraph middleware is
@@ -10,11 +10,34 @@ installed.
 from __future__ import annotations
 
 from importlib.util import find_spec
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from langchain_openviking.actor_peer import (
     has_request_actor_peer_support,
 )
+
+if TYPE_CHECKING:
+    # Loaded lazily through __getattr__ below; declared here for type checkers
+    # and static analysis of __all__.
+    from langchain_openviking.client import OpenVikingCommitPolicy
+    from langchain_openviking.context import (
+        OpenVikingContextRunnable,
+        OpenVikingSessionContextAssembler,
+        with_openviking_context,
+        with_openviking_memory,
+    )
+    from langchain_openviking.history import OpenVikingChatMessageHistory
+    from langchain_openviking.recording import (
+        OpenVikingCancellationProgress,
+        OpenVikingPartialWriteError,
+        OpenVikingRecordResult,
+        OpenVikingSessionRecorder,
+        get_openviking_cancellation_progress,
+    )
+    from langchain_openviking.retrievers import OpenVikingRetriever
+    from langchain_openviking.store import OpenVikingStore
+    from langchain_openviking.testing import InMemoryOpenVikingClient
+    from langchain_openviking.tools import create_openviking_tools
 
 __all__ = [
     "InMemoryOpenVikingClient",

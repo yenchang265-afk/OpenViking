@@ -126,17 +126,19 @@ claude mcp add --transport http openviking \
 
 <div v-pre>
 
+使用商業版 VikingDB 時，列表模式的 `find` 和 `search` 可傳 `search_as_item=true` 返回 [Item 根](../api/06-retrieval.md#item-search-preview)。`add_resource` 支援 `as_item` 和 `item_attrs`。
+
 | 工具 | 說明 | 主要引數 |
 |------|------|----------|
 | `find_mcp_tools` | 按使用者意圖語義檢索已註冊的上游 MCP 工具。返回按相關度排序的候選項，包含 `uri`、`score` 和完整 MCP `tool` 定義（含 `inputSchema` 與 annotations）。可直接將返回的 `uri` 作為 `invoke_mcp_tool.tool_uri`，無需額外呼叫 `read` | `query`, `limit`（預設 10） |
-| `invoke_mcp_tool` | 執行 `find_mcp_tools` 選出的工具。OpenViking 在服務端解析上游 Server 和憑證，並透明保留上游返回的 `content`、`structuredContent` 與 `isError`。上游工具可能產生外部副作用，呼叫不會自動重試 | `tool_uri`, `arguments`（可選，必須符合檢索結果中的 `tool.inputSchema`） |
+| `invoke_mcp_tool` | 執行 `find_mcp_tools` 選出的工具。OpenViking 在服務端解析上游 Server 和憑證，並透明保留上游返回的 `content`、`structuredContent` 與 `isError`。上游工具可能產生外部副作用，呼叫不會自動重試 | `tool_uri`, `arguments`（可選，必須符合檢索結果中的 `tool.inputSchema`）, `timeout_seconds`（可選，單次呼叫超時，預設 60 秒） |
 | `find` | 無 session 上下文的快速語義檢索。只傳 `context_type="skill"` 時改走包級 skill 檢索：每個 skill 包只返回一條命中，URI 指向該包的 `SKILL.md`，摘要取自 skill 本身，即使命中的是包內輔助檔案也是如此；不傳 `target_uri` 時同時檢索自己的 skill 和帳戶共享的 `viking://agent/skills`。`skill` 與其它 context_type 混用時仍走通用檢索路徑 | `query`, `target_uri`(可選), `limit`, `min_score`, `level`(可選), `context_type`(可選), `tags`(可選——只保留帶有全部所列 `k=v` 標籤的命中；格式不合法的標籤會被拒絕), `read_content`(可選——直接內聯每條命中的內容), `events_time_decay_protection`(可選)。每條命中行末尾以 `tags=[...]` 給出該條目的標籤 |
 | `search` | 深度語義檢索；`mode="context"` 組裝可直接注入的上下文，並替代原 `recall` 工具。`list` 模式下每個 skill 包也只出一條命中，URI 指向 `SKILL.md`、摘要取自包本身，但 `limit` 在合併之前生效，所以一個包在多個檔案上命中時會佔掉多個名額，返回條數少於 `limit` | `query`, `mode`（`list` 或 `context`）, `target_uri`（僅 list 模式）, `session_id`(可選), `limit`, `min_score`, `level`（list 模式）, `context_type`(可選), `tags`（兩種模式均可選；list 模式的命中行末尾帶 `tags=[...]`）, `events_time_decay_protection`（兩種模式均可選），以及 context 模式的 `quotas`, `purpose`, `max_tokens`, `detail` 或 `detail_by_category`, `dedup_turns`, `exclude_uris`, `peer_scope`, 標量 `other_peer_penalty` 或按類別設定的 `other_peer_penalties`, `rewrite`（`off` 或 `auto`） |
 | `rule_search` | 檢索適用於具體任務上下文的已啟用 Rule。呼叫方仍需依據已知事實判斷每條 Rule 的 `applies_when` 與 `exception` | `task_context`, `rule_probability_threshold`（可選，預設 `0.65`） |
-| `read` | 讀取一個或多個 `viking://` URI 的內容。PNG、JPEG、GIF、WebP 返回 MCP 原生圖片內容；WAV、MP3、FLAC、OGG、M4A 返回原生音訊內容。MCP 沒有標準影片內容塊，因此暫不支援影片；需要原始位元組時用 `download` | `uri`（讀一個檔案）或 `uris`（陣列，一次讀多個檔案）, `offset`, `limit`（文本行數） |
+| `read` | 讀取一個或多個 `viking://` URI 的內容。PNG、JPEG、GIF、WebP 返回 MCP 原生圖片內容；WAV、MP3、FLAC、OGG、M4A 返回原生音訊內容。MCP 沒有標準影片內容塊，因此暫不支援影片；需要原始位元組時用 `download` | `uri`（讀一個檔案）或 `uris`（陣列，一次讀多個檔案）, `offset`, `limit`（文本行數）, `raw`（可選——返回已儲存文本，不過濾記憶欄位，也不執行即時工具） |
 | `download` | 返回一個短時有效、只能使用一次的 URL，用 `curl` 獲取單個檔案的原始位元組（任意型別，包括 PDF、圖片、壓縮包、音訊和影片）；不返回檔案內容。不支援目錄 | `uri` |
-| `list` | 列出 `viking://` 目錄下的條目 | `uri`, `recursive`, `offset`, `limit`, `sort_by`, `sort_order`(可選), `tags`(可選——只保留帶有全部所列 `k=v` 標籤的條目), `include_tags`(可選——在每個條目後追加 `tags=[...]`) |
-| `tree` | 以縮排形式展示 `viking://` URI 下的遞迴目錄樹——當需要全面瞭解檔案樹結構時使用（單層列表用 `list`，按檔名查詢用 `glob`） | `uri`(可選), `level_limit`(預設 3), `node_limit`(預設 1000), `offset`, `limit`, `include_abstract`(可選——同時展示每個目錄的摘要；skill 目錄的摘要就是它的名字和描述), `tags`(可選——只保留匹配的條目，且每條按相對 `uri` 的路徑輸出而不再縮排，因為命中項的上級目錄通常已被過濾掉), `include_tags`(可選) |
+| `list` | 列出 `viking://` 目錄下的條目，附帶已有的檔案和目錄摘要（每條最多 256 字元） | `uri`, `recursive`, `offset`, `limit`, `sort_by`, `sort_order`(可選), `tags`(可選——只保留帶有全部所列 `k=v` 標籤的條目), `include_tags`(可選——在每個條目後追加 `tags=[...]`) |
+| `tree` | 以縮排形式展示 `viking://` URI 下的遞迴目錄樹——當需要全面瞭解檔案樹結構時使用（單層列表用 `list`，按檔名查詢用 `glob`） | `uri`(可選), `level_limit`(預設 3), `node_limit`(預設 1000), `offset`, `limit`, `include_abstract`(可選——同時展示檔案和目錄的摘要；skill 目錄的摘要就是它的名字和描述), `tags`(可選——只保留匹配的條目，且每條按相對 `uri` 的路徑輸出而不再縮排，因為命中項的上級目錄通常已被過濾掉), `include_tags`(可選) |
 | `remember` | 提交訊息做長期記憶提取；立即返回後臺任務的 `task_id`，提取結果可能什麼都不保留 | `messages`（`{role, content}` 列表） |
 | `write` | 向 `viking://` 檔案寫入文本（建立/覆蓋/追加）。自動建立缺失的父目錄；覆蓋前請先用 `read` 檢視當前內容；只改檔案區域性時優先用 `edit`。skill 包不要用它維護：呼叫方自己的 `skills/` 子樹會被拒絕，寫 `viking://agent/skills` 則生成繞過安裝流程的普通檔案，請改用 `add_skill` | `uri`, `content`, `mode`(可選:預設 `replace` — 覆蓋或在缺失時建立,`append` — 追加或在缺失時建立,`create` — `replace` 的相容別名), `wait`(可選,阻塞直到重建索引完成), `acl`(可選) |
 | `edit` | 在已有 `viking://` 檔案中把精確字串替換為新文本——用於區域性修改，避免整檔案重寫。若 `old_string` 找不到、或匹配多處且 `replace_all` 為 false，則編輯失敗且檔案保持不變。編輯 skill 包內的檔案不會重新觸發 skill 安裝流程，請改用 `add_skill` | `uri`, `old_string`, `new_string`, `replace_all`(可選), `wait`(可選,阻塞直到重建索引完成) |

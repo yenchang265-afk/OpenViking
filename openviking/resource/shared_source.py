@@ -32,6 +32,42 @@ _KINDS = ("file", "directory")
 _SESSION_MANIFEST = "session.json"
 
 
+def _write_bytes(path: str, content: bytes) -> None:
+    with open(path, "wb") as f:
+        f.write(content)
+
+
+def _open_binary_for_write(path: str | Path):
+    return open(path, "wb")
+
+
+def _close_file(file_obj: Any) -> None:
+    file_obj.close()
+
+
+async def copy_shared_upload_to_file(
+    vfs: Any,
+    content_uri: str,
+    local_path: str | Path,
+    ctx: RequestContext,
+    *,
+    chunk_count: int = 0,
+) -> None:
+    """Stream shared upload content from VikingFS into a local file."""
+    if chunk_count <= 0:
+        content = await vfs.read_file_bytes(content_uri, ctx=ctx)
+        await asyncio.to_thread(_write_bytes, str(local_path), content)
+        return
+
+    f = await asyncio.to_thread(_open_binary_for_write, local_path)
+    try:
+        for index in range(chunk_count):
+            chunk = await vfs.read_file_bytes(f"{content_uri}/{index}", ctx=ctx)
+            await asyncio.to_thread(f.write, chunk)
+    finally:
+        await asyncio.to_thread(_close_file, f)
+
+
 @dataclass(frozen=True)
 class SharedSource:
     """A validated reference to a shared upload consumed as a SOURCE input."""
@@ -164,9 +200,18 @@ async def materialize_shared_source(
     local_path = local_root / Path(filename).name
     try:
         internal_ctx = RequestContext(user=ctx.user, role=Role.ROOT)
+        chunk_count = int(shared.meta.get("chunk_count") or 0)
         if shared.layout == "session":
             local_path = await download_session_upload(
                 shared.content_uri, local_root, viking_fs=viking_fs, ctx=internal_ctx
+            )
+        elif chunk_count > 0:
+            await copy_shared_upload_to_file(
+                viking_fs,
+                shared.content_uri,
+                local_path,
+                internal_ctx,
+                chunk_count=chunk_count,
             )
         else:
             await viking_fs.read_file_to_path(shared.content_uri, local_path, ctx=internal_ctx)

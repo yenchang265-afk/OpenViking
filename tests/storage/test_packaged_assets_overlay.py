@@ -35,9 +35,10 @@ def _fs(extra: dict[str, bytes] | None = None, *, initialized: bool = True):
 def test_package_has_the_expected_assets():
     rels = {"/".join(rel) for rel in packaged_files()}
 
-    assert len(rels) == 15
+    assert len(rels) == 17
     assert "system/compile/example-skills/daily-report/SKILL.md" in rels
     assert "system/memory/memory_templates/builtin/experimental_memory/profile.yaml" in rels
+    assert "system/semantic/templates/builtin/directory_overview.md.j2" in rels
 
 
 async def test_packaged_assets_stat_and_read_from_the_image():
@@ -103,7 +104,7 @@ async def test_tree_of_system_lists_every_packaged_entry_in_dfs_order():
     assert {f"compile/example-skills/{n}/SKILL.md" for n in SKILL_NAMES} <= set(rels)
     assert rels.index("compile") < rels.index("compile/example-skills")
     assert rels.index("compile/example-skills/daily-report/SKILL.md") < rels.index("memory")
-    assert len([r for r in rels if r.endswith((".md", ".yaml"))]) == 15
+    assert len([r for r in rels if r.endswith((".md", ".yaml"))]) == 16
 
 
 async def test_glob_finds_packaged_and_stored_files_in_order():
@@ -136,7 +137,7 @@ async def test_glob_pages_cover_the_unpaged_result():
         if token is None:
             break
 
-    assert len(full) == 11 and paged == full
+    assert len(full) == 12 and paged == full
 
 
 async def test_glob_sees_virtual_preset_dirs():
@@ -278,7 +279,7 @@ async def test_prune_removes_stored_package_copies_and_keeps_reads_unchanged():
 
     report = await prune_packaged_assets(fs, SYSTEM)
 
-    assert len(report.removed_files) == 14
+    assert len(report.removed_files) == 16
     assert report.kept_files == (f"{SKILLS}/llm-wiki/SKILL.md",)
     assert set(report.removed_dirs) == {
         f"{SKILLS}/daily-report",
@@ -298,7 +299,7 @@ async def test_prune_of_packaged_assets_dry_run_removes_nothing():
 
     report = await prune_packaged_assets(fs, SYSTEM, dry_run=True)
 
-    assert len(report.removed_files) == 15 and len(report.removed_dirs) == 5
+    assert len(report.removed_files) == 17 and len(report.removed_dirs) == 5
     assert fs._client.files == before
 
 
@@ -307,4 +308,4 @@ async def test_prune_of_packaged_assets_needs_an_initialized_account():
 
     report = await prune_packaged_assets(fs, SYSTEM)
 
-    assert report.removed_files == () and len(fs._client.files) == 17
+    assert report.removed_files == () and len(fs._client.files) == 19

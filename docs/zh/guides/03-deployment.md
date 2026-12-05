@@ -6,7 +6,7 @@ OpenViking 以 HTTP 服務執行。安裝服務端之前，先選擇由誰執行
 
 | 服務方式 | 你需要準備什麼 |
 | --- | --- |
-| [BytePlus 託管 OpenViking](27-byteplus-setup.md) | 使用 BytePlus OpenViking 服務地址和 API Key 連線，無需安裝本地服務端。 |
+| [BytePlus 託管 OpenViking](27-byteplus-setup.md) | 使用例項的 API Key 連線。配置嚮導會自動設定服務地址，無需安裝本地服務端。 |
 | [火山引擎託管 OpenViking](https://www.volcengine.com/product/openviking-service?utm_source=opensource_docs&utm_medium=referral&utm_campaign=guides_03-deployment) | 在[控制台](https://console.volcengine.com/vikingdb/openviking/region:openviking+cn-beijing?utm_source=opensource_docs&utm_medium=referral&utm_campaign=guides_03-deployment)獲取 API Key，用獨立 CLI 連線，無需本地服務端或模型配置。 |
 | 團隊已有服務或他人部署 | 向管理員獲取服務地址和 user/admin key。 |
 | 自建 OpenViking | 按下文安裝、配置和執行服務端。 |
