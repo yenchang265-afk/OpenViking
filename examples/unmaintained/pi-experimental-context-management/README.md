@@ -6,7 +6,7 @@
 
 ## What this is
 
-A fork of [`examples/pi-coding-agent-extension`](../pi-coding-agent-extension)
+A fork of [`examples/pi-coding-agent-extension`](../../pi-coding-agent-extension)
 in which takeover mode is replaced by **agent-managed context windows** — a
 pi-side take on Codex's `features.context_management.experimental_mode`.
 
@@ -168,8 +168,8 @@ its own `.gitignore` with `!lib/` instead of adding another exception there.
 ## Links
 
 - [CONTEXT-WINDOW.md](./CONTEXT-WINDOW.md) — design, prompts, failure matrix
-- [examples/pi-coding-agent-extension](../pi-coding-agent-extension) — the
+- [examples/pi-coding-agent-extension](../../pi-coding-agent-extension) — the
   stable extension this forks
-- [docs/en/agent-integrations/11-pi.md](../../docs/en/agent-integrations/11-pi.md)
-  · [docs/zh/agent-integrations/11-pi.md](../../docs/zh/agent-integrations/11-pi.md)
+- [docs/en/agent-integrations/11-pi.md](../../../docs/en/agent-integrations/11-pi.md)
+  · [docs/zh/agent-integrations/11-pi.md](../../../docs/zh/agent-integrations/11-pi.md)
   — the pi integration docs for the stable extension; they do not cover this one

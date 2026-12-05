@@ -616,6 +616,7 @@ def iter_queue_works(
         connection.row_factory = sqlite3.Row
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(queue_messages)")}
         predicate = " WHERE status IN ('pending', 'processing')" if "status" in columns else ""
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- predicate is a constant
         for raw in connection.execute(f"SELECT * FROM queue_messages{predicate} ORDER BY id"):
             row = dict(raw)
             if queue_filter is not None and row["queue_name"] not in queue_filter:

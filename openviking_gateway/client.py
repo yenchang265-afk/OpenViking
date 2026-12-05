@@ -10,7 +10,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from importlib.resources import files
+from importlib.resources import files  # nosemgrep: python37-compatibility-importlib2
 
 import aiohttp
 from packaging.version import InvalidVersion, Version

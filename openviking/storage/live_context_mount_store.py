@@ -164,6 +164,7 @@ class LiveContextMountStore:
             conditions.append("tool_name = ?")
             parameters.append(tool_name)
         with self._database() as connection:
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- constant SQL fragments; values bound as ?
             rows = connection.execute(
                 f"SELECT {_RECORD_COLUMNS} FROM live_context_nodes WHERE "
                 + " AND ".join(conditions)
@@ -175,6 +176,7 @@ class LiveContextMountStore:
     async def upsert(self, record: LiveContextMountRecord, ctx: RequestContext) -> None:
         await self.initialize()
         with self._mutation(record.node_uri) as connection:
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- constant statement; values bound as ?
             connection.execute(_UPSERT, (ctx.account_id, *astuple(record)))
 
     @staticmethod
@@ -193,6 +195,7 @@ class LiveContextMountStore:
             return
         condition, parameters = self._scope(uri, recursive)
         with self._mutation(uri) as connection:
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- condition comes from _scope constants; values bound as ?
             connection.execute(
                 f"DELETE FROM live_context_nodes WHERE account_id = ? AND ({condition})",
                 [ctx.account_id, *parameters],

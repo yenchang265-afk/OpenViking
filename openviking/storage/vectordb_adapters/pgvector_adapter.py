@@ -509,6 +509,7 @@ class PgvectorCollectionAdapter(OpenGaussCollectionAdapter):
         if row:
             if not all(row[1:]):
                 raise FailedPreconditionError("filtered_knn function/schema permissions missing")
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- identifiers validated by _quote_identifier
             cursor.execute(f"SELECT {_quote_identifier(row[0])}.ov_filtered_knn_version()")
             if cursor.fetchone()[0] == 1:
                 return row[0]
