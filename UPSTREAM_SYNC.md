@@ -42,8 +42,8 @@ Git may reuse conflict resolutions, but they still need review and staging.
   The provider-removal commit explicitly left wizard and bot registry references
   for follow-up. Investigate relevant changes rather than deleting all matches.
 
-Last documented upstream sync: branch `sync/upstream-20261125-133836`, through
-upstream `a4b083e` (previous: branch `sync/upstream-20261118-155451`, through `989e6c7`).
+Last documented upstream sync: branch `claude/youthful-wright-meyq38`, through
+upstream `2b68740` (previous: branch `sync/upstream-20261125-133836`, through `a4b083e`).
 Confirm ancestry with Git; update this note after each accepted sync.
 
 - The single-provider `cache` shape (`{"backend"|"provider": ..., "params": ...}`) keeps
@@ -77,6 +77,25 @@ Confirm ancestry with Git; update this note after each accepted sync.
 - In-server Compile ports upstream's recovery proof (`completion_status`,
   `recovery_proof`, `verify_recovery_sources`; `OVClient.git_show_bytes` reads snapshot
   blobs) and Compile image normalization (`media.read_image(for_compile=True)`).
+- Compile stays pinned at upstream `a4b083e` (`openviking/compile/UPSTREAM.json`).
+  Upstream `f04ea42d` (VikingBot conversation resume and the simple-executor rewrite)
+  is not ported, and neither are one-off `owner_user_id` delegation or session-id
+  resume. Their upstream tests carry `_FORK_SKIP`. The Configuration API, including
+  owner-or-executor `update_config`, follows upstream.
+- Item Search (`as_item`, `search_as_item`) needs a commercial VikingDB backend, so
+  the fork refuses it (`supports_item_search = False`). Keep the VikingDB Item
+  catalog modules removed. The plumbing stays so the API shape matches upstream.
+- The VikingDB embedding STS `session_token` and the BytePlus VikingDB guide
+  (`guides/28-byteplus-vikingdb`) stay removed.
+- Shared uploads keep the fork's single streamed object. Upstream's chunked layout
+  is read when `meta.chunk_count > 0`.
+- Upstream's semantic executor treats `file_abstracts` as cached L2 summaries and skips
+  those files. Skill ingest (`generation_trigger="skill_ingest"`) passes SKILL.md header
+  summaries there instead, so the executor still indexes those files and only skips
+  the LLM call.
+- Packaged system assets with Chinese text, including upstream's
+  `semantic/templates/builtin/*`, are converted to zh-TW like the docs. Regenerate
+  `system_assets/manifest.json` after changing any asset.
 - Usage/audit storage supports the fork's `mysql` backend next to upstream's `postgres`;
   the queue observer keeps the fork's per-context `active_errors` alongside upstream's
   per-account scoping.

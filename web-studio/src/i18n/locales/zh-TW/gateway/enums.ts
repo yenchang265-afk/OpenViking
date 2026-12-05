@@ -165,6 +165,12 @@ const enums = {
         '流式回覆無法解析，這條回覆沒有儲存到 Business Context Platform。客戶端不受影響。',
       action: '偶爾出現無需處理；頻繁出現時再排查。',
     },
+    compaction_failed: {
+      label: '壓縮失敗',
+      explanation:
+        '壓縮沒能把上下文降下來。通常是摘要失敗，或因最近一次失敗而跳過，於是傳送了完整歷史。',
+      action: '在請求詳情中檢視原因。失敗 60 秒後閘道器會再次嘗試。',
+    },
     revocation_check_unavailable: {
       label: '金鑰未校驗',
       explanation:

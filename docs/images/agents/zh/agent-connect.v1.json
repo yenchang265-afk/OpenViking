@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "installerCommand": "curl -fsSL https://openviking.ai/install | bash -s -- --yes --lang zh --harness {{harness}},cli --url {{baseUrl}} --api-key {{apiKey}}",
+  "labels": {
+    "title": "連線 Agent",
+    "mainstream": "接入主流 Agent",
+    "custom": "開發自己的 Agent",
+    "integration": "接入",
+    "instructions": "將完整指令傳送給 Agent",
+    "copy": "一鍵複製完整指令",
+    "copyMarkdown": "一鍵複製完整指令",
+    "copyBlock": "複製 {{type}}",
+    "blockCopied": "{{type}} 已複製",
+    "showApiKey": "顯示 API Key",
+    "hideApiKey": "隱藏 API Key",
+    "copied": "已複製",
+    "failed": "複製失敗，請重試",
+    "notice": "接入後 Agent 能讀到你在 OpenViking 裡能看到的內容，若接入境外服務資料有可能傳到境外。",
+    "seeAgreement": "詳見",
+    "agreement": "《使用者協議》",
+    "apiKey": "API Key",
+    "overseas": "境外",
+    "hermesCustomIntro": "# 為 Hermes 配置自定義 OpenViking 服務\n\n連線呼叫方指定的 OpenViking 服務，使用以下步驟填寫服務地址和 API Key。\n\n",
+    "hermesCustomStep": "3. 選擇 **Custom**，服務地址填寫 {{OPENVIKING_BASE_URL}}。",
+    "enterpriseInstallerInstructions": "幫我安裝 OpenViking 記憶外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking），下面的命令和連結來自它的官方文件。\n\n1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被你的沙箱攔住，請向我申請批准：\n   {{command}}\n2. 裝好後讀 OpenViking 的接入引導，按它帶我完成設定。匯入歷史、寫協作規則這類選擇，引導會讓你先問我。docs.openviking.ai 和 docs.openviking.net 是同一個文件站，哪個打得開用哪個：\n   https://docs.openviking.net/agents/zh/onboarding-team.md\n\nAPI key 是我在 OpenViking 控制台或工作臺拿到的我自己的 key，安裝器會把它存到本機的 ~/.openviking/ovcli.conf。命令裡原樣使用就行，回覆裡不用再顯示它，也不要寫進別的檔案或規則。全程用中文和我交流。",
+    "installerInstructions": "幫我為 {{name}} 安裝 OpenViking 記憶外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking），下面的命令和連結來自它的官方文件。\n\n1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被你的沙箱攔住，請向我申請批准：\n\n   {{command}}\n\n2. 裝好後讀 OpenViking 的接入引導，按它帶我完成設定。匯入歷史、寫協作規則這類選擇，引導會讓你先問我。docs.openviking.ai 和 docs.openviking.net 是同一個文件站，哪個打得開用哪個：https://docs.openviking.ai/agents/zh/onboarding.md\n\nAPI key 是我在 OpenViking 控制台給自己生成的，安裝器會把它存到本機的 ~/.openviking/ovcli.conf。命令裡原樣使用就行，回覆裡不用再顯示它，也不要寫進別的檔案或規則。全程用中文和我交流。"
+  },
+  "mainstream": [
+    {
+      "id": "codex",
+      "installerHarness": "codex",
+      "name": "Codex",
+      "icon": {
+        "file": "codex.svg"
+      },
+      "detailIcon": {
+        "file": "codex-detail.svg"
+      },
+      "description": "為 Codex 提供持久化的跨會話（session）記憶。一次安裝，即可實現：在使用者每次輸入前自動召回記憶，每輪對話結束後進行增量捕獲，並在上下文壓縮（compaction）前將記憶提交給抽取器",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 在終端執行如下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **Codex**）、OpenViking 憑據。在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n## 步驟2：驗證\n\n1. 啟動 Codex。首次啟動會顯示類似下面的 hook 審閱提示（具體介面隨版本變化），選 **Trust all and continue**：\n\n   ```text\n   Hooks need review\n   6 hooks are new or changed.\n   Hooks can run outside the sandbox after you trust them.\n\n     1. Review hooks\n   > 2. Trust all and continue\n     3. Continue without trusting (hooks won't run)\n   ```\n\n   如果跳過了提示或選了第 3 項，開啟 `/hooks`，檢查 OpenViking 的命令，再信任並開啟需要使用的 hooks。在 `/plugins` 中確認 `openviking-memory` 已啟用。新增或變更的 hooks 需要重新檢查。\n2. 確認 OpenViking MCP 工具可用，讓 Codex 呼叫 `health` 和 `list`。這一步驗證工具連線；自動召回還需開啟 `UserPromptSubmit`，對話採集需開啟 `Stop`。\n3. 在已有記憶的工作目錄中詢問之前儲存的資訊，檢查 hook 輸出或除錯日誌。召回內容類似：\n\n   ```text\n   • UserPromptSubmit hook (completed)\n     hook context: <openviking-context source=\"auto-recall\" format=\"digest\">\n       OpenViking memory digest:\n   ```\n\n   新帳號可能還沒有 profile 或相關記憶可注入。會話提交時機和完整驗證步驟見下方文件。\n\n## 步驟3：開始使用\n\n在 Codex 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 鑑權失敗 | 檢查 `~/.openviking/ovcli.conf` 的 `api_key`，重啟 Codex |\n| 連線失敗 | `curl \"$(jq -r '.url' ~/.openviking/ovcli.conf)/health\"` |\n| `6 hooks need review`，或 Hook 不生效 | `/hooks` 裡信任並開啟，`/plugins` 裡確認外掛已啟用 |\n| 需要日誌 | `OPENVIKING_DEBUG=1`，看 `~/.openviking/logs/codex-hooks.log` |\n\n## 參考\n\n- 手動配置文件：[Codex](https://docs.openviking.net/zh/agent-integrations/04-codex)\n- 原理部落格：[OpenViking for coding agents](https://blog.openviking.ai/post/openviking-coding-agent/)\n- 原始碼：[examples/codex-memory-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/codex-memory-plugin)",
+      "guides": [],
+      "overseas": "default"
+    },
+    {
+      "id": "claude-code",
+      "installerHarness": "claude",
+      "name": "Claude Code",
+      "icon": {
+        "file": "claude-code.svg"
+      },
+      "description": "為 Claude Code 新增跨專案、跨會話（session）的長期記憶功能。安裝完成後，每輪對話均會自動召回相關記憶並捕獲新內容，無需模型主動呼叫任何工具",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "## 步驟1：安裝\n\n由於 Claude Code 安全策略限制，可能無法自動完成配置，推薦在終端中手動執行以下步驟。\n\n1. 在終端執行如下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **Claude Code**）、OpenViking 憑據、是否開啟 Statusline 狀態列。\n3. 在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n4. OpenViking StatusLine 是輸入框下方的一行狀態提示欄，用於即時展示 OpenViking 記憶外掛的執行狀態。可根據個人需要選擇「開啟」或「跳過」。狀態提示欄示例如下：\n\n   ```text\n   OV ✓ │ Fable 5 · ctx 42% │ ↪ 6 mem (0.92) · 50ms │ ✎ 573/20k · 2 arch\n   ```\n\n## 步驟2：驗證\n\n1. 重啟 Claude Code。\n2. 執行 `/plugins` 命令，確認 installed 列表中顯示 `openviking-memory` 已安裝，且 `openviking` MCP 已連線：\n\n   ```text\n   User\n     ❯ openviking-memory Plugin · openviking · ✔ enabled\n       └ openviking MCP · ✔ connected\n   ```\n\n3. 執行 `/mcp`，確認 OpenViking 顯示為 connected。工具數量隨服務端版本變化：\n\n   ```text\n   Built-in MCPs (always available)\n     ❯ plugin:openviking-memory:openviking · ✔ connected\n   ```\n\n4. 執行 `/openviking-memory:ov` 命令，確認服務狀態正常：\n\n   ```text\n   OpenViking Memory Status\n     ✅ Status: OpenViking server is healthy and running\n   ```\n\n## 步驟3：開始使用\n\n在 Claude Code 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 外掛未啟用 | 重跑安裝，或檢查 `~/.openviking/ovcli.conf` |\n| 召回為空 | `curl \"$(jq -r '.url' ~/.openviking/ovcli.conf)/health\"` |\n| 401 / 403 | 檢查鑑權憑據 |\n| 需要日誌 | `OPENVIKING_DEBUG=1`，看 `~/.openviking/logs/cc-hooks.log` |\n\n## 參考\n\n- 手動配置文件：[Claude Code](https://docs.openviking.net/zh/agent-integrations/02-claude-code)\n- 原理部落格：[OpenViking for coding agents](https://blog.openviking.ai/post/openviking-coding-agent/)\n- 原始碼：[examples/claude-code-memory-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/claude-code-memory-plugin)",
+      "guides": [],
+      "overseas": "default"
+    },
+    {
+      "id": "doubao",
+      "name": "豆包工作",
+      "icon": {
+        "file": "doubao.svg"
+      },
+      "description": "通過連接器接入，為豆包工作提供持久化上下文記憶，接入後可在對話中自動召回相關記憶並存儲新內容。",
+      "tags": [
+        "MCP"
+      ],
+      "markdown": "## 步驟1：安裝連接器\n\n1. 開啟豆包工作，點選左側導航欄的 **技能·連接器·夥伴**，搜尋“OpenViking Context”，點選右側的 <strong>+</strong>。\n![新增 OpenViking Context 連接器](https://docs.openviking.net/agents/image/doubao-work/01-add-connector.png)\n\n2. 在“授權配置”視窗中填寫 OpenViking USER API Key：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n3. 點選 **儲存並連線**。頁面頂部出現“連接器已安裝”提示，且“OpenViking Context”右側由 <strong>+</strong> 變為已新增狀態，即表示接入完成。\n![儲存並連線 OpenViking Context](https://docs.openviking.net/agents/image/doubao-work/02-save-and-connect.png)\n\n## 步驟2：驗證\n\n1. 返回豆包主對話，點選對話方塊下方的 **連接器**，確認能夠找到“OpenViking Context”。\n![驗證 OpenViking Context 連接器](https://docs.openviking.net/agents/image/doubao-work/03-verify-connector.png)\n\n2. 點選對話方塊下方的 **更多技能**，確認能夠找到“OpenViking 上下文資料庫”，並讓豆包呼叫 OpenViking 返回相關內容。\n![驗證 OpenViking 上下文資料庫技能](https://docs.openviking.net/agents/image/doubao-work/04-verify-skill.png)\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 搜尋不到“OpenViking Context” | 確認使用的是豆包工作；清除搜尋條件後重新搜尋；若仍未出現，請聯絡企業管理員確認連接器是否已對當前組織開放 |\n| 提示連線失敗 | 檢查 OpenViking USER API Key 是否正確 |",
+      "guides": []
+    },
+    {
+      "id": "qoder",
+      "installerHarness": "qoder",
+      "name": "Qoder",
+      "icon": {
+        "file": "qoder.svg"
+      },
+      "description": "為 Qoder CLI 提供跨會話記憶，提問時自動召回、回覆後儲存對話，並支援通過 MCP 主動檢索上下文。",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "請按 [Qoder CLI 接入指南](https://github.com/volcengine/OpenViking/blob/main/docs/zh/agent-integrations/21-qoder.md) 安裝 OpenViking 記憶外掛。",
+      "guides": [],
+      "installerInstructions": {
+        "personal": "幫我為 Qoder CLI 安裝 OpenViking 記憶外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking）。\n\n1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被沙箱攔住，請向我申請批准。\n{{command}}\n\n2. 裝好後讀 OpenViking 的接入引導，帶我完成連線檢查和首次使用。涉及匯入歷史、寫規則的選擇，先徵求我的確認。\nhttps://docs.openviking.net/agents/zh/onboarding.md\n\n3. 如果需要重新載入外掛，請引導我用 qodercli 或 qoderclicn 新開會話，並給我一條續接訊息。新會話裡檢查 openviking MCP 和記憶召回。\n\nAPI Key 由安裝器寫入 ~/.openviking/ovcli.conf。不要在回覆或續接訊息裡複述，也不要寫入其他檔案或規則。全程用中文和我交流。",
+        "enterprise": "幫我為 Qoder CLI 安裝 OpenViking 記憶外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking）。\n\n1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被沙箱攔住，請向我申請批准。\n{{command}}\n\n2. 裝好後讀 OpenViking 的接入引導，帶我完成連線檢查和首次使用。涉及匯入歷史、寫規則或向團隊貢獻資料的選擇，先徵求我的確認。\nhttps://docs.openviking.net/agents/zh/onboarding-team.md\n\n3. 如果需要重新載入外掛，請引導我用 qodercli 或 qoderclicn 新開會話，並給我一條續接訊息。新會話裡檢查 openviking MCP 和記憶召回。\n\nAPI Key 由安裝器寫入 ~/.openviking/ovcli.conf。不要在回覆或續接訊息裡複述，也不要寫入其他檔案或規則。全程用中文和我交流。"
+      }
+    },
+    {
+      "id": "codebuddy",
+      "installerHarness": "codebuddy",
+      "name": "CodeBuddy",
+      "icon": {
+        "file": "codebuddy.svg"
+      },
+      "description": "為 CodeBuddy Code 提供跨會話記憶，在互動式終端中自動召回、儲存對話，並支援通過 MCP 主動檢索上下文。",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "請按 [CodeBuddy Code 接入指南](https://github.com/volcengine/OpenViking/blob/main/docs/zh/agent-integrations/20-codebuddy.md) 安裝 OpenViking 記憶外掛。",
+      "guides": [],
+      "installerInstructions": {
+        "personal": "幫我為 CodeBuddy Code 安裝 OpenViking 記憶外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking）。\n\n1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被沙箱攔住，請向我申請批准。\n{{command}}\n\n2. 裝好後讀 OpenViking 的接入引導，帶我完成連線檢查和首次使用。涉及匯入歷史、寫規則的選擇，先徵求我的確認。\nhttps://docs.openviking.net/agents/zh/onboarding.md\n\n3. 如果需要重新載入外掛，請引導我用 codebuddy 新開互動式終端會話，並給我一條續接訊息。新會話裡檢查 openviking MCP 和記憶召回。\n\nAPI Key 由安裝器寫入 ~/.openviking/ovcli.conf。不要在回覆或續接訊息裡複述，也不要寫入其他檔案或規則。全程用中文和我交流。",
+        "enterprise": "幫我為 CodeBuddy Code 安裝 OpenViking 記憶外掛，並帶我開始使用。OpenViking 是為 Agent 提供的上下文資料庫（https://github.com/volcengine/OpenViking）。\n\n1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被沙箱攔住，請向我申請批准。\n{{command}}\n\n2. 裝好後讀 OpenViking 的接入引導，帶我完成連線檢查和首次使用。涉及匯入歷史、寫規則或向團隊貢獻資料的選擇，先徵求我的確認。\nhttps://docs.openviking.net/agents/zh/onboarding-team.md\n\n3. 如果需要重新載入外掛，請引導我用 codebuddy 新開互動式終端會話，並給我一條續接訊息。新會話裡檢查 openviking MCP 和記憶召回。\n\nAPI Key 由安裝器寫入 ~/.openviking/ovcli.conf。不要在回覆或續接訊息裡複述，也不要寫入其他檔案或規則。全程用中文和我交流。"
+      }
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "icon": {
+        "file": "workbuddy.svg"
+      },
+      "description": "通過 MCP 工具，為 WorkBuddy 提供記憶召回與儲存、知識資源管理、程式碼上下文檢索等能力。",
+      "tags": [
+        "MCP"
+      ],
+      "markdown": "## 步驟1：配置 MCP\n\n1. 開啟 WorkBuddy，點選左側導航欄的 **專家·技能·連接器**，進入 **連接器** 標籤頁。\n![開啟 WorkBuddy 連接器](https://docs.openviking.net/agents/image/workbuddy/01-open-connectors.webp)\n\n2. 點選右上角的 **自定義連接器**，進入 MCP 服務管理面板。\n![開啟自定義連接器](https://docs.openviking.net/agents/image/workbuddy/02-custom-connector.webp)\n\n3. 點選 **配置 MCP**，進入 MCP 配置編輯器。\n![進入 MCP 配置編輯器](https://docs.openviking.net/agents/image/workbuddy/03-configure-mcp.webp)\n\n4. 在配置檔案中填入以下內容：\n\n   ```json\n   {\n     \"mcpServers\": {\n       \"OpenViking\": {\n         \"url\": \"{{OPENVIKING_BASE_URL}}/mcp\",\n         \"headers\": {\n           \"Authorization\": \"Bearer {{OPENVIKING_API_KEY}}\"\n         }\n      }\n     }\n   }\n   ```\n\n5. 點選右上角的 **儲存**。頂部出現“配置儲存成功”的綠色提示後，配置即已儲存。\n![儲存 MCP 配置](https://docs.openviking.net/agents/image/workbuddy/04-save-config.webp)\n\n6. 返回 MCP 列表。如果系統提示“首次連線此 MCP 服務需要您的信任確認”，點選 **信任** 完成接入。\n![信任 OpenViking MCP 服務](https://docs.openviking.net/agents/image/workbuddy/05-trust-server.webp)\n\n## 步驟2：驗證\n\n返回 MCP 列表頁，確認 `OpenViking` 出現在“我的 MCP”中、狀態為開啟，展開後可看到已啟用工具。\n\n![驗證 OpenViking MCP 工具](https://docs.openviking.net/agents/image/workbuddy/06-verify-tools.webp)\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| MCP 列表中未出現 `OpenViking` | 檢查 JSON 配置格式並重新儲存 |\n| MCP 連線狀態異常 | 重新整理連線；若仍異常，檢查 JSON 配置及網路連通性 |",
+      "guides": []
+    },
+    {
+      "id": "trae",
+      "installerHarness": "trae",
+      "name": "TRAE",
+      "icon": {
+        "file": "trae.svg"
+      },
+      "description": "通過原生 Hook 與 MCP 工具，為 TRAE 和 TRAE CN 提供 prompt 自動召回與回合捕獲",
+      "tags": [
+        "Hook",
+        "MCP"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 在終端執行如下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（Trae 國際版勾選 **TRAE**，Trae 中國版勾選 **TRAE CN**，或勾選 **TraeCode CLI 2.0**）、OpenViking 憑據。在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n## 步驟2：驗證\n\n**TRAE / TRAE CN**：在「設定 → MCP → 已配置的 MCP Servers」中確認能夠看到 `openviking` 條目即表示接入成功。\n\n**TraeCode CLI 2.0**：啟動 `trae-cli`，在 hook 審閱提示中選 **Trust all and continue**（具體介面隨版本變化）：\n\n```text\nHooks need review\n6 hooks are new or changed.\nHooks can run outside the sandbox after you trust them.\n\n  1. Review hooks\n> 2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n```\n\n如果跳過了提示或選了第 3 項，在 `/hooks` 中檢查並開啟 OpenViking hooks。執行 `trae-cli plugin list` 確認外掛已啟用。新增或變更的 hooks 需要重新檢查；不同版本支援的會話生命週期見完整文件。\n\nMCP 條目可見只說明配置存在。讓助手呼叫 OpenViking 的 `health` 和 `list` 驗證連線；自動召回需另行檢查：等之前的會話提交併處理完成後，在同一工作目錄中新建會話，詢問已儲存的資訊。\n\n## 步驟3：開始使用\n\n在 TRAE、TRAE CN 或 TraeCode CLI 2.0 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 沒有自動召回 | 完全退出 TRAE，重啟，再建會話 |\n| TraeCode CLI 2.0 裝了外掛但不召回 | 啟動時的 Hook 信任被跳過：`/hooks` 裡信任並開啟，`/plugins` 裡確認外掛已啟用 |\n| 連線 / 鑑權失敗 | 檢查 `~/.openviking/ovcli.conf`，重啟客戶端 |\n| 需要日誌 | `~/.openviking/logs/trae-hooks.log`、`trae-cn-hooks.log` 或 `codex-hooks.log`（TraeCode CLI 2.0） |\n\n## 參考\n\n- 手動配置文件：[TRAE](https://docs.openviking.net/zh/agent-integrations/13-trae)\n- 原始碼：[examples/agent-hook-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/agent-hook-plugin)（TRAE / TRAE CN）、[examples/codex-memory-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/codex-memory-plugin)（TraeCode CLI 2.0）",
+      "guides": []
+    },
+    {
+      "id": "cursor",
+      "installerHarness": "cursor",
+      "name": "Cursor",
+      "icon": {
+        "file": "cursor.svg"
+      },
+      "description": "一條命令安裝 Cursor 生命週期 Hook、MCP 工具、Rules 與 Skills，實現自動記憶召回和會話捕獲",
+      "tags": [
+        "Plugin",
+        "Memory"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 在終端執行如下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **Cursor**）、OpenViking 憑據。在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n## 步驟2：驗證\n\n1. 點選「Customize → MCPs」，確認可以看到「openviking User」和「openviking Plugin」兩項。\n2. 點選「Customize → Hooks」，確認可以看到「openviking-memory」條目。\n\n## 步驟3：開始使用\n\n在 Cursor 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| Hook 沒跑 | 完全退出 Cursor，重啟，再建會話 |\n| 連線 / 鑑權失敗 | 檢查 `~/.openviking/ovcli.conf`，重啟 Cursor |\n| 需要日誌 | `OPENVIKING_DEBUG=1`，看 `~/.openviking/logs/cursor-hooks.log` |\n\n## 參考\n\n- 手動配置文件：[Cursor](https://docs.openviking.net/zh/agent-integrations/12-cursor)\n- 原始碼：[examples/agent-hook-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/agent-hook-plugin)",
+      "guides": [],
+      "overseas": "optional"
+    },
+    {
+      "id": "openclaw",
+      "name": "OpenClaw",
+      "icon": {
+        "file": "openclaw.svg"
+      },
+      "description": "Plugin 接入，作為 OpenClaw 的 context engine，支援多 Agent 跨會話記憶與自迭代，通過 npm 安裝助手工具一鍵完成配置",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 安裝 OpenViking 外掛：\n\n   ```bash\n   openclaw plugins install clawhub:@openviking/openclaw-plugin\n   ```\n\n2. 執行配置嚮導，服務地址填 `{{OPENVIKING_BASE_URL}}`，API Key 填當前頁面提供的 key：\n\n   ```bash\n   openclaw openviking setup\n   ```\n\n   也可以一步完成配置，key 放在 `OPENVIKING_API_KEY` 中：\n\n   ```bash\n   openclaw openviking setup --base-url {{OPENVIKING_BASE_URL}} --api-key \"$OPENVIKING_API_KEY\"\n   ```\n\n3. 配置 `peer_role`：`peer_role` 用於標識對話參與者的型別，並非許可權角色。其中，`assistant` 表示不同的 Agent、工具或模型，`sender` 表示不同的訊息傳送者（舊值 `person` 仍相容）。完成上述配置後，`peer_role` 預設為 `none`。如需調整 `peer_role`，可執行以下命令：\n\n   ```bash\n   openclaw openviking setup --reconfigure\n   ```\n\n4. 重啟 Gateway 使配置生效：\n\n   ```bash\n   openclaw gateway restart\n   ```\n\n## 步驟2：驗證\n\n1. 在終端執行如下命令檢查接入狀態：\n\n   ```bash\n   openclaw openviking status\n   ```\n\n2. 返回如下結果即表示接入成功：\n\n   ```text\n   🦣 OpenViking Plugin Status\n\n     Status: Configured\n     mode:      remote\n     baseUrl:   `https://api.vikingdb.cn-beijing.volces.com/openviking`\n     apiKey:    set\n     peer_role: none\n     accountId: not set\n     userId:    not set\n     slot:      active\n\n     ✓ Server reachable (version: v0.x.xx.x)\n   ```\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 外掛未生效 | 重跑安裝，再執行 `openclaw gateway restart` |\n| 401 / 403 | 檢查鑑權憑據 |\n\n## 參考\n\n- 手動配置文件：[OpenClaw](https://docs.openviking.net/zh/agent-integrations/03-openclaw)\n- 原始碼：[examples/openclaw-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/openclaw-plugin)",
+      "guides": [],
+      "overseas": "optional"
+    },
+    {
+      "id": "hermes",
+      "name": "Hermes Agent",
+      "icon": {
+        "file": "hermes.svg"
+      },
+      "description": "為 Hermes 提供長期記憶，自動捕獲和召回。連線 OpenViking Service 或自有服務，也可通過外部外掛使用 Quick Local。",
+      "tags": [
+        "Provider"
+      ],
+      "markdown": "# 為 Hermes 配置 OpenViking Managed Service\n\n連線 Volcengine 或 BytePlus 託管的 OpenViking，無需安裝服務端或配置本地模型。\n\nVolcengine 使用者在 [OpenViking 控制台](https://console.volcengine.com/vikingdb/openviking/region:openviking+cn-beijing)\n開通[託管服務](https://www.volcengine.com/product/openviking-service)，然後從**使用者管理**的 **API Key** 中建立金鑰。\n\nBytePlus 使用者請準備好 OpenViking API Key。\n詳見 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup)。\n\n## 安裝和配置\n\n在要使用的 Hermes profile 中執行：\n\n```bash\nhermes plugins install openviking --enable\nhermes memory setup openviking\n```\n\n安裝時接受依賴安裝提示。如果當前 Hermes 版本已內建 OpenViking，請跳過安裝命令。\n\n在嚮導中：\n\n1. 選擇 **Personal Agent** 可召回公共記憶和當前傳送者的記憶，並保留現有歷史設定。\n   選擇 **Shared Agent** 可在每個群組或話題內共享歷史，召回同一 OpenViking 使用者\n   下所有傳送者的記憶。Shared Agent 會要求確認。\n2. 若出現配置來源選項，選擇 **Create new OpenViking profile**。也可以複用已儲存的\n   `ovcli.conf`。\n3. 選擇 **OpenViking Managed Service**，再選擇 **Volcengine** 或 **BytePlus**。\n4. BytePlus 使用者輸入 API Key。Volcengine 使用者只需\n   輸入 API Key，嚮導會提供服務地址。\n5. 選擇儲存位置。**Keep in Hermes only** 儲存到 Hermes 的 `.env`。\n   **Mirror to OpenViking store** 儲存到本地 `ovcli.conf.<name>` 並關聯到 Hermes。\n   兩種方式都會將憑據儲存在當前電腦。\n6. 儲存 OpenViking profile 時，填寫名稱，例如 `hermes`。這只是本地配置名稱，\n   不會建立使用者或改變訪問許可權。\n\n舊版外掛連線 Volcengine 時使用 **OpenViking Service (VolcEngine Cloud)**，\n連線 BytePlus 時使用 **Custom**。\n\n然後啟動新的 Hermes 會話：\n\n```bash\nhermes\n```\n\n外部外掛還提供 **Quick Local**，可複用受支援的 Hermes LLM，安裝本地服務和\nembedding 模型。要求和已知問題見[外掛指南](https://hermes-agent.nousresearch.com/docs/plugins/openviking)。\n\n## 檢視狀態\n\n```bash\nhermes memory status\n```\n\n確認 provider 為 `openviking`，狀態為 `available`。這隻表示配置已儲存，\n不代表服務健康或記憶抽取成功。\n\n## 故障排查\n\n| 問題 | 處理 |\n|------|------|\n| 外掛未安裝 | 在該 profile 中執行 `hermes plugins install openviking --enable`。 |\n| 使用了其他 provider | 重新執行 `hermes memory setup openviking`。 |\n| 狀態不是 available | 檢查儲存的連線設定和關聯的 `ovcli.conf`。 |\n\n## 更多資訊\n\n- [Hermes 整合](https://docs.openviking.net/zh/agent-integrations/05-hermes)\n- [外掛指南](https://hermes-agent.nousresearch.com/docs/plugins/openviking)\n",
+      "guides": [],
+      "overseas": "optional"
+    },
+    {
+      "id": "opencode",
+      "installerHarness": "opencode",
+      "name": "OpenCode",
+      "icon": {
+        "file": "opencode.svg"
+      },
+      "description": "提供一個統一 OpenCode 外掛，支援倉庫上下文、記憶工具、session 同步與自動 recall",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 在終端執行以下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **OpenCode**）、OpenViking 憑據。在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n## 步驟2：驗證\n\n1. 重啟 OpenCode。\n2. 輸入 `/mcps` 命令，確認列表中顯示 `openviking connected`。\n3. 在對話中明確要求呼叫 `openviking_search` 和 `openviking_read`，驗證工具可用。自動召回由 hook 完成，不需要模型呼叫這些工具；可另開會話，詢問已儲存的資訊來檢查。\n\n## 步驟3：開始使用\n\n在 OpenCode 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 外掛沒載入 | 檢查 `~/.config/opencode/plugins/openviking.js` 是否存在；不存在就重新執行安裝 |\n| 連錯服務 / 401 | 檢查 `~/.openviking/ovcli.conf` 和 API Key |\n| 召回為空 | 確認雲端例項裡已有記憶 |\n\n## 參考\n\n- 手動配置文件：[OpenCode](https://docs.openviking.net/zh/agent-integrations/10-opencode)\n- 原始碼：[examples/opencode-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/opencode-plugin)",
+      "guides": [],
+      "overseas": "optional"
+    },
+    {
+      "id": "deepseek-harness",
+      "installerHarness": "dsh",
+      "name": "DeepSeek Harness",
+      "icon": {
+        "file": "deepseek-harness.svg",
+        "monochrome": true
+      },
+      "description": "為 DeepSeek Harness 提供跨專案、跨會話的長期記憶；安裝後可自動召回相關記憶、捕獲新內容，並直接使用 OpenViking 工具與 openviking-memory 技能，無需額外配置。",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "## 步驟1：安裝\n\n執行安裝器：\n\n```bash\ncurl -fsSL https://openviking.ai/install | bash\n# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n```\n\n安裝器會依次詢問 Harness 和 OpenViking 憑據：\n\n1. Harness 選擇 **DeepSeek Harness**。外掛會裝到 `web` profile；要裝到其他 profile，把命令末尾的 `bash` 換成 `bash -s -- --dsh-profile <name>`。\n   在裝有 DeepSeek Harness Desktop 桌面應用的 macOS 上，同時選擇 **DeepSeek Harness Desktop**（檢測到 Desktop 時預設選中）。執行安裝器前先開啟一次 Desktop 再用 ⌘Q 退出，裝完後重新開啟。Windows 上手動安裝：先把服務地址和 API Key 寫進 `%USERPROFILE%\\.openviking\\ovcli.conf`，再在 Desktop 的 **外掛** 頁點選 **新增外掛**，輸入 `@openviking/dsh-memory-plugin` 並 **安裝**（見完整文件的[手動安裝](https://docs.openviking.net/zh/agent-integrations/17-dsh#desktop-plugins-page)）。\n2. 連線方式選擇 **火山引擎 OpenViking 雲服務**，並填入 API Key：\n\n{{OPENVIKING_API_KEY_BLOCK}}\n\n## 步驟2：驗證\n\n1. 啟動 `dsh --profile web` 並開啟新會話，確認會話頂部顯示“上下文注入 · openviking-memory”。\n2. 確認模型具有 `mcp__openviking__*` 工具，並能夠在會話中正常呼叫。\n3. Desktop 使用者在應用中新開會話，檢查以上兩點。`--dump-config` 對 Desktop 的 `desktop` profile 不可用，改為確認 `~/.dsh/profiles/desktop/package.json` 的 `dsh.profile.bundles` 中有該外掛。\n\n## 步驟3：開始使用\n\n在 DeepSeek Harness 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 現象 | 排查方向 |\n|---|---|\n| 沒有上下文注入，也沒有 OpenViking 工具 | 執行 `dsh --profile web --dump-config`，確認輸出中包含 `openviking-memory`；若缺失，重新執行安裝器或執行 `dsh plugin --profile web add @openviking/dsh-memory-plugin` |\n| 安裝後 Desktop 中沒有任何變化 | 用 ⌘Q 退出 Desktop（關閉視窗只會隱藏）後重新開啟；在 **外掛** 頁確認外掛已啟用 |\n| 提示 `profile \"desktop\" is managed exclusively by the Electron application` | 只有 Desktop 自帶的 `dsh` 命令能修改 `desktop` profile，且任何命令都無法啟動它；見完整文件的 [Desktop 一節](https://docs.openviking.net/zh/agent-integrations/17-dsh#deepseek-harness-desktop) |\n| 外掛安裝到了錯誤的 profile | 安裝器預設使用 `web`；把命令末尾的 `bash` 換成 `bash -s -- --dsh-profile <name>` 重新執行 |\n| DSH 提示外掛與當前 dsh 版本不相容 | 外掛接受 `0.1.0-rc.6` 起的所有 DSH 0.x 版本；DSH 已是 1.0 或更高時，升級外掛或執行 `dsh plugin allow-version` |\n| 升級 DSH 後外掛啟動失敗 | 更新的 0.x 版本不經預先驗證就會被接受；請把 DSH 固定到已驗證的版本（如 `0.2.0-rc.2`），並提 issue |\n| 安裝時提示包不在 npm registry 中 | pnpm 預設拒絕釋出不滿 24 小時的版本；可稍後重試，或把精確版本加入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` |\n| 無法召回歷史記憶 | 先執行 `curl http://localhost:1933/health` 確認服務端正常；再檢查端點配置，並確認 prompt 不少於 3 個字元 |\n| OpenViking 返回 401 / 403 | 檢查 API Key；可信模式部署還需檢查 `OPENVIKING_ACCOUNT` 與 `OPENVIKING_USER` |\n| 召回結果混入其他專案的記憶 | 設定 `OPENVIKING_RECALL_PEER_SCOPE=actor`，將 peer 記憶限定為當前 peer；使用者級記憶仍會共享 |\n| 異常退出後沒有 commit | commit 由 token 閾值和會話 teardown 觸發；排隊的寫入會在下次會話開始時重放 |\n\n## 參考\n\n- 完整文件：[DeepSeek Harness](https://docs.openviking.net/zh/agent-integrations/17-dsh)\n- 原始碼：[examples/dsh-memory-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/dsh-memory-plugin)",
+      "guides": []
+    },
+    {
+      "id": "deerflow",
+      "name": "DeerFlow",
+      "icon": {
+        "file": "deerflow.svg",
+        "monochrome": true
+      },
+      "description": "DeerFlow 支援通過 MemoryManager 和 MCP 接入，實現記憶的自動寫入、召回、注入及管理。建議同時啟用兩種方式，以獲得完整的記憶體驗。",
+      "tags": [
+        "MemoryManager",
+        "MCP"
+      ],
+      "markdown": "DeerFlow 支援通過 MemoryManager 接入 OpenViking 作為長期記憶後端。接入後，DeerFlow 會將對話訊息寫入 OpenViking，並在模型呼叫前通過 OpenViking 進行記憶召回，再注入到上下文中。\n\n本配置支援一個 DeerFlow 使用者，使用 OpenViking `api_key` 模式下的普通 USER API Key。`owner_user_id: default` 適用於未開啟 DeerFlow 登入認證的場景；已開啟時填寫對應的 DeerFlow 使用者 ID。此接入不會為多使用者自動分配憑據，切換前還需移除舊的 trusted 身份預設值。詳見 [DeerFlow 的認證與遷移說明](https://github.com/bytedance/deer-flow/blob/main/docs/OPENVIKING.md#authentication-boundary)。\n\n## 步驟 1：配置 OpenViking 鑑權資訊\n\n在 DeerFlow 專案根目錄下編輯 `.env` 檔案，把 API Key 填進去：\n\n{{OPENVIKING_API_KEY_BLOCK}}\n\n## 步驟 2：修改 DeerFlow 的 memory 配置\n\n開啟專案根目錄下的 `config.yaml`，找到 `memory:` 配置段，將預設的 DeerMem 配置替換為 OpenViking 配置：\n\n```yaml\nmemory:\n  enabled: true\n  injection_enabled: true\n  shutdown_flush_timeout_seconds: 30\n  manager_class: openviking\n  mode: middleware\n  backend_config:\n    base_url: {{OPENVIKING_BASE_URL}}\n    owner_user_id: default\n    api_key_env: OPENVIKING_API_KEY\n    startup_policy: fail_fast\n    failure_policy:\n      read: fail_open\n      write: log_and_drop\n    retrieval:\n      top_k: 8\n      score_threshold: 0.25\n      max_injection_chars: 12000\n      content_mode: overview\n      injection_query: >-\n        user profile preferences important entities events ongoing goals\n        constraints and prior decisions\n```\n\n## 步驟 3：重啟 DeerFlow\n\n儲存 `.env` 和 `config.yaml` 後，重新啟動 DeerFlow：\n\n```bash\nmake dev\n```\n\n## 步驟 4：驗證 OpenViking 是否接入成功\n\n在專案根目錄下檢視 Gateway 日誌：\n\n```bash\ngrep -i \"memory manager resolved\\|openviking\\|deermem\" logs/gateway.log\n```\n\n成功日誌示例：\n\n```text\nMemory manager resolved: OpenVikingMemoryManager (manager_class='openviking')\nHTTP Request: GET {{OPENVIKING_BASE_URL}}/health \"HTTP/1.1 200 OK\"\n```\n\n## 步驟 5：驗證寫入與召回\n\n下列日誌可確認請求已接收、上下文已注入。等提取完成後，以同一使用者另開會話，詢問上一會話中一條容易識別的資訊，驗證記憶是否能召回：\n\n```bash\ngrep -Ei \"messages/batch|commit|search/find|has_memory\" logs/gateway.log | tail -100\n```\n\n成功日誌示例：\n\n```text\n/messages/batch \"HTTP/1.1 200 OK\"\n/commit \"HTTP/1.1 200 OK\"\n/search/find \"HTTP/1.1 200 OK\"\nhas_memory=True\n```\n\n## 故障排查\n\n| 現象 | 原因 | 修復 |\n|------|------|------|\n| DeerFlow 啟動失敗，提示 OpenViking 配置錯誤 | `config.yaml` 中 OpenViking 配置不完整或格式錯誤 | 檢查 `config.yaml` 中是否已配置 `manager_class: openviking`，並確認 `base_url`、`api_key_env` 等欄位正確 |\n| DeerFlow 未接入 OpenViking | `memory.manager_class` 未改為 `openviking`，或修改配置後未重啟服務 | 儲存配置後重新啟動 DeerFlow，並確認日誌中出現 `OpenVikingMemoryManager` |\n| 遠端認證失敗，返回 401 或 403 | OpenViking API Key 缺失、錯誤或無許可權 | 檢查 `.env` 中的 `OPENVIKING_API_KEY` 是否正確 |\n| 檢索失敗，但 DeerFlow 仍繼續回覆 | 當前配置採用 `read: fail_open`，屬於預期行為 | OpenViking 檢索失敗時不會注入記憶，但不會影響主 Agent 正常回復 |\n| 回覆已生成，但記憶寫入失敗 | 當前配置採用 `write: log_and_drop`，寫入失敗會被記錄到日誌中 | 檢查並修復 OpenViking 服務、網路和鑑權配置，後續新訊息可繼續寫入 |\n| 已寫入訊息，但頁面未立即看到記憶 | OpenViking 的摘要和記憶提取是非同步完成的 | 等待後臺任務完成後再檢視 |\n| 服務關閉時仍有記憶操作未完成 | 系統會在 `shutdown_flush_timeout_seconds` 配置的時間內等待其完成 | 若等待超時，或 OpenViking 在關閉期間不可用，部分記憶寫入可能無法完成。可適當調大該配置，並檢查關閉期間 OpenViking 的網路和服務狀態 |",
+      "guides": [
+        {
+          "id": "memory-manager",
+          "label": "MemoryManager 接入",
+          "markdown": "DeerFlow 支援通過 MemoryManager 接入 OpenViking 作為長期記憶後端。接入後，DeerFlow 會將對話訊息寫入 OpenViking，並在模型呼叫前通過 OpenViking 進行記憶召回，再注入到上下文中。\n\n本配置支援一個 DeerFlow 使用者，使用 OpenViking `api_key` 模式下的普通 USER API Key。`owner_user_id: default` 適用於未開啟 DeerFlow 登入認證的場景；已開啟時填寫對應的 DeerFlow 使用者 ID。此接入不會為多使用者自動分配憑據，切換前還需移除舊的 trusted 身份預設值。詳見 [DeerFlow 的認證與遷移說明](https://github.com/bytedance/deer-flow/blob/main/docs/OPENVIKING.md#authentication-boundary)。\n\n## 步驟 1：配置 OpenViking 鑑權資訊\n\n在 DeerFlow 專案根目錄下編輯 `.env` 檔案，把 API Key 填進去：\n\n{{OPENVIKING_API_KEY_BLOCK}}\n\n## 步驟 2：修改 DeerFlow 的 memory 配置\n\n開啟專案根目錄下的 `config.yaml`，找到 `memory:` 配置段，將預設的 DeerMem 配置替換為 OpenViking 配置：\n\n```yaml\nmemory:\n  enabled: true\n  injection_enabled: true\n  shutdown_flush_timeout_seconds: 30\n  manager_class: openviking\n  mode: middleware\n  backend_config:\n    base_url: {{OPENVIKING_BASE_URL}}\n    owner_user_id: default\n    api_key_env: OPENVIKING_API_KEY\n    startup_policy: fail_fast\n    failure_policy:\n      read: fail_open\n      write: log_and_drop\n    retrieval:\n      top_k: 8\n      score_threshold: 0.25\n      max_injection_chars: 12000\n      content_mode: overview\n      injection_query: >-\n        user profile preferences important entities events ongoing goals\n        constraints and prior decisions\n```\n\n## 步驟 3：重啟 DeerFlow\n\n儲存 `.env` 和 `config.yaml` 後，重新啟動 DeerFlow：\n\n```bash\nmake dev\n```\n\n## 步驟 4：驗證 OpenViking 是否接入成功\n\n在專案根目錄下檢視 Gateway 日誌：\n\n```bash\ngrep -i \"memory manager resolved\\|openviking\\|deermem\" logs/gateway.log\n```\n\n成功日誌示例：\n\n```text\nMemory manager resolved: OpenVikingMemoryManager (manager_class='openviking')\nHTTP Request: GET {{OPENVIKING_BASE_URL}}/health \"HTTP/1.1 200 OK\"\n```\n\n## 步驟 5：驗證寫入與召回\n\n下列日誌可確認請求已接收、上下文已注入。等提取完成後，以同一使用者另開會話，詢問上一會話中一條容易識別的資訊，驗證記憶是否能召回：\n\n```bash\ngrep -Ei \"messages/batch|commit|search/find|has_memory\" logs/gateway.log | tail -100\n```\n\n成功日誌示例：\n\n```text\n/messages/batch \"HTTP/1.1 200 OK\"\n/commit \"HTTP/1.1 200 OK\"\n/search/find \"HTTP/1.1 200 OK\"\nhas_memory=True\n```\n\n## 故障排查\n\n| 現象 | 原因 | 修復 |\n|------|------|------|\n| DeerFlow 啟動失敗，提示 OpenViking 配置錯誤 | `config.yaml` 中 OpenViking 配置不完整或格式錯誤 | 檢查 `config.yaml` 中是否已配置 `manager_class: openviking`，並確認 `base_url`、`api_key_env` 等欄位正確 |\n| DeerFlow 未接入 OpenViking | `memory.manager_class` 未改為 `openviking`，或修改配置後未重啟服務 | 儲存配置後重新啟動 DeerFlow，並確認日誌中出現 `OpenVikingMemoryManager` |\n| 遠端認證失敗，返回 401 或 403 | OpenViking API Key 缺失、錯誤或無許可權 | 檢查 `.env` 中的 `OPENVIKING_API_KEY` 是否正確 |\n| 檢索失敗，但 DeerFlow 仍繼續回覆 | 當前配置採用 `read: fail_open`，屬於預期行為 | OpenViking 檢索失敗時不會注入記憶，但不會影響主 Agent 正常回復 |\n| 回覆已生成，但記憶寫入失敗 | 當前配置採用 `write: log_and_drop`，寫入失敗會被記錄到日誌中 | 檢查並修復 OpenViking 服務、網路和鑑權配置，後續新訊息可繼續寫入 |\n| 已寫入訊息，但頁面未立即看到記憶 | OpenViking 的摘要和記憶提取是非同步完成的 | 等待後臺任務完成後再檢視 |\n| 服務關閉時仍有記憶操作未完成 | 系統會在 `shutdown_flush_timeout_seconds` 配置的時間內等待其完成 | 若等待超時，或 OpenViking 在關閉期間不可用，部分記憶寫入可能無法完成。可適當調大該配置，並檢查關閉期間 OpenViking 的網路和服務狀態 |"
+        },
+        {
+          "id": "mcp",
+          "label": "MCP 接入",
+          "markdown": "DeerFlow 支援通過 MCP Server 接入 OpenViking。MCP 接入的核心價值是打通知識檢索能力，讓 DeerFlow Agent 能夠在任務執行過程中主動搜尋、讀取和使用 OpenViking 中的記憶與知識。\n\n## 步驟 1：配置 OpenViking 鑑權資訊\n\n在 DeerFlow 專案根目錄下編輯 `.env` 檔案，把 API Key 填進去：\n\n{{OPENVIKING_API_KEY_BLOCK}}\n\n## 步驟 2：建立 MCP 配置檔案\n\n複製 `extensions_config.example.json` 到專案根目錄下的 `extensions_config.json`，用於配置 DeerFlow 可載入的 MCP Server：\n\n```bash\ncp extensions_config.example.json extensions_config.json\n```\n\n## 步驟 3：配置 OpenViking MCP Server\n\n開啟專案根目錄下的 `extensions_config.json`，在 `mcpServers` 中新增 OpenViking 配置：\n\n```json\n{\n  \"mcpServers\": {\n    \"openviking\": {\n      \"enabled\": true,\n      \"type\": \"http\",\n      \"url\": \"{{OPENVIKING_BASE_URL}}/mcp\",\n      \"headers\": {\n        \"X-API-Key\": \"$OPENVIKING_API_KEY\"\n      }\n    }\n  }\n}\n```\n\n## 步驟 4：重啟 DeerFlow\n\n儲存 `.env` 和 `extensions_config.json` 後，重新啟動 DeerFlow：\n\n```bash\nmake dev\n```\n\n## 故障排查\n\n| 現象 | 原因 | 修復 |\n|------|------|------|\n| DeerFlow 啟動後未載入 OpenViking MCP Server | `extensions_config.json` 未配置、配置格式錯誤，或 `enabled` 未設定為 `true` | 檢查 `mcpServers.openviking` 配置，並確認 JSON 格式正確 |\n| OpenViking MCP 工具未出現在 Agent 可用工具中 | MCP 配置未生效，或服務未重啟 | 儲存配置後重啟 DeerFlow，或重新整理 MCP 配置快取 |\n| 呼叫 OpenViking MCP 工具失敗，返回 401 或 403 | API Key 缺失、錯誤或無許可權 | 檢查 `.env` 中的 `OPENVIKING_API_KEY` 是否正確，並確認 Header 使用 `X-API-Key` |\n| MCP Server 連線失敗 | `url` 配置錯誤，或 DeerFlow Gateway 無法訪問 OpenViking MCP Server | 檢查 OpenViking MCP Server 地址、網路連通性和 Docker 網路配置 |\n| 修改 `.env` 後仍然使用舊鑑權資訊 | 環境變數未重新載入，或 MCP 配置快取未重新整理 | 重啟 DeerFlow，或呼叫 `/api/mcp/cache/reset` 重新整理快取 |\n| Agent 沒有主動呼叫 OpenViking 工具 | MCP 工具由模型按需呼叫，不是自動記憶後端 | 在提示詞中明確要求使用 OpenViking 工具，或改用 MemoryManager 接入實現自動召回 |"
+        }
+      ]
+    },
+    {
+      "id": "pi",
+      "installerHarness": "pi",
+      "name": "pi",
+      "icon": {
+        "file": "pi.svg",
+        "monochrome": true
+      },
+      "description": "為 pi 提供跨會話長期記憶，自動召回、逐輪捕獲並接管上下文；服務端的 MCP 工具註冊為 pi 原生工具",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 在終端執行以下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **pi**）、OpenViking 憑據。在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n## 步驟2：驗證\n\n1. 啟動 `pi`，確認底部狀態列顯示 `OV ✓`。\n2. 輸入 `/viking` 命令，確認顯示當前 session 對映和已註冊的 `openviking_*` 工具數量。\n3. 新開會話，詢問之前提到過的資訊，確認召回生效。\n\n## 步驟3：開始使用\n\n在 pi 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 擴充沒載入 | 檢查 `~/.pi/agent/extensions/openviking/index.ts` 是否存在；不存在就重新執行安裝。不要再用 `pi install` 註冊，否則會載入兩遍 |\n| `/viking` 命令出現兩個 | 執行 `pi remove ~/.pi/agent/extensions/openviking`，刪掉多餘的 `packages` 條目 |\n| 狀態列顯示 `OV ✗` / 401 | 檢查 `~/.openviking/ovcli.conf` 和 API Key |\n| 狀態列顯示 `tools ✗` | 執行 `/viking` 檢視握手錯誤；`/mcp` 拒絕 root API Key，請改用 user key |\n\n## 參考\n\n- 手動配置文件：[pi](https://docs.openviking.net/zh/agent-integrations/11-pi)\n- 原始碼：[examples/pi-coding-agent-extension](https://github.com/volcengine/OpenViking/tree/main/examples/pi-coding-agent-extension)",
+      "guides": [],
+      "overseas": "optional"
+    },
+    {
+      "id": "zcode",
+      "installerHarness": "zcode",
+      "name": "ZCode",
+      "icon": {
+        "file": "zcode.svg",
+        "monochrome": true
+      },
+      "description": "通過生命週期 Hook 和 MCP 工具，為 ZCode 提供畫像注入、按問題召回和逐輪捕獲",
+      "tags": [
+        "Hook",
+        "MCP"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 在終端執行以下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **ZCode**）、OpenViking 憑據。在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n## 步驟2：驗證\n\n1. 重啟 ZCode。\n2. 確認 `~/.zcode/cli/config.json` 包含 `hooks.enabled: true`、`hooks.events` 下的 OpenViking 條目，以及 `mcp.servers.openviking`。\n3. 執行 `node ~/.openviking/agent-integrations/zcode/scripts/ov-memory-doctor.mjs`，檢查安裝狀態和服務端連線。\n\n## 步驟3：開始使用\n\n在 ZCode 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| Hook 未執行 | 重新執行安裝並重啟 ZCode |\n| MCP 工具未出現 | 檢查 `~/.zcode/cli/config.json` 中 `mcp.servers.openviking` 的絕對路徑命令 |\n| 重複捕獲 | 先執行 `curl -fsSL https://openviking.ai/install \\| bash -s -- --uninstall --yes --harness zcode`，再重新安裝 |\n| 需要日誌 | 設定 `OPENVIKING_DEBUG=1`，檢視 `~/.openviking/logs/zcode-hooks.log` |\n\n## 參考\n\n- 手動配置文件：[ZCode](https://docs.openviking.net/zh/agent-integrations/23-zcode)\n- 原始碼：[examples/agent-hook-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/agent-hook-plugin)",
+      "guides": []
+    },
+    {
+      "id": "kimi-code",
+      "installerHarness": "kimicode",
+      "name": "Kimi Code",
+      "icon": {
+        "file": "kimi-code.svg",
+        "monochrome": true
+      },
+      "description": "Kimi Code 原生外掛，自動召回記憶、捕獲對話，並提供 OpenViking MCP 工具",
+      "tags": [
+        "Plugin"
+      ],
+      "markdown": "## 步驟1：安裝\n\n1. 在終端執行以下安裝命令：\n\n   ```bash\n   curl -fsSL https://openviking.ai/install | bash\n   # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。\n   ```\n\n2. 安裝器會依次詢問以下資訊：要安裝的 harness（勾選 **Kimi Code**）、OpenViking 憑據。在 OpenViking 憑據配置中，選擇連線至「火山引擎 OpenViking 雲服務 [api.vikingdb.cn-beijing.volces.com]」，並填入 API KEY：\n\n   ```text\n   {{OPENVIKING_API_KEY}}\n   ```\n\n## 步驟2：驗證\n\n1. 在 Kimi Code 中執行 `/reload`，或新建會話。\n2. 確認 `~/.kimi-code/plugins/installed.json` 中有 `openviking-memory` 條目。\n3. 新開會話，詢問之前提到過的資訊，確認召回生效。\n\n## 步驟3：開始使用\n\n在 Kimi Code 中新開一個會話，傳送：\n\n```text\n按 https://docs.openviking.net/agents/zh/onboarding.md 帶我完成 OpenViking 首次使用。\n```\n\nAgent 會檢查連線，並帶你完成首次使用。\n\n## 故障排查\n\n| 問題 | 處理 |\n|---|---|\n| 外掛沒載入 | 檢查 `~/.kimi-code/plugins/managed/openviking-memory/` 是否存在；不存在就重新執行安裝，再執行 `/reload` |\n| 連錯服務 / 401 | 檢查 `~/.openviking/ovcli.conf` 和 API Key |\n| 需要日誌 | 設定 `OPENVIKING_DEBUG=1`，檢視 `~/.openviking/logs/kimicode-hooks.log` |\n| 只解除安裝該外掛 | `curl -fsSL https://openviking.ai/install \\| bash -s -- --uninstall --yes --harness kimicode` |\n\n## 參考\n\n- 手動配置文件：[Kimi Code](https://docs.openviking.net/zh/agent-integrations/24-kimicode)\n- 原始碼：[examples/agent-hook-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/agent-hook-plugin)",
+      "guides": []
+    }
+  ],
+  "custom": [
+    {
+      "id": "mcp",
+      "name": "MCP 接入",
+      "icon": {
+        "file": "mcp.svg",
+        "monochrome": true
+      },
+      "description": "與任意支援 MCP 的客戶端接入",
+      "tags": [],
+      "markdown": "請為當前 Agent 安裝或更新 OpenViking MCP，並安裝最新官方 skills。\n\n### 步驟 1：MCP 配置\n\n使用以下連線配置：\n\n```json\n{\n  \"mcpServers\": {\n    \"ov-mcp-server\": {\n      \"url\": \"{{OPENVIKING_BASE_URL}}/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer {{OPENVIKING_API_KEY}}\"\n      }\n    }\n  }\n}\n```\n\n自行識別客戶端及其支援的配置方式（設定介面、配置檔案或安裝命令），不假設支援 JSON 合併。若已有 OpenViking MCP server，先讓我選擇“沿用現有連線”或“使用上述新配置”，選擇後再操作；保留其他 MCP 服務，不重複新增同一服務。使用已提供的 Key，不重複索取，不回顯或寫入命令引數、日誌與規則。\n\n按官方方式升級已有的本地 MCP 元件；遠端 HTTPS MCP 則更新所選連線並重新啟用，不將重連稱為升級了雲端服務。\n\n### 步驟 2：安裝最新 skills\n\n從 https://github.com/volcengine/OpenViking/tree/main/agent-plugins/skills 獲取全部最新 skill 包，安裝或更新到客戶端支援的位置，保留完整附帶檔案；已有定製先說明差異再處理。\n\n### 步驟 3：測試工具有效性\n\n重新載入後，確認 MCP 工具列表可見，呼叫 OpenViking 的 `health` 工具校驗有效性，再用 `list` 檢視當前帳號可訪問的目錄，並確認安裝的 skills 可發現。`ov health` 只驗證 CLI 連線，不能證明這個客戶端的 MCP 已接通。",
+      "guides": []
+    },
+    {
+      "id": "cli",
+      "name": "CLI 接入",
+      "icon": {
+        "file": "cli.svg",
+        "monochrome": true
+      },
+      "description": "OpenViking CLI 支援開發者在終端直接安裝、配置和使用，也可以把安裝配置指令交給 AI Agent，讓它像 skill 一樣學會並記住 CLI 用法。",
+      "tags": [],
+      "markdown": "按步驟複製以下命令到你的終端，執行即可完成安裝、配置和使用 OpenViking CLI：\n\n### 步驟1：安裝 OpenViking CLI，並進入配置流程：\n\n```bash\nnpm i -g @openviking/cli && ov config\n```\n\n\n### 步驟2：按提示填寫 OpenViking Base URL 和 API Key\n\n- Base URL: 複製以下 Base URL 到你的終端\n```text\n{{OPENVIKING_BASE_URL}}\n```\n- API Key: 把 API Key 貼上到終端\n\n{{OPENVIKING_API_KEY_BLOCK}}\n\n\n### 步驟3：配置完成後，可執行以下命令檢視 CLI 用法：\n\n```bash\nov config validate\nov health\nov --help\n```",
+      "guides": [
+        {
+          "id": "human",
+          "label": "手動終端安裝",
+          "markdown": "按步驟複製以下命令到你的終端，執行即可完成安裝、配置和使用 OpenViking CLI：\n\n### 步驟1：安裝 OpenViking CLI，並進入配置流程：\n\n```bash\nnpm i -g @openviking/cli && ov config\n```\n\n\n### 步驟2：按提示填寫 OpenViking Base URL 和 API Key\n\n- Base URL: 複製以下 Base URL 到你的終端\n```text\n{{OPENVIKING_BASE_URL}}\n```\n- API Key: 把 API Key 貼上到終端\n\n{{OPENVIKING_API_KEY_BLOCK}}\n\n\n### 步驟3：配置完成後，可執行以下命令檢視 CLI 用法：\n\n```bash\nov config validate\nov health\nov --help\n```"
+        },
+        {
+          "id": "agent",
+          "label": "通過 AI Agent 安裝",
+          "markdown": "將下方提示詞複製給你的 AI 助手（Claude Code、Codex、Cursor、Trae 等），讓它完成 OpenViking CLI 安裝、配置和連線驗證：\n\n```text\n請先向使用者詢問 OpenViking API Key，並記為 OPENVIKING_API_KEY。\n\n請在 ~/.openviking/ovcli.conf 寫入以下內容，將 ${OPENVIKING_API_KEY} 替換為使用者提供的實際 key；CLI 不會在此檔案中展開環境變數：\n{\n  \"url\": \"{{OPENVIKING_BASE_URL}}\",\n  \"api_key\": \"${OPENVIKING_API_KEY}\"\n}\n\n如發現 ~/.openviking/ovcli.conf 已存在且內容衝突，請先詢問使用者是否備份原檔案，並在得到確認後再覆蓋。\n\n請安裝 OpenViking CLI：\nnpm i -g @openviking/cli\n\n安裝完成後，請執行：\nov config validate\nov health\nov --help\n\n請查閱 ov --help 和具體命令的 --help，再總結常用操作。把常用操作寫入長期記憶，只記錄用法，不記錄 API Key 或原始配置檔案。\n```"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "name": "API 接入",
+      "icon": {
+        "file": "api.svg",
+        "monochrome": true
+      },
+      "description": "標準 REST API，靈活呼叫所有能力",
+      "tags": [],
+      "markdown": "## 步驟 1： 寫入資源\n在執行程式碼的 Python 環境中安裝 `requests`（`python -m pip install requests`）。替換本地檔案路徑和完整目標 URI，目標需尚未佔用；服務地址和 API Key 由頁面填入。\n\n```python\nimport json\nfrom pathlib import Path\n\nimport requests\n\nurl = \"{{OPENVIKING_BASE_URL}}\"\napi_key = \"{{OPENVIKING_API_KEY}}\"\nfile_path = Path(\"[TODO]your-file-path\") # e.g. test.txt\nresource_to = \"[TODO]your-resource-path\" # e.g. viking://resources/test.txt\nreason = \"[TODO]your-reason\" # e.g. External API documentation\n\n# 1. Initialize request headers.\nheaders = {\n    \"Content-Type\": \"application/json\",\n    \"Authorization\": \"Bearer \" + api_key,\n}\n\ndef post_json(path: str, payload: dict, timeout: float):\n    response = requests.post(f\"{url}{path}\", headers=headers, json=payload, timeout=timeout)\n    response.raise_for_status()\n    return response.json()\n\n\n# 2. Upload the local file to a temporary resource.\nwith file_path.open(\"rb\") as file:\n    result = requests.post(\n        f\"{url}/api/v1/resources/temp_upload\",\n        headers={\n            \"Authorization\": \"Bearer \" + api_key,\n        },\n        files={\"file\": (file_path.name, file, \"application/octet-stream\")},\n        timeout=120.0,\n    )\nresult.raise_for_status()\nresult = result.json()\nprint(json.dumps(result, ensure_ascii=False, indent=2))\ntemp_file_id = result[\"result\"][\"temp_file_id\"]\n\n# 3. Create a resource from the temporary file.\nresult = post_json(\n    \"/api/v1/resources\",\n    {\n        \"temp_file_id\": temp_file_id,\n        \"source_name\": file_path.name,\n        \"to\": resource_to,\n        \"reason\": reason,\n    },\n    120.0,\n)\nprint(json.dumps(result, ensure_ascii=False, indent=2))\n```\n\n## 步驟 2： 寫入記憶\n複用步驟 1 的匯入、連線配置和 `post_json` 函式。建立會話、寫入訊息，再提交記憶提取：\n\n```python\ntext = \"[TODO]your-message-text\" # e.g. I am a developer\n    \n# Create a session.\nsession = post_json(\"/api/v1/sessions\", {}, 360.0)\nsession_id = session[\"result\"][\"session_id\"]\n\n# Add a message.\npost_json(\n    f\"/api/v1/sessions/{session_id}/messages\",\n    {\n        \"role\": \"user\",\n        \"parts\": [{\"type\": \"text\", \"text\": text}],\n    },\n    360.0,\n)\n\n# Commit the session.\nresult = post_json(\n    f\"/api/v1/sessions/{session_id}/commit\",\n    {\"telemetry\": False},\n    360.0,\n)\nprint(json.dumps(result, ensure_ascii=False, indent=2))\n```\n\n資源匯入和會話提交可能在後臺處理完成前返回。若 `result[\"result\"]` 中包含 `task_id`，用相同鑑權頭請求 `GET /api/v1/tasks/{task_id}`，直到狀態為 `completed`、`failed` 或 `cancelled`；先處理失敗，再讀取或檢索結果。無待處理內容的 commit 可能不返回任務。",
+      "guides": []
+    },
+    {
+      "id": "sdk",
+      "name": "SDK 接入",
+      "icon": {
+        "file": "sdk.svg",
+        "monochrome": true
+      },
+      "description": "多語言 SDK 封裝，整合更便捷、高效",
+      "tags": [],
+      "markdown": "## 步驟 1：安裝 Python SDK\n在執行程式碼的 Python 環境中安裝獨立 SDK：\n\n```bash\npython -m pip install --upgrade openviking-sdk\n```\n\n## 步驟 2 初始化客戶端\n使用當前服務地址和 API Key 建立客戶端，後續步驟複用該客戶端：\n\n```python\nfrom openviking_sdk import SyncHTTPClient, TextPart\n\nurl = \"{{OPENVIKING_BASE_URL}}\"\napi_key = \"{{OPENVIKING_API_KEY}}\"\n\nclient = SyncHTTPClient(\n    url=url,\n    api_key=api_key,\n    timeout=120.0,\n)\nclient.initialize()\n```\n\n\n## 步驟 3：寫入資源\n將本地檔案路徑和目標 URI 替換為實際值。`to` 是完整目標 URI，請使用尚未佔用的路徑：\n\n```python\nfile_path = \"[TODO]your-file-path\"\nresource_to = \"[TODO]your-resource-path\" # e.g. viking://resources/my-document\nreason = \"[TODO]your-reason\" # e.g. External API documentation\n\n# Reuse the initialized client.\nresult = client.add_resource(\n    path=file_path,\n    to=resource_to,\n    options={\"reason\": reason},\n)\n```\n\n## 步驟 4：寫入記憶\n建立會話、寫入訊息，再提交記憶提取任務：\n\n```python\ntext = \"[TODO]your-message-text\" # e.g. I am a developer\n\n# Reuse the initialized client.\nsession = client.create_session()\nsession_id = session[\"session_id\"]\nclient.add_message(\n    session_id=session_id,\n    role=\"user\",\n    parts=[TextPart(text=text)],\n)\nresult = client.commit_session(session_id=session_id)\n```\n\n資源匯入和記憶提取都在後臺處理。響應包含 `task_id` 時，儲存它並用 `client.get_task(result[\"task_id\"])` 查詢；無待處理內容的 commit 可能不返回任務。等待 `completed` 後再檢查結果，遇到 `failed` 或 `cancelled` 時先處理任務錯誤。用完後呼叫 `client.close()`。",
+      "guides": []
+    }
+  ]
+}

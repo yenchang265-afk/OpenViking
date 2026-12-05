@@ -96,7 +96,7 @@ export const sections: DocSection[] = [
   },
   {
     id: 'agent-integrations', en: 'Agents', zh: '接入 Agent',
-    enNote: 'Choose an integration, connect it, and verify memory behavior.', zhNote: '選擇整合，完成接入，驗證記憶行為。',
+    enNote: 'Choose an integration, connect it, and verify recall and capture.', zhNote: '選擇整合，完成接入，驗證召回與捕獲。',
     entry: 'agent-integrations/01-overview', aliases: [],
     groups: [
       g('Choose an integration', '選擇接入方式', [
@@ -111,6 +111,10 @@ export const sections: DocSection[] = [
         p('agent-integrations/13-trae'),
         p('agent-integrations/20-codebuddy'),
         p('agent-integrations/21-qoder'),
+        p('agent-integrations/22-copilot'),
+        p('agent-integrations/23-zcode'),
+        p('agent-integrations/24-kimicode'),
+        p('agent-integrations/25-antigravity'),
         p('agent-integrations/10-opencode'),
         p('agent-integrations/17-dsh')
       ]),
@@ -158,7 +162,8 @@ export const sections: DocSection[] = [
       ]),
       g('Memory and tools', '記憶與工具', [
         p('gateway/04-openviking-tools'),
-        p('gateway/05-long-conversations')
+        p('gateway/05-long-conversations'),
+        p('gateway/14-seal-secrets')
       ]),
       g('Manage in Studio', '在 Studio 中管理', [
         p('gateway/06-manage-in-studio'),

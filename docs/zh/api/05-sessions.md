@@ -406,7 +406,9 @@ ov session get a1b2c3d4
 #### 1. API 實現介紹
 
 部分更新已有 session 的可變配置。修改會在後續訊息寫入、idle 掃描和 commit
-中生效。只有 `/api/v1/sessions/{session_id}/config` 子路徑接受 `PATCH`；基礎
+中生效。儲存 `auto_commit_policy` 時，服務端還會立即按閾值檢查已有的未提交訊息，
+已超過閾值的積壓會在後臺 commit，無需等待下一次訊息寫入。只有
+`/api/v1/sessions/{session_id}/config` 子路徑接受 `PATCH`；基礎
 `/api/v1/sessions/{session_id}` 端點不支援該方法。
 
 **程式碼入口**：

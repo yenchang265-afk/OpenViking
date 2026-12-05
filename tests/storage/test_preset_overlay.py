@@ -588,7 +588,7 @@ async def test_prune_of_unknown_user_does_nothing():
 # -- account-level presets (viking://agent, viking://resources) ---------------
 
 ACCOUNT = "/local/acme"
-AGENT_DIRS = ["endpoints", "payments", "skills", "tools"]
+AGENT_DIRS = ["skills", "tools"]
 
 
 def _account_fs(extra: dict[str, bytes] | None = None) -> PresetOverlayAGFSClient:
@@ -688,7 +688,7 @@ async def test_prune_account_scope_removes_default_preset_summaries():
 
     report = await prune_default_preset_summaries(fs, f"{ACCOUNT}/agent")
 
-    assert len(report.removed_files) == 8
+    assert len(report.removed_files) == 2 * len(AGENT_DIRS)
     assert set(report.removed_dirs) == {f"{ACCOUNT}/agent/{n}" for n in AGENT_DIRS if n != "skills"}
     assert f"{ACCOUNT}/agent/skills/my-skill/SKILL.md" in fs._client.files
     assert f"{ACCOUNT}/agent/.abstract.md" in fs._client.files
@@ -699,9 +699,7 @@ async def test_prune_account_scope_removes_default_preset_summaries():
 async def test_prune_of_uninitialized_root_keeps_stored_summaries():
     """Without the root summary nothing is served from code, so stored copies must stay."""
     files = {
-        f"{ACCOUNT}/agent/payments/{filename}": _stored_account_default(
-            "agent", "payments", filename
-        )
+        f"{ACCOUNT}/agent/tools/{filename}": _stored_account_default("agent", "tools", filename)
         for filename in (".abstract.md", ".overview.md")
     }
     fs = _fs(files)
@@ -710,4 +708,4 @@ async def test_prune_of_uninitialized_root_keeps_stored_summaries():
 
     assert report.removed_files == () and report.removed_dirs == ()
     assert files.keys() <= fs._client.files.keys()
-    assert (await fs.stat(f"{ACCOUNT}/agent/payments"))["isDir"]
+    assert (await fs.stat(f"{ACCOUNT}/agent/tools"))["isDir"]

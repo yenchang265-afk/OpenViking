@@ -83,8 +83,8 @@ SemanticQueue 非同步處理 L0/L1 生成和向量化。
 
 1. **併發生成檔案摘要**：併發上限由 `vlm.max_concurrent` 控制
 2. **收集子目錄摘要**：讀取已生成的 .abstract.md
-3. **生成 .overview.md**：LLM 生成 L1 概覽
-4. **提取 .abstract.md**：從 overview 提取 L0 摘要
+3. **生成 .abstract.md**：模型根據選中的節點摘要生成短 L0；人工維護的 L0 保持不變
+4. **渲染 .overview.md**：程式使用 L0 和條目摘要生成 L1，不呼叫模型生成整篇概覽
 5. **寫入檔案**：以 OKF Markdown 儲存正文和受保護後設資料
 6. **向量化**：建立 Context 併入隊 EmbeddingQueue
 

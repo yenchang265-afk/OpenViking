@@ -1,7 +1,7 @@
 const arranger = {
   title: '編排',
   description:
-    '將業務知識與即時資料組織成 Agent 可直接讀取的上下文，減少工具選擇和引數推理中的試錯。',
+    '將業務知識與即時資料組織成 Agent 可直接讀取的上下文，減少工具選擇和引數推理中的試錯。適用於智慧運維、智慧投研等場景。',
   shortDescription: '組織靜態知識與即時資料',
   pathLabel: '根 Viking URI',
   loading: '正在載入上下文',
@@ -11,7 +11,10 @@ const arranger = {
     liveDescription:
       '選擇 MCP 工具並預置確定引數，Agent 讀取節點時按需獲取最新資料。',
     liveTitle: '即時上下文',
-    pathHint: '例如 viking://resources/arranger，路徑會保留在 URL 中。',
+    pathHint:
+      '輸入要編排的目錄 URI，已輸入的路徑會儲存在此瀏覽器中，方便下次選擇。',
+    pathPlaceholder: '請輸入 Viking URI，例如 viking://resources/arranger',
+    pathHistory: '選擇歷史路徑',
     pathTitle: '選擇要編排的目錄',
     staticDescription:
       '直接組織目錄、Markdown 和已有資源，確認後手動儲存到 OpenViking。',
@@ -19,6 +22,7 @@ const arranger = {
   },
   actions: {
     cancel: '取消',
+    collapseDirectory: '收起“{{name}}”',
     confirm: '確認',
     connectionSettings: '連線設定',
     addResource: '新增資源',
@@ -26,23 +30,24 @@ const arranger = {
     createRoot: '建立此目錄',
     delete: '刪除',
     editMount: '編輯掛載',
+    expandDirectory: '展開“{{name}}”',
     fullscreen: '切換全屏',
     load: '載入',
     loadMore: '載入更多',
     mount: '掛載上下文',
+    move: '移動',
+    rename: '重新命名',
     newDirectory: '新建目錄',
     newFile: '新建文件',
     refresh: '重新整理',
     save: '立即儲存',
   },
-  views: {
-    graph: '結構圖',
-    list: '列表',
-  },
   fields: {
     arguments: '預置引數',
     description: '描述',
-    mountNamePlaceholder: 'status.md',
+    descriptionPlaceholder: '可填寫工具使用指引、查詢說明或注意事項。',
+    fileName: '檔名稱',
+    mountNamePlaceholder: 'status',
     name: '名稱',
     optional: '選填',
     required: '必填',
@@ -52,12 +57,28 @@ const arranger = {
     tagsHint: '多個標籤使用英文逗號分隔。',
     tagsPlaceholder: 'production, observability',
     targetUri: '目標 URI',
+    targetDirectory: '目標目錄 URI',
     timeout: '超時（秒）',
     title: '標題',
     tool: '工具',
     toolUri: '工具 URI',
   },
   live: {
+    directoryWarning: '此目錄下存在異常即時上下文節點，請展開目錄檢查節點狀態。',
+    statusLabels: {
+      VALID: '正常',
+      REVIEW: '需複核',
+      INVALID: '引數失效',
+      REMOVED: '工具已移除',
+      UNKNOWN: '狀態未知',
+    },
+    statusDescriptions: {
+      VALID: '工具輸入定義與掛載時一致。',
+      REVIEW: '工具輸入定義已變化，預置引數仍有效，請確認是否需要重新掛載。',
+      INVALID: '預置引數不再符合當前工具輸入定義，請編輯掛載引數。',
+      REMOVED: '本地工具定義已不存在，請重新選擇工具或移除此掛載。',
+      UNKNOWN: '無法確認掛載狀態，請檢查工具定義和讀取許可權。',
+    },
     badge: '即時',
     boundTool: '繫結工具',
     destructiveHint: '可能修改資料',
@@ -90,6 +111,11 @@ const arranger = {
     loadingTools: '正在載入服務',
     noArguments: '此工具不需要預置引數。',
     notSet: '不設定',
+    preview: '試執行',
+    previewDescription: '使用當前引數呼叫工具。',
+    previewResult: '查詢結果',
+    previewRunning: '正在查詢…',
+    previewStale: '引數已修改，請重新查詢',
     removeItem: '刪除條目',
     selectServer: '選擇 MCP 服務',
     selectTool: '選擇工具',
@@ -136,7 +162,17 @@ const arranger = {
     },
     mount: {
       title: '掛載即時上下文',
-      description: '將 MCP 工具繫結為 Markdown 上下文節點。',
+      description:
+        '將 MCP 工具掛載為即時上下文節點，可供即時查詢，併為 Agent 使用 MCP 提供指引。',
+    },
+    move: {
+      title: '移動資源',
+      description:
+        '選擇當前根目錄內的已有目錄。保留資源名稱，即時上下文節點會重新掛載。',
+    },
+    rename: {
+      title: '重新命名資源',
+      description: '輸入新名稱。目錄內容會一起遷移，即時上下文節點會重新掛載。',
     },
   },
   apiResources: {
@@ -146,6 +182,20 @@ const arranger = {
     mcpToolCatalog: 'MCP 工具目錄',
   },
   errors: {
+    resourceProcessing: '{{uri}} 仍在處理中，請等待處理完成後再複製或移動。',
+    processingCheckFailed: '無法確認處理狀態，尚未執行復制或移動：{{detail}}',
+    invalidProcessingStatus: '處理狀態響應無效或當前服務版本不支援。',
+    copyFailed:
+      '複製在 {{source}} → {{target}} 處停止，已複製 {{completed}} 個檔案：{{detail}}。部分變更可能已生效，請重新整理並檢查目標內容後再操作。',
+    liveContextMoveRolledBack:
+      '解除安裝源節點 {{source}} 失敗：{{detail}}。已解除安裝目標節點 {{target}}，回滾本次節點移動。',
+    liveContextRollbackFailed:
+      '解除安裝源節點 {{source}} 失敗：{{detail}}；回滾解除安裝目標節點 {{target}} 也失敗：{{rollbackDetail}}。請檢查兩處掛載狀態。',
+    directoryChanged: '移動期間源目錄新增了內容：{{uri}}，已停止清理。',
+    destinationExists: '目標位置已存在資源：{{uri}}',
+    destinationParentNotDirectory: '目標父路徑必須是已有目錄。',
+    relocationFailed:
+      '移動在 {{source}} → {{target}} 處停止，已移動 {{completed}} 個檔案：{{detail}}。部分變更可能已生效，請重新整理並檢查兩處內容後再操作。',
     destinationLiveContext: '目標位置已有即時上下文節點',
     directoryContainsLiveContext: '此目錄包含即時上下文節點',
     invalidApiResponse: 'OpenViking 返回的{{resource}}響應無效',
@@ -166,7 +216,7 @@ const arranger = {
   validation: {
     invalidArguments: '請檢查工具引數中的必填項和資料格式。',
     invalidTimeout: '超時必須是大於 0 的數字。',
-    mountRequired: '請填寫名稱、工具和標題。',
+    mountRequired: '請填寫檔名稱、工具和標題。',
     destinationInsideSource: '目標路徑不能與源路徑相同或位於源路徑內部。',
     destinationOutsideRoot: '目標位置必須位於當前載入的根目錄內。',
     noRelativePathSegments: '不允許使用相對路徑段。',

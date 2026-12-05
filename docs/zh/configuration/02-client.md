@@ -145,11 +145,23 @@ export OPENVIKING_CLI_CONFIG_FILE=/path/to/ovcli.conf
 }
 ```
 
-許多配置項都有對應的 `OPENVIKING_*` 環境變數，例如 `OPENVIKING_RECALL_LIMIT` 對應 `recallLimit`，`OPENVIKING_CAPTURE_ASSISTANT_TURNS` 對應 `captureAssistantTurns`。`OPENVIKING_BYPASS_SESSION` 也有檔案配置項 `plugin.bypassSession`；僅需覆蓋當前程序時可使用環境變數。完整共享列表由 `examples/memory-plugin-shared/lib/config-schema.mjs` 定義。用法見外掛 README：[Claude Code](https://github.com/volcengine/OpenViking/blob/main/examples/claude-code-memory-plugin/README.md#configuration)、[Codex](https://github.com/volcengine/OpenViking/blob/main/examples/codex-memory-plugin/README.md#tuning-the-plugin)。取列表值的配置項（`bypassSessionPatterns`、`recallQueryFilters`、`captureFilters`）在這裡是 JSON 陣列，而它們的環境變數對應物是逗號分隔的字串，所以值裡帶字面逗號的只能寫進陣列。
+許多配置項都有對應的 `OPENVIKING_*` 環境變數，例如 `OPENVIKING_RECALL_LIMIT` 對應 `recallLimit`，`OPENVIKING_CAPTURE_ASSISTANT_TURNS` 對應 `captureAssistantTurns`。`OPENVIKING_BYPASS_SESSION` 也有檔案配置項 `plugin.bypassSession`；僅需覆蓋當前程序時可使用環境變數。完整共享列表由 `examples/agent-hook-plugin/lib/config-schema.mjs` 定義。各整合讀取哪些配置項，見[能力參考](../agent-integrations/16-capability-reference.md#配置與工作區檔案)。取列表值的配置項（`bypassSessionPatterns`、`recallQueryFilters`、`captureFilters`）在這裡是 JSON 陣列，而它們的環境變數對應物是逗號分隔的字串，所以值裡帶字面逗號的只能寫進陣列。
 
 優先順序從高到低：環境變數 → [工作區各層](#工作區配置) → `plugin.<harness>` → `plugin` → `ov.conf` 裡遺留的按 harness 分塊 → 內建預設值。獨立啟動的 hook 程序在每次觸發時重新讀檔案；常駐外掛何時過載取決於宿主，不確定時重啟 Agent。環境變數改動也需要重啟，因為 hook 繼承的是 Agent 程序的環境。
 
 採用共享配置載入器的記憶外掛會讀取這一段；各宿主支援的欄位和預設值見對應的 [整合文件](../agent-integrations/01-overview.md)。`ov-memory-doctor` 會列印它解析到的結果，並對不認識的鍵給出告警和最接近的正確鍵名。
+
+### 提交配置
+
+基於共享載入器的記憶外掛在宿主壓縮上下文前和會話結束時提交。兩者之間由服務端提交：會話第一次寫入後，外掛按下列配置為該會話設定一次自動提交策略。
+
+| 配置項 | 環境變數 | 預設值 | 作用 |
+|---|---|---|---|
+| `commitTokenThreshold` | `OPENVIKING_COMMIT_TOKEN_THRESHOLD` | `100000` | 會話待提交 token 達到該值時由服務端提交 |
+| `commitIdleSeconds` | `OPENVIKING_COMMIT_IDLE_SECONDS` | `1800` | 會話空閒這麼久後由服務端提交；`0` 表示不按空閒提交，小於 `300` 的值按 `300` 計。需要服務端開啟 `memory.session_auto_commit.enabled` |
+| `autoCommitOnCompact` | `OPENVIKING_AUTO_COMMIT_ON_COMPACT` | `true` | 宿主壓縮上下文前提交 |
+
+按閾值和按空閒提交需要 OpenViking 服務端 0.4.14 或更高版本；服務端更舊時，會話只在壓縮前和會話結束時提交。這些外掛不再讀取 `commitTurnThreshold` 和 `commitKeepRecentCount`（OpenClaw 保留自己的 `commitKeepRecentCount`）。所有外掛的 `recallCompress` 預設都是 `off`，包括 Claude Code 和 Codex；需要召回摘要時設為 `auto`。
 
 ## 工作區配置
 
@@ -191,7 +203,7 @@ export OPENVIKING_CLI_CONFIG_FILE=/path/to/ovcli.conf
   "version": 1,
   "peer": { "source": "git" },
   "recall": { "peer_scope": "actor", "max_items": 20 },
-  "capture": { "commit_token_threshold": 20000 },
+  "capture": { "commit_token_threshold": 100000 },
   "labels": { "team": "search" }
 }
 ```
@@ -203,10 +215,10 @@ export OPENVIKING_CLI_CONFIG_FILE=/path/to/ovcli.conf
 | `recall.enabled` | boolean | 是否啟用 Recall |
 | `recall.peer_scope` | `"all"` / `"actor"` | `all` 會額外掃描該使用者的其他 peer 並對命中降分；`actor` 只讀使用者級記憶和本工作區的 peer |
 | `recall.dedup_turns` | integer，`0`–`20` | 與最近多少輪對話去重 |
-| `recall.max_items` | integer，`1`–`100` | Recall 結果條數上限 |
+| `recall.max_items` | integer，`1`–`50` | Recall 結果條數上限 |
 | `recall.score_threshold` | number，`0`–`1` | Recall 結果的最低分數 |
 | `capture.enabled` | boolean | 是否啟用 Capture |
-| `capture.commit_token_threshold` | integer，`1000`–`1000000` | 累計多少 token 後提交一次 Capture |
+| `capture.commit_token_threshold` | integer，`1000`–`1000000` | 服務端提交會話時的待提交 token 數 |
 | `bypass.session_patterns` | glob 列表 | 會話 id 或工作目錄命中時跳過 Recall 與 Capture |
 | `usage.view` / `usage.output` | string | Codex OV-Usage 來源摘要：`summary` / `expanded` / `off`，以及 `auto` / `terminal` / `desktop` |
 | `labels` | object | 給人看的自由後設資料，外掛不讀取 |
@@ -253,9 +265,9 @@ peer 是使用者空間下的一段路徑字首——`viking://user/<you>/peers/
 | `{git_root}` | 倉庫根路徑，所有非字母數字字元替換成 `-` | 不在 git 倉庫中。倉庫內某個子目錄放了 `.openviking/config.json` 時，它仍然是倉庫自己的根，因此標記子目錄不會拆散預設 peer |
 | `{cwd}` | 工作目錄，所有非字母數字字元替換成 `-` | 從不為空——它也不在任何預設鏈裡，裸路徑只有在你明確要求時才會成為 peer |
 | `{dir}` | 工作區根目錄的目錄名：倉庫根，或放著 `.openviking/config.json` 的那個目錄 | 該目錄不是工作區 |
-| `{harness}` | 當前 agent 的名字（`claude-code`、`codebuddy`、`codex`、`dsh`、`opencode`、`pi`、`cursor`、`trae`、`trae-cn`、`zcode`、`qoder`、`antigravity`） | 從不為空——但 MCP proxy 不參與推導，所以只走 proxy 的讀路徑解析不出它 |
+| `{harness}` | 當前 agent 的名字（`claude-code`、`codebuddy`、`codex`、`dsh`、`opencode`、`pi`、`cursor`、`trae`、`trae-cn`、`zcode`、`qoder`、`copilot`、`antigravity`） | 從不為空——但 MCP proxy 不參與推導，所以只走 proxy 的讀路徑解析不出它 |
 
-在 `/Users/x/Dev/OpenViking/examples/codex-memory-plugin` 目錄下、`origin` 為 `git@github.com:volcengine/OpenViking.git` 時，peer 是 `github.com-volcengine-openviking`——無論從哪個子目錄、哪個 worktree、哪臺機器、哪份 clone 得到的都是同一個值。因此同一倉庫的所有 clone 共享一個 peer，而 fork 的 `origin` 不同，預設就是獨立的 peer。推導過程直接讀取倉庫檔案而不呼叫 `git`，因此 `PATH` 中沒有 `git` 時同樣可用；URL 會先歸一化，使同一倉庫的 ssh 與 https 寫法收斂到同一個值，URL 中內嵌的 token 也不會進入 peer id。
+在 `/Users/x/Dev/OpenViking/examples/agent-hook-plugin` 目錄下、`origin` 為 `git@github.com:volcengine/OpenViking.git` 時，peer 是 `github.com-volcengine-openviking`——無論從哪個子目錄、哪個 worktree、哪臺機器、哪份 clone 得到的都是同一個值。因此同一倉庫的所有 clone 共享一個 peer，而 fork 的 `origin` 不同，預設就是獨立的 peer。推導過程直接讀取倉庫檔案而不呼叫 `git`，因此 `PATH` 中沒有 `git` 時同樣可用；URL 會先歸一化，使同一倉庫的 ssh 與 https 寫法收斂到同一個值，URL 中內嵌的 token 也不會進入 peer id。
 
 #### 按場景選擇
 

@@ -118,8 +118,6 @@ class TestVikingFSURITraversalGuard:
             "viking://",
             "viking://user",
             "viking://user/",
-            "viking://agent",
-            "viking://agent/",
         ],
     )
     async def test_rm_rejects_protected_namespace_roots_before_side_effects(self, uri: str) -> None:

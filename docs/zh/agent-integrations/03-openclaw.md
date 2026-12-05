@@ -2,7 +2,7 @@
 
 > **推薦通過 [OpenViking 閘道器](../guides/15-gateway.md) 接入。** 關掉下面的外掛，把模型的 Base URL 指向閘道器、API Key 換成閘道器金鑰，閘道器會為新使用者訊息召回記憶並儲存對話。[上游](../gateway/07-upstreams.md#upstreams)要自帶服務商 API Key，訂閱登入無法走閘道器。配置見[把客戶端接入 OpenViking 閘道器](../gateway/03-connect-clients.md#openclaw-and-hermes)，從零開始見[閘道器快速上手](../gateway/02-quickstart.md)，兩種方式的取捨見[閘道器還是外掛](../guides/15-gateway.md#gateway-or-plugin)，官網介紹見 [openviking.ai/gateway](https://openviking.ai/gateway)。
 
-為 [OpenClaw](https://github.com/openclaw/openclaw) 新增長效記憶。安裝完成後，OpenClaw 會自動記住對話中的重要資訊，並在每次回覆前召回相關上下文。
+為 [OpenClaw](https://github.com/openclaw/openclaw) 新增持久上下文。安裝完成後，OpenClaw 會自動記住對話中的重要資訊，並在每次回覆前召回相關上下文。
 
 原始碼：[examples/openclaw-plugin](https://github.com/volcengine/OpenViking/tree/main/examples/openclaw-plugin)
 

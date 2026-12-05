@@ -1379,9 +1379,8 @@ const workspace = {
       idHint: '當前 Account 內唯一的標識，建立後不可修改。',
       manage: '管理成員',
       delete: '刪除使用者組',
-      deleteHint: '請先移除組內所有成員，再刪除使用者組。',
       deleteDescription:
-        '確定刪除 {{group}}？資源中的 ACL 引用不會被清理，重新建立相同 ID 可能恢復原有授權。',
+        '確定刪除 {{group}} 並移除該組的成員關係？使用者本身會保留。資源中的 ACL 引用不會被清理，重新建立相同 ID 可能恢復原有授權。',
       empty: '暫無使用者組。',
       notJoined: '未加入使用者組',
       search: '搜尋使用者組',

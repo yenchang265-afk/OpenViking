@@ -102,37 +102,42 @@ import '@openviking/react/modules/file-browser/style.css';
 
 ### FileBrowser
 
-| 引數                      | 說明                                                                                                               | 型別                                                                    | 預設值                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------ |
-| uri                       | 受控的當前資源 URI：傳入（包括空字串）後由宿主決定，空字串表示不選中資源                                           | `string`                                                                | -                        |
-| defaultUri                | 非受控時的初始資源 URI，省略時不選中資源                                                                           | `string`                                                                | -                        |
-| onUriChange               | 瀏覽器內部選中資源時觸發，引數是新的 URI                                                                           | `(uri: string \| null) => void`                                         | -                        |
-| onSelect                  | 點選或鍵盤選中目錄樹條目時上報完整條目，重複選中仍觸發。可根據 `row.type` 向 VikingBot 提供目錄引用                | `(row: FileTreeEntryRow) => void`                                       | -                        |
-| onExpandedUrisChange      | 初始化完成後上報目錄展開快照，不含根目錄                                                                           | `(uris: readonly string[]) => void`                                     | -                        |
-| rootUri                   | 目錄樹的根，把瀏覽和搜尋的範圍限定在這個子樹內                                                                     | `string`                                                                | `'viking://'`            |
-| defaultExpandedUri        | 未傳入快照時逐級展開到該路徑，預設只展開根目錄。                                                                   | `string`                                                                | -                        |
-| defaultExpandedUris       | 初始展開目錄快照。只要傳入快照，就優先於 `defaultExpandedUri`。空陣列只展開根目錄。                                | `readonly string[]`                                                     | -                        |
-| defaultExpansionSnapshot  | 恢復本次掛載的展開路徑和手動摺疊記錄。優先於 `defaultExpandedUris`。                                               | `FileBrowserExpansionSnapshot`                                          | -                        |
-| onExpansionSnapshotChange | 上報完整快照，包括可選且有序的 `pendingEdits`。請儲存完整物件以便恢復。                                            | `(snapshot: FileBrowserExpansionSnapshot) => void`                      | -                        |
-| readOnly                  | 禁止編輯、匯入和刪除，編譯配置只能檢視；不影響許可權管理彈窗，授權只讀請用 `acl.readOnly`                          | `boolean`                                                               | `false`                  |
-| hideDeniedEntries         | 隱藏目錄樹中 `access: 'denied'` 的節點，保留可穿透目錄和服務端分頁                                                 | `boolean`                                                               | `false`                  |
-| acl                       | 開啟共享資源的許可權顯示與授權管理，型別見下方 `FileBrowserAclOptions`                                             | `boolean \| FileBrowserAclOptions`                                      | `false`                  |
-| agentConnect              | 顯示「連線 Agent」按鈕，點選後從右側開啟接入抽屜，引數見 [AgentConnect](../components/agent-connect)；省略時不顯示 | `AgentConnectProps`                                                     | -                        |
-| agentConnectOpen          | 傳入 `agentConnect` 後可從外層控制內建抽屜；見[受控示例](../components/file-browser-action-bar#從其他入口開啟)     | `boolean`                                                               | -                        |
-| onAgentConnectOpenChange  | 使用者請求開啟或關閉內建抽屜時觸發；宿主直接改屬性時不觸發                                                         | `(open: boolean) => void`                                               | -                        |
-| onImportResources         | 點選「匯入資源」按鈕時觸發，傳入後顯示該按鈕                                                                       | `() => void`                                                            | -                        |
-| renderImportResources     | 包裝或替換「匯入資源」按鈕，返回 `null` 隱藏，用法見 [FileBrowserActionBar](../components/file-browser-action-bar) | `(trigger: ReactElement<ComponentPropsWithRef<'button'>>) => ReactNode` | -                        |
-| previewActions            | 顯示或隱藏內建的預覽操作，型別見下方 `FileBrowserPreviewActions`                                                   | `FileBrowserPreviewActions`                                             | -                        |
-| previewSlots              | 追加、替換或隱藏預覽操作區，看板頁籤不受影響，型別見下方 `FileBrowserPreviewSlots`                                 | `FileBrowserPreviewSlots`                                               | -                        |
-| dashboardKinds            | 啟用的看板型別，空陣列關閉看板；例如 `['experience']` 只保留經驗看板，並且不再讀取編譯配置                         | `readonly ('wiki' \| 'experience')[]`                                   | `['wiki', 'experience']` |
-| experienceDataSource      | 按需替換內建經驗看板的請求，保留原有介面、分頁和重試                                                               | `FileBrowserExperienceDataSource`                                       | -                        |
-| experienceDashboardSlots  | 覆蓋內建經驗看板的展示區塊                                                                                         | `ExperienceDashboardProps['slots']`                                     | -                        |
-| renderDashboard           | 自定義看板頁籤的內容，返回 `null` 或 `undefined` 時使用內建看板，型別見下方 `FileBrowserDashboard`                 | `(dashboard: FileBrowserDashboard) => ReactNode`                        | -                        |
-| slots                     | 替換渲染異常的展示內容，見[錯誤展示插槽](../guide/getting-started#自定義錯誤展示)                                  | `{ errorFallback?: ReactNode \| ((reset: () => void) => ReactNode) }`   | -                        |
-| labels                    | 覆蓋介面文案，型別見下方 `FileBrowserLabels`                                                                       | `FileBrowserLabels`                                                     | -                        |
-| locale                    | 介面語言，規則見[國際化](../guide/i18n)                                                                            | `'zh-CN' \| 'en-US'`                                                    | 繼承上級，預設 `'en-US'` |
-| requestOptions            | 覆蓋請求配置，規則見[區塊概覽](./)                                                                                 | `OvRequestOptions`                                                      | -                        |
-| className、style          | 外觀與佈局，其餘 HTML 屬性透傳到根元素                                                                             | HTML 屬性                                                               | -                        |
+| 引數                      | 說明                                                                                                                                       | 型別                                                                    | 預設值                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | -------------------------- |
+| uri                       | 受控的當前資源 URI：傳入（包括空字串）後由宿主決定，空字串表示不選中資源                                                                   | `string`                                                                | -                          |
+| defaultUri                | 非受控時的初始資源 URI，省略時不選中資源                                                                                                   | `string`                                                                | -                          |
+| onUriChange               | 瀏覽器內部選中資源時觸發，引數是新的 URI                                                                                                   | `(uri: string \| null) => void`                                         | -                          |
+| onPreviewError            | 當前預覽載入失敗時觸發，引數為 URI 和錯誤                                                                                                  | `(uri: string, error: Error) => void`                                   | -                          |
+| onSelect                  | 點選或鍵盤選中目錄樹條目時上報完整條目，重複選中仍觸發。可根據 `row.type` 向 VikingBot 提供目錄引用                                        | `(row: FileTreeEntryRow) => void`                                       | -                          |
+| onExpandedUrisChange      | 初始化完成後上報目錄展開快照，不含根目錄                                                                                                   | `(uris: readonly string[]) => void`                                     | -                          |
+| rootUri                   | 目錄樹的根，把瀏覽和搜尋的範圍限定在這個子樹內                                                                                             | `string`                                                                | `'viking://'`              |
+| defaultExpandedUri        | 未傳入快照時逐級展開到該路徑，預設只展開根目錄。                                                                                           | `string`                                                                | -                          |
+| defaultExpandedUris       | 初始展開目錄快照。只要傳入快照，就優先於 `defaultExpandedUri`。空陣列只展開根目錄。                                                        | `readonly string[]`                                                     | -                          |
+| defaultExpansionSnapshot  | 恢復本次掛載的展開路徑和手動摺疊記錄。優先於 `defaultExpandedUris`。                                                                       | `FileBrowserExpansionSnapshot`                                          | -                          |
+| revealInitialUri          | 初次掛載時展開受控 URI 的祖先並定位該資源。                                                                                                | `boolean`                                                               | `false`                    |
+| onExpansionSnapshotChange | 上報完整快照，包括可選且有序的 `pendingEdits`。請儲存完整物件以便恢復。                                                                    | `(snapshot: FileBrowserExpansionSnapshot) => void`                      | -                          |
+| readOnly                  | 禁止編輯、匯入和刪除，編譯配置只能檢視；不影響許可權管理彈窗，授權只讀請用 `acl.readOnly`                                                  | `boolean`                                                               | `false`                    |
+| hideDeniedEntries         | 隱藏目錄樹中 `access: 'denied'` 的節點，保留可穿透目錄和服務端分頁                                                                         | `boolean`                                                               | `false`                    |
+| acl                       | 開啟共享資源的許可權顯示與授權管理，型別見下方 `FileBrowserAclOptions`                                                                     | `boolean \| FileBrowserAclOptions`                                      | `false`                    |
+| agentConnect              | 顯示「連線 Agent」按鈕，點選後從右側開啟接入抽屜，引數見 [AgentConnect](../components/agent-connect)；也可由宿主傳入 `onConnectAgent` 處理 | `AgentConnectProps`                                                     | -                          |
+| onConnectAgent            | 點選「連線 Agent」時呼叫，可開啟宿主管理的接入抽屜                                                                                         | `() => void`                                                            | -                          |
+| onConnectAgentIntent      | 滑鼠懸停或鍵盤聚焦「連線 Agent」時呼叫，宿主可預取抽屜所需的資料                                                                           | `() => void`                                                            | -                          |
+| agentConnectOpen          | 傳入 `agentConnect` 後可從外層控制內建抽屜；見[受控示例](../components/file-browser-action-bar#從其他入口開啟)                             | `boolean`                                                               | -                          |
+| onAgentConnectOpenChange  | 使用者請求開啟或關閉內建抽屜時觸發；宿主直接改屬性時不觸發                                                                                 | `(open: boolean) => void`                                               | -                          |
+| onImportResources         | 點選「匯入資源」按鈕時觸發，傳入後顯示該按鈕                                                                                               | `() => void`                                                            | -                          |
+| renderImportResources     | 包裝或替換「匯入資源」按鈕，返回 `null` 隱藏，用法見 [FileBrowserActionBar](../components/file-browser-action-bar)                         | `(trigger: ReactElement<ComponentPropsWithRef<'button'>>) => ReactNode` | -                          |
+| previewActions            | 顯示或隱藏內建的預覽操作，型別見下方 `FileBrowserPreviewActions`                                                                           | `FileBrowserPreviewActions`                                             | -                          |
+| canEditCompileSkill       | 用當前配置的 Skill URI 判斷能否編輯 Skill。返回 `false` 時只讀，編輯仍需資源寫許可權                                                       | `(skillUri: string) => boolean`                                         | -                          |
+| previewSlots              | 追加、替換或隱藏預覽操作區，看板頁籤不受影響，型別見下方 `FileBrowserPreviewSlots`                                                         | `FileBrowserPreviewSlots`                                               | -                          |
+| dashboardKinds            | 啟用的看板型別，空陣列關閉看板；例如 `['experience']` 只保留經驗看板，並且不再讀取編譯配置                                                 | `readonly ('wiki' \| 'experience')[]`                                   | `['wiki', 'experience']`   |
+| experienceDataSource      | 按需替換內建經驗看板的請求，保留原有介面、分頁和重試                                                                                       | `FileBrowserExperienceDataSource`                                       | -                          |
+| experienceDashboardSlots  | 覆蓋內建經驗看板的展示區塊                                                                                                                 | `ExperienceDashboardProps['slots']`                                     | -                          |
+| renderDashboard           | 自定義看板頁籤的內容，返回 `null` 或 `undefined` 時使用內建看板，型別見下方 `FileBrowserDashboard`                                         | `(dashboard: FileBrowserDashboard) => ReactNode`                        | -                          |
+| slots                     | `treeFooter` 固定在目錄欄底部；`errorFallback` 替換[渲染異常展示](../guide/getting-started#自定義錯誤展示)                                 | `FileBrowserProps['slots']`                                             | -                          |
+| labels                    | 覆蓋介面文案，型別見下方 `FileBrowserLabels`                                                                                               | `FileBrowserLabels`                                                     | -                          |
+| locale                    | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                                                                                    | `'zh-CN' \| 'en-US'`                                                    | 繼承上級，預設跟隨 i18next |
+| requestOptions            | 覆蓋請求配置，規則見[區塊概覽](./)                                                                                                         | `OvRequestOptions`                                                      | -                          |
+| className、style          | 外觀與佈局，其餘 HTML 屬性透傳到根元素                                                                                                     | HTML 屬性                                                               | -                          |
 
 ### FileBrowserExpansionSnapshot
 
@@ -150,9 +155,10 @@ import '@openviking/react/modules/file-browser/style.css';
 
 傳給 `FileBrowserHandle.openResource(uri, options)` 的定位選項。
 
-| 引數   | 說明                                           | 型別      | 預設值 |
-| ------ | ---------------------------------------------- | --------- | ------ |
-| reveal | 展開祖先和目標目錄、重新整理目標子項並滾動定位 | `boolean` | `true` |
+| 引數   | 說明                                           | 型別          | 預設值 |
+| ------ | ---------------------------------------------- | ------------- | ------ |
+| reveal | 展開祖先和目標目錄、重新整理目標子項並滾動定位 | `boolean`     | `true` |
+| view   | 優先開啟資源看板，無看板時顯示普通預覽         | `'dashboard'` | —      |
 
 ### FileBrowserPreviewActions
 
@@ -169,9 +175,13 @@ import '@openviking/react/modules/file-browser/style.css';
 | configure   | 「編譯配置」操作；只在 Wiki 編譯目標的根目錄上顯示，只讀時仍可檢視                                                                        | `boolean` | `true` |
 | importPack  | 「匯入 .ovpack」操作；只在可寫的目錄上顯示，且目錄位於 `viking://user`（含 `viking://~`）或 `viking://resources` 下                       | `boolean` | `true` |
 | exportPack  | 「匯出 .ovpack」操作；只在 `viking://user`（含 `viking://~`）或 `viking://resources` 下的目錄上顯示，`.relations.json` 等內部控制檔案除外 | `boolean` | `true` |
-| delete      | 「刪除文件」操作；只在可管理的檔案上顯示，目錄、`viking://system` 下的檔案和 L0/L1 摘要不可刪除                                           | `boolean` | `true` |
+| delete      | 「刪除」操作；只在可管理的檔案上顯示，目錄、`viking://system` 下的檔案和 L0/L1 摘要不可刪除                                               | `boolean` | `true` |
 
 ### FileBrowserPreviewSlots
+
+自定義看板有未儲存草稿時，可以用 `confirmResourceLeave` 攔截離開。返回 `false` 會保留當前選中項和看板。
+
+通過 `requestPreviewTabChange(proceed)` 在看板編輯器切換頁籤前確認。呼叫 `proceed()` 才會切換，取消時保留當前頁籤和草稿。宿主確認使用者和檔案許可權後，可通過 `systemFileEditing: { uri, editing }` 為單個系統檔案提供編輯。只讀模式仍停用編輯。
 
 | 引數         | 說明                                                                                                | 型別                                                                                               | 預設值 |
 | ------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------ |
@@ -261,7 +271,7 @@ import '@openviking/react/modules/file-browser/style.css';
 
 ### FileBrowserLabels
 
-所有項都可省略，省略的項跟隨 `locale`。
+所有項都可省略，未覆蓋的文案跟隨 i18next 當前語言。
 
 | 引數                         | 說明                                                                                          | 型別                                       | 預設值                                                                           |
 | ---------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------- |
@@ -294,7 +304,7 @@ import '@openviking/react/modules/file-browser/style.css';
 | searchConfirmScopes          | 應用目錄選擇草稿                                                                              | `string`                                   | `'確認'`                                                                         |
 | searchScopesUnsupported      | 當前根不支援按目錄篩選時的說明                                                                | `string`                                   | `'當前範圍不支援按目錄篩選'`                                                     |
 | searchLevels                 | 內容層級篩選的標題                                                                            | `string`                                   | `'內容'`                                                                         |
-| searchLevelLabels            | 三級內容的名稱                                                                                | `[string, string, string]`                 | `['L0 摘要', 'L1 總覽', 'L2 全文']`                                              |
+| searchLevelLabels            | 三級內容的名稱                                                                                | `[string, string, string]`                 | `['L0 摘要', 'L1 概覽', 'L2 全文']`                                              |
 | searchTime                   | 時間篩選的標題                                                                                | `string`                                   | `'時間'`                                                                         |
 | searchCreatedAt              | 按建立時間                                                                                    | `string`                                   | `'按建立時間'`                                                                   |
 | searchUpdatedAt              | 按更新時間                                                                                    | `string`                                   | `'按更新時間'`                                                                   |
@@ -303,6 +313,7 @@ import '@openviking/react/modules/file-browser/style.css';
 | searchIgnoreCase             | 忽略大小寫                                                                                    | `string`                                   | `'忽略大小寫'`                                                                   |
 | searchFilterUnsupported      | 某個篩選在當前檢索方式下不可用的原因                                                          | `string`                                   | `'當前檢索方式不支援此篩選'`                                                     |
 | searchResultCount            | 檢索結果數量，引數為條數                                                                      | `(count: number) => string`                | `'檢索到 N 條結果'`                                                              |
+| searchVectorMode             | 向量檢索結果區的預設說明；顯式設定的 searchModeHints.find 或 .search 優先（含空字串）         | `string`                                   | '向量檢索方式'                                                                   |
 | searchVia                    | 已棄用；當前方式的說明使用 searchModeHints                                                    | `string`                                   | `'檢索方式'`                                                                     |
 | searchSwitchMode             | 切換檢索方式的入口                                                                            | `string`                                   | `'切換'`                                                                         |
 | searchAdvancedLabel          | 高階篩選按鈕的無障礙名稱                                                                      | `string`                                   | `'高階篩選'`                                                                     |
@@ -316,22 +327,22 @@ import '@openviking/react/modules/file-browser/style.css';
 | history                      | 「歷史版本」操作的文案，也是彈窗的標題                                                        | `string`                                   | `'檢視歷史版本'`                                                                 |
 | importPack                   | 「匯入 .ovpack」操作的文案，也是彈窗的標題                                                    | `string`                                   | `'匯入 .ovpack'`                                                                 |
 | exportPack                   | 「匯出 .ovpack」操作的文案                                                                    | `string`                                   | `'匯出 .ovpack'`                                                                 |
-| deleteFile                   | 「刪除文件」操作的文案                                                                        | `string`                                   | `'刪除文件'`                                                                     |
+| deleteFile                   | 「刪除」操作的文案                                                                            | `string`                                   | `'刪除'`                                                                         |
 | deleteTitle                  | 刪除確認框的標題                                                                              | `string`                                   | `'刪除文件？'`                                                                   |
 | deleteMessage                | 刪除確認框的說明，引數是檔名                                                                  | `(name: string) => string`                 | 內建說明                                                                         |
 | deleteFailed                 | 刪除失敗的提示                                                                                | `string`                                   | `'刪除文件失敗'`                                                                 |
 | deleteCancel                 | 刪除確認框的取消按鈕                                                                          | `string`                                   | `'取消'`                                                                         |
 | deleteConfirm                | 刪除確認框的確認按鈕                                                                          | `string`                                   | `'刪除'`                                                                         |
 | l0Summary                    | 目錄預覽裡 L0 摘要的頁簽名                                                                    | `string`                                   | `'L0 摘要'`                                                                      |
-| l1Overview                   | 目錄預覽裡 L1 總覽的頁簽名                                                                    | `string`                                   | `'L1 總覽'`                                                                      |
-| summaryEmpty                 | 未設定單級文案時，兩級摘要共用的空態提示                                                      | `string`                                   | 暫無 L0 摘要 / 暫無 L1 總覽                                                      |
+| l1Overview                   | 目錄預覽裡 L1 概覽的頁簽名                                                                    | `string`                                   | `'L1 概覽'`                                                                      |
+| summaryEmpty                 | 未設定單級文案時，兩級摘要共用的空態提示                                                      | `string`                                   | 暫無 L0 摘要 / 暫無 L1 概覽                                                      |
 | summaryFailed                | 某一級摘要讀取失敗且服務端沒有返回訊息時的提示                                                | `string`                                   | `'摘要載入失敗。'`                                                               |
 | emptyL0Summary               | L0 摘要暫無內容時的提示                                                                       | `string`                                   | `'暫無 L0 摘要'`                                                                 |
-| emptyL1Overview              | L1 總覽暫無內容時的提示                                                                       | `string`                                   | `'暫無 L1 總覽'`                                                                 |
+| emptyL1Overview              | L1 概覽暫無內容時的提示                                                                       | `string`                                   | `'暫無 L1 概覽'`                                                                 |
 | formatCharacterCount         | 預覽底部字元數的文案                                                                          | `(count: number) => string`                | 按 `locale` 格式化，如 `'1,234 字元數'`                                          |
 | formatPreviewUpdatedAt       | 預覽底部更新時間的文案                                                                        | `(time: string) => string`                 | `'更新於 {time}'`                                                                |
 | previewAiGenerated           | 摘要、帶檔案後設資料的 Wiki 編譯產物、記憶文件及 identity.md、soul.md 的 AI 生成標識          | `string`                                   | `'AI 生成'`                                                                      |
-| previewModelNotice           | 資源預覽右側的模型解析提示，傳空字串可隱藏                                                    | `string`                                   | `'內容解析由 內容理解大模型 提供'`                                               |
+| previewModelNotice           | 資源預覽右側的可選模型解析提示                                                                | `string`                                   | `''`                                                                             |
 | actionBar                    | 傳給 [FileBrowserActionBar](../components/file-browser-action-bar) 操作欄的文案，包括接入抽屜 | `FileBrowserActionBarLabels`               | -                                                                                |
 | tree                         | 傳給 [FileTree](../components/file-tree) 檔案樹的文案                                         | `FileTreeLabels`                           | -                                                                                |
 | preview                      | 傳給 [FilePreview](../components/file-preview) 檔案預覽的文案，優先於上面同名的項             | `FilePreviewLabels`                        | -                                                                                |
@@ -341,7 +352,7 @@ import '@openviking/react/modules/file-browser/style.css';
 
 ### FileBrowserDashboardLabels
 
-所有項都可省略，省略的項跟隨 `locale`。看板內部的文案由各看板自己的 `labels` 覆蓋，在 `renderDashboard` 裡渲染看板時傳入。
+所有項都可省略，未覆蓋的文案跟隨 i18next 當前語言。要覆蓋看板內部的文案，在 `renderDashboard` 裡渲染看板時傳入該看板的 `labels`。
 
 | 引數                  | 說明                                            | 型別                        | 預設值                             |
 | --------------------- | ----------------------------------------------- | --------------------------- | ---------------------------------- |
@@ -356,7 +367,7 @@ import '@openviking/react/modules/file-browser/style.css';
 
 ### FileBrowserWorkflowLabels
 
-`labels.workflows` 接受其中任意幾項，省略的項跟隨 `locale`。
+`labels.workflows` 接受其中任意幾項，未覆蓋的文案跟隨 i18next 當前語言。
 
 | 引數               | 說明                               | 型別                         | 預設值                                       |
 | ------------------ | ---------------------------------- | ---------------------------- | -------------------------------------------- |
@@ -376,7 +387,7 @@ import '@openviking/react/modules/file-browser/style.css';
 | failed             | 操作失敗的提示字首                 | `string`                     | `'操作失敗。'`                               |
 | sources            | 源目錄選擇器的標籤                 | `string`                     | `'源目錄'`                                   |
 | skill              | 編譯 Skill 選擇器的標籤            | `string`                     | `'編譯 Skill'`                               |
-| instruction        | 相容欄位，當前彈窗不提供指令編輯   | `string`                     | `'指令'`                                     |
+| instruction        | 編譯配置的補充指令                 | `string`                     | `'指令'`                                     |
 | automatic          | 相容文案；自動更新由頻次選項控制   | `string`                     | `'自動更新'`                                 |
 | schedule           | 更新策略欄位的標籤                 | `string`                     | `'更新時間'`                                 |
 | noSchedule         | 「不更新」選項                     | `string`                     | `'不更新'`                                   |
@@ -420,7 +431,7 @@ import '@openviking/react/modules/file-browser/style.css';
 | copyOriginal       | 複製原文                           | `string`                     | `'複製原文'`                                 |
 | copied             | 已複製                             | `string`                     | `'已複製'`                                   |
 | historyPreview     | 預覽                               | `string`                     | `'預覽'`                                     |
-| historyMarkdown    | Markdown                           | `string`                     | `'Markdown'`                                 |
+| historyMarkdown    | 原始碼                             | `string`                     | `'原始碼'`                                   |
 | failureTitle       | 操作失敗通知的標題格式化函式       | `(action: string) => string` | `` action => `${action}失敗` ``              |
 | copyFailed         | 剪貼簿複製失敗的 Toast 文案        | `string`                     | `'複製失敗，請檢查剪貼簿許可權後重試'`       |
 | sourcesRequired    | 未填寫來源目錄的 Toast 文案        | `string`                     | `'請至少填寫一個來源目錄'`                   |
@@ -428,7 +439,7 @@ import '@openviking/react/modules/file-browser/style.css';
 
 ### FileBrowserAclLabels
 
-所有項都可省略，省略的項跟隨 `locale`。
+所有項都可省略，未覆蓋的文案跟隨 i18next 當前語言。
 
 | 引數                     | 說明                                       | 型別     | 預設值                                                                       |
 | ------------------------ | ------------------------------------------ | -------- | ---------------------------------------------------------------------------- |
@@ -491,7 +502,7 @@ import '@openviking/react/modules/file-browser/style.css';
 
 - 目錄按需展開，每頁載入 200 項，目錄末尾的「載入更多」繼續載入。
 - 根目錄 `viking://` 下按使用者、會話、Agent、資源的順序顯示，其餘目錄隨後；`rootUri` 為其他值時保持介面返回的順序。
-- 點選檔案預覽正文；點選目錄展開並選中它，預覽區顯示該目錄的 L0 摘要和 L1 總覽。
+- 點選檔案預覽正文；點選目錄展開並選中它，預覽區顯示該目錄的 L0 摘要和 L1 概覽。
 - 左側目錄樹顯示資源 URI 的原始末段。預覽頁籤、搜尋名稱和麵包屑從資源 URI 派生名稱時僅解碼一次，無效編碼按原文顯示。請求、選擇和展開快照使用原始 URI。
 - `viking://system` 下的目錄保留頁籤和路徑，不顯示摘要；目錄中的檔案仍可預覽。
 - 單獨設定 `defaultExpandedUri`，可在掛載時將目錄樹展開到一個指定位置。掛載後更新受控 `uri` 會[開啟並定位資源](#開啟並定位資源)。
@@ -508,14 +519,19 @@ import '@openviking/react/modules/file-browser/style.css';
 - 進入 Wiki 檔案編輯時，正文中有唯一匹配的未解決衝突會高亮對應行。編輯時高亮隨文本移動，直到整段高亮內容被刪除。點選衝突的鉛筆會開啟編輯器並定位到該條衝突。懸停高亮行可檢視說明和原因，滾動編輯器或焦點離開時收起說明。
 - 編輯檔案時隱藏看板頁籤，儲存或取消後恢復顯示。
 - 儲存 Wiki 檔案時，右上角顯示儲存進度，寫入成功後顯示「儲存成功」。請求攜帶 `use_snapshot: true` 建立歷史快照，並通過 `resolve_conflicts: true` 交由服務端保留、更新衝突記錄；普通文本儲存預設不建立快照。
+- 從看板人工修改某條衝突後，儲存成功會將該記錄標記為「已修復」並返回檔案看板；儲存失敗保留草稿，其他衝突記錄保持原樣。
 - 所有 YAML 頭、普通 HTML 註釋和 Markdown 程式碼圍欄中的示例保留；已確認作用域的 Markdown 檔案中，獨佔一行的未閉合保留尾註隱藏至檔案末尾；YAML 頭、程式碼圍欄和行內示例中的標記保留。
 - 重新整理按鈕重新載入已展開的目錄、當前預覽及其有效許可權。
+
+呼叫 `browserRef.current?.refresh(parentUri)` 只重新載入指定目錄的列表。省略 URI 會重新整理目錄樹和當前預覽。
 
 ### 開啟並定位資源
 
 終端連結、搜尋結果和匯入結果的 URI 可以通過 `uri` 傳給已掛載的 `FileBrowser`。區塊開啟預覽，逐級展開祖先目錄，按需載入後續頁找到目標，選中並滾動到該行。其他分支的展開狀態保留。
 
 `FileBrowser` 支援通過 React 18/19 的 ref 顯式導航。需要重新定位當前 URI、等待定位完成或僅開啟預覽時，呼叫 `openResource`。
+
+宿主切換受控 URI 或離開頁面前，可呼叫 `await browserRef.current?.confirmLeave()`。使用者選擇繼續編輯或當前正在儲存時返回 `false`。
 
 ```tsx
 import { useRef } from 'react';
@@ -532,9 +548,9 @@ await browserRef.current?.openResource(resultUri, { reveal: true });
 await browserRef.current?.openResource(directoryUri);
 ```
 
-傳入以 `/.abstract.md` 或 `/.overview.md` 結尾的連結時，模組開啟父目錄並分別切換到 L0 摘要或 L1 總覽；樹定位與 `onUriChange` 使用父目錄 URI。同一目錄內重複開啟連結也會切換到指定層級，之後仍可手動切換。
+傳入以 `/.abstract.md` 或 `/.overview.md` 結尾的連結時，模組開啟父目錄並分別切換到 L0 摘要或 L1 概覽；樹定位與 `onUriChange` 使用父目錄 URI。同一目錄內重複開啟連結也會切換到指定層級，之後仍可手動切換。
 
-`openResource` 預設定位目標。傳入 `{ reveal: false }` 時僅請求開啟預覽，發出請求後返回 `true`。受控模式需要宿主在 `onUriChange` 中更新 `uri` 接受開啟意圖。目標行選中並滾動後 Promise 返回 `true`；目標不存在、不可訪問、不在 `rootUri` 下、被後續操作替代或元件解除安裝時返回 `false`。客戶端、認證、請求作用域或 `userRootMode` 變化時，尚未完成的定位也返回 `false`。
+`openResource` 預設定位目標。傳入 `{ reveal: false }` 時僅請求開啟預覽，發出請求後返回 `true`。受控模式需要宿主在 `onUriChange` 中更新 `uri` 接受開啟意圖。目標行選中並滾動後 Promise 返回 `true`；目標不存在、不可訪問、不在 `rootUri` 下、被後續操作替代、元件解除安裝或使用者選擇繼續編輯時返回 `false`。客戶端、認證、請求作用域或 `userRootMode` 變化時，尚未完成的定位也返回 `false`。
 
 定位目錄時，自動展開目標目錄並重新整理子項，檔案目標仍只展開祖先，不請求檔案的子項。重新整理期間保留原列表，重新讀取已載入範圍後一次替換；原列表已讀完時，新列表也讀取到末頁；已展開的子目錄移到後續頁時，繼續讀取到找到這些目錄或列表結束。其他目錄的快取和展開狀態保留；介面確認已刪除的條目從新列表移除。重新整理失敗保留原列表與當前選擇，使用目錄錯誤行和重試；導航成功不會因子項重新整理失敗改為失敗。
 
@@ -546,7 +562,7 @@ await browserRef.current?.openResource(directoryUri);
 
 - 左欄頂部的搜尋框開啟模組內建的搜尋彈窗；`⌘K` 是真實快捷鍵，同一頁面掛多個例項時只有最近互動過的那個響應。
 - 輸入停頓 400ms 後自動請求，沒有提交按鈕。關閉彈窗會取消在途請求並清空輸入與篩選。
-- 四種檢索方式共用一套輸入與結果列表。可隨時在結果區頂部點「切換」。檢索成功後會顯示結果條數，包括 0 條。模式標籤旁的說明與切換選單同步。切換時保留輸入詞和新模式支援的篩選：
+- 四種檢索方式共用一套輸入與結果列表。輸入前後均可在搜尋框旁點「切換」選擇檢索方式。檢索成功後會顯示結果條數，包括 0 條。模式標籤旁的說明與切換選單同步。切換時保留輸入詞和新模式支援的篩選：
 
 | 方式     | 介面                    | 輸入解釋   | 可用篩選                     |
 | -------- | ----------------------- | ---------- | ---------------------------- |
@@ -566,9 +582,9 @@ await browserRef.current?.openResource(directoryUri);
 
 - 瀏覽時，標題行右側依次是「預覽 / 原始碼」切換、編輯按鈕和操作選單，「複製路徑」在麵包屑旁，許可權標籤在其後。
 - 檔案、目錄與歷史預覽的路徑複製使用相同反饋：成功後按鈕變為勾號，並在上方顯示帶綠色勾號的提示氣泡，1.5 秒後恢復；失敗時顯示錯誤提示。
-- 編輯時隱藏「預覽 / 原始碼」切換，保留儲存、取消以及當前檔案可用的「版本歷史」「複製內容」和「複製路徑」。
+- 編輯時操作欄只顯示「取消」和「儲存」，路徑行仍可複製路徑。
 - 顯隱開關只控制預設按鈕是否顯示，不改變能力：`previewSlots` 上下文裡的 `canDelete`、`deleteFile()` 和編輯方法仍然可用。
-- 編譯配置展示源目錄、目標目錄、編譯 Skill 和更新時間，分別通過目錄選擇器、Skill 選擇器和更新策略表單編輯，修改從後續任務生效。
+- 編譯配置展示源目錄、目標目錄、編譯 Skill、補充指令和更新時間。可編輯的欄位包括源目錄、Skill、補充指令和更新計劃，修改從後續任務生效。
 - `readOnly` 禁止所有寫入，包括儲存編譯配置；開啟 `acl` 後，編輯、匯入和儲存編譯配置要求 `write` 或 `manage`，刪除要求 `manage`。
 - 複製內容、下載、匯出、檢視歷史版本和檢視編譯配置不受 `readOnly` 和 ACL 的限制。
 - 沒有開啟 `acl`，或資源不在 `viking://resources/` 下時，區塊不探測許可權，由服務端鑑權。
@@ -578,7 +594,7 @@ await browserRef.current?.openResource(directoryUri);
 - 在 `error.details` 中，`reason: "path_not_found"` 和 `deleted_file: true` 表示所選提交中該路徑缺失，且首個父提交中同一精確路徑存在檔案。`deleted_file: false` 時仍顯示讀取錯誤。
 - 滿足上述 404 條件時，如果缺少 `error.details.deleted_file`，且 `error.details.reason` 缺失或為 `"path_not_found"`，FileBrowser 會以所選提交為起點（`branch`）、以檔案 URI 為過濾條件（`paths`）查詢 `/log`。匹配到所選提交後，再呼叫 `GET /api/v1/snapshot/diff`，確認從 `parents[0]` 到所選提交的變更型別為 `deleted`。`/log` 按精確路徑與 `parents[0]` 中的樹條目比較，合併提交也只比較首個父提交。若 `reason` 為其他值，或 `deleted_file` 存在但不是布林值，介面仍顯示讀取錯誤。
 - 原生 `/diff` 支援 UTF-8 文本，每側輸入最多 10 MiB、100,000 行，生成的差異最多 20 MiB。回退流程無法確認刪除時，歷史檢視顯示讀取錯誤。
-- 編譯配置：`GET /api/v1/compile/config` 讀取，`POST /api/v1/compile/config/update` 儲存源目錄、Skill 和更新計劃，目標目錄只讀，已有指令和其他執行引數保持不變。同一目錄關聯多個配置時通過頁籤切換檢視和修改，預設展示首個配置；只有一個配置時不顯示頁籤；查詢和更新通過 `compile_name` 定位。當前使用者沒有關聯配置時展示空狀態。
+- 編譯配置：`GET /api/v1/compile/config` 讀取，`POST /api/v1/compile/config/update` 儲存源目錄、Skill、補充指令和更新計劃。目標目錄只讀，編輯時保留其他執行引數。同一目錄關聯多個配置時通過頁籤切換檢視和修改，預設展示首個配置；只有一個配置時不顯示頁籤；查詢和更新通過 `compile_name` 定位。當前使用者沒有關聯配置時展示空狀態。
 - 匯入 .ovpack：先通過 `POST /api/v1/resources/temp_upload` 上傳檔案，再呼叫 `POST /api/v1/pack/import` 匯入到當前目錄；失敗時保留所選檔案，重試會重新上傳。
 - 匯出 .ovpack：僅目錄可用，呼叫 `POST /api/v1/pack/export`，把返回的內容儲存為 `<名稱>.ovpack`；下載使用 `GET /api/v1/content/download`。
 - 刪除：確認後呼叫 `DELETE /api/v1/fs?uri=...&wait=true`；失敗時保留確認框並允許重試，成功後選中父目錄並重新整理目錄樹。只能刪除檔案，不能刪除目錄。
@@ -641,7 +657,7 @@ await browserRef.current?.openResource(directoryUri);
 - 目錄列表失敗時，樹裡顯示失敗行和重試按鈕，根目錄失敗也一樣，不會顯示成「沒有檔案」；失敗行的「重試」只重新載入該目錄。
 - 預覽失敗時，右側顯示失敗狀態：`labels.error` 是結論，服務端返回的原始訊息是原因，`labels.retry` 是重試按鈕，重試會同時重新載入目錄樹和當前預覽。
 - 只有沒選中資源時才顯示空狀態（`labels.empty`），選中了資源卻讀不出來時顯示失敗狀態。
-- 目錄的 L0 摘要和 L1 總覽分別請求：一級失敗時只有該級顯示失敗原因，兩級都失敗時整個預覽顯示失敗狀態；服務端沒有返回訊息時顯示 `labels.summaryFailed`。
+- 目錄的 L0 摘要和 L1 概覽分別請求：一級失敗時只有該級顯示失敗原因，兩級都失敗時整個預覽顯示失敗狀態；服務端沒有返回訊息時顯示 `labels.summaryFailed`。
 - 返回空正文或後端的 `Directory … is not ready` 佔位文本時，顯示對應層級的空態。
 - 搜尋失敗時，彈窗保留介面返回的原因，可以再次提交同一個關鍵詞重試。
 

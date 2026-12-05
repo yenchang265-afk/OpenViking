@@ -3,15 +3,17 @@
 這個外掛新增了一個面向 OpenCode 的統一 OpenViking 外掛：
 
 - 面向 memory、resources 和 code context 的 OpenViking MCP 工具
-- 長期記憶、session 同步、生命週期邊界 commit、自動 recall
+- 持久上下文、session 同步、生命週期邊界 commit、自動 recall
 
-這是倉庫中唯一繼續維護的 OpenCode 外掛示例。這個外掛不再安裝 `skills/openviking/SKILL.md`，也不要求 agent 使用 `ov` 命令。模型工具由 Claude Code 和 Codex 記憶外掛同款的 stdio MCP proxy 提供。
+這是倉庫中唯一繼續維護的 OpenCode 外掛示例。這個外掛不要求 agent 使用 `ov` 命令。模型工具由與其他 OpenViking 外掛相同的 stdio MCP proxy 提供。
+
+使用指南：[OpenCode](../../docs/zh/agent-integrations/10-opencode.md)。共同行為（capture 與 commit、recall、會話開場上下文、離線重試、子 agent、壓縮）見[能力參考](../../docs/zh/agent-integrations/16-capability-reference.md)。不支援 OpenCode 1.x：外掛只會在日誌裡寫一行說明，然後什麼都不做。
 
 ## 前置條件
 
 需要先準備：
 
-- OpenCode 1.15.7+ 或 OpenCode 2.0.15+
+- OpenCode 2.0.15+
 - OpenViking HTTP Server
 - Node.js 18+
 - 如果服務端啟用了認證，需要可用的 OpenViking API Key
@@ -30,7 +32,7 @@ curl http://localhost:1933/health
 
 ## 安裝方式一：一鍵安裝（推薦）
 
-OpenCode 與其他記憶外掛共用同一個安裝器。它會詢問要安裝的宿主和 OpenViking 憑據：
+OpenCode 與其他 OpenViking 外掛共用同一個安裝器。它會詢問要安裝的宿主和 OpenViking 憑據：
 
 ```bash
 curl -fsSL https://openviking.ai/install | bash
@@ -48,7 +50,7 @@ curl -fsSL https://openviking.ai/install | bash
 }
 ```
 
-這份 `plugin` 配置同時相容 v1 和 v2；v2 會在載入時規範化為原生的 `plugins`，無需手工遷移配置。
+OpenCode v2 會在載入時規範化為原生的 `plugins`，無需手工遷移配置。
 
 ## 安裝方式三：原始碼安裝
 
@@ -78,6 +80,7 @@ cp -r examples/opencode-plugin/servers ~/.config/opencode/plugins/openviking/
 ├── openviking.js
 └── openviking/
     ├── index.mjs
+    ├── host.mjs
     ├── package.json
     ├── lib/
     └── servers/
@@ -89,72 +92,39 @@ cp -r examples/opencode-plugin/servers ~/.config/opencode/plugins/openviking/
 export { OpenVikingPlugin, default } from "./openviking/index.mjs"
 ```
 
-這個 wrapper 只用於上面這種原始碼安裝目錄結構。npm 包安裝會通過 `package.json` 直接載入 `index.mjs`。
-原始碼安裝請使用 `.js` wrapper；OpenCode 的本地外掛掃描器會發現 JavaScript/TypeScript 外掛檔案。
+這個 wrapper 只用於上面這種原始碼安裝目錄結構。npm 包安裝會通過 `package.json` 直接載入 `index.mjs`。原始碼安裝請使用 `.js` wrapper；OpenCode 的本地外掛掃描器會發現 JavaScript/TypeScript 外掛檔案。
 
 如果你使用 npm 包方式安裝，也可以將 `examples/opencode-plugin` 作為一個普通 OpenCode 外掛包使用。
 
 ## 配置
 
-行為旋鈕寫在共享的客戶端配置檔案裡：
-
-```bash
-~/.openviking/ovcli.conf
-```
-
-示例配置：
+設定寫在共享的客戶端配置檔案 `~/.openviking/ovcli.conf` 裡，可以放在共享的 `plugin` 段，或放在 `plugin.opencode` 覆蓋段（對 OpenCode 優先生效）：
 
 ```json
 {
   "url": "http://127.0.0.1:1933",
   "api_key": "your-api-key-here",
   "plugin": {
-    "recallLimit": 6,
     "opencode": {
       "enabled": true,
       "mcpEnabled": true,
       "timeoutMs": 30000,
       "repoContext": true,
-      "repoContextCacheTtlMs": 60000,
-      "autoRecall": true,
-      "scoreThreshold": 0.35,
-      "recallMaxContentChars": 500,
-      "recallPreferAbstract": true,
-      "recallTokenBudget": 2000,
-      "minQueryLength": 3,
-      "commitTokenThreshold": 20000,
-      "profileTokenBudget": 10000,
-      "skillCatalog": true,
-      "skillCatalogTokenBudget": 1200,
-      "resumeContextBudget": 32000
+      "repoContextCacheTtlMs": 60000
     }
   }
 }
 ```
 
-`plugin` 裡的鍵對所有 harness 生效；`plugin.opencode` 裡的鍵只對本外掛生效，並覆蓋前者。解析順序是 `OPENVIKING_*` 環境變數 → 工作區的 `.openviking/config.json`、`.openviking/config.local.json` 和本機 registry 條目 → `plugin.opencode` → `plugin` → 內建預設值。每個旋鈕的型別、預設值、取值範圍、環境變數名和相容的舊拼寫都宣告在 [`examples/memory-plugin-shared/lib/config-schema.mjs`](../memory-plugin-shared/lib/config-schema.mjs)。
+`repoContext` 會把已索引的 `viking://resources/` 倉庫注入 system prompt；`dataDir` 用來修改執行時檔案目錄。其他所有設定、解析順序、身份 header 和 peer 見[客戶端配置](../../docs/zh/configuration/02-client.md)。
 
-`recallLimit` 是遺留的配額縮放輸入，不是最終結果上限。顯式設定為
-1 到 5 時，有效總配額仍為 6，因為六個 coding 分類會各保留一個檢索槽位。
-
-每個 session 的第一條訊息會帶上一個隱藏的 `<openviking-context source="session-start">` 塊，裡面有你的 `profile.md`、`preferences/` 和 `entities/` 記憶索引，以及 `<available-skills>` skill 清單：先列你自己的 skill，再列 `viking://agent/skills` 下帳號共享的 skill；共享 skill 與你自己的 skill 同名時不再列出。`profileTokenBudget` 只管 profile 和記憶索引，skill 清單有獨立的預算 `skillCatalogTokenBudget`（預設 `1200`，環境變數 `OPENVIKING_SKILL_CATALOG_TOKEN_BUDGET`）。放不下描述時只列 skill 名，名字也列不全時末尾註明 `... +N more`；連一個名字都放不下時，只寫一行 skill 總數。設定 `skillCatalog: false`（`OPENVIKING_SKILL_CATALOG=0`）或把預算設為 `0` 即可關閉 skill 清單；沒有 skill，或服務端沒有 `GET /api/v1/skills` 介面時，這一塊會直接省略。
-
-推薦通過環境變數提供 API Key，而不是寫入配置檔案：
+推薦通過環境變數提供 API Key，而不是寫進配置檔案：
 
 ```bash
 export OPENVIKING_API_KEY="your-api-key-here"
 ```
 
-API key 會從環境變數或 `~/.openviking/ovcli.conf` 讀取，並由 hooks 和 MCP proxy 作為 `Authorization: Bearer ...` 傳送。`account` 和 `user` 是 trusted mode
-身份頭，會作為 `X-OpenViking-Account`、`X-OpenViking-User` 傳送；`api_key`
-模式的服務端從 key 裡取身份，外掛在那裡不發這兩個頭。
-`peerId` 會作為 `X-OpenViking-Actor-Peer` 用於資料面的 memory/resource 請求；捕獲 session message 時仍寫入 body `peer_id`。需要 peer 維度路由時請顯式配置。
-
-`OPENVIKING_API_KEY`、`OPENVIKING_ACCOUNT`、`OPENVIKING_USER`、
-`OPENVIKING_PEER_ID`
-優先順序高於 `ovcli.conf` 裡的同名配置。
-
-進階場景可以用 `OPENVIKING_CLI_CONFIG_FILE` 指向其他路徑的 `ovcli.conf`。
+`OPENVIKING_API_KEY`、`OPENVIKING_ACCOUNT`、`OPENVIKING_USER` 和 `OPENVIKING_PEER_ID` 優先於 `ovcli.conf` 中對應的值。進階場景可以用 `OPENVIKING_CLI_CONFIG_FILE` 指向其他路徑的 `ovcli.conf`。
 
 ### 僅 Hooks 模式
 
@@ -168,14 +138,13 @@ API key 會從環境變數或 `~/.openviking/ovcli.conf` 讀取，並由 hooks �
 }
 ```
 
-repository context、自動 recall、訊息 capture 和生命週期 commit 會繼續工作，也不會新增或覆蓋
-OpenCode 的 `mcp.openviking` 配置。
+repository context、自動 recall、訊息 capture 和生命週期 commit 會繼續工作，也不會新增或覆蓋 OpenCode 的 `mcp.openviking` 配置。
 
 ## 驗證
 
 修改外掛或 OpenViking 配置後，需要重啟 OpenCode。
 
-進入新的 OpenCode session 後，可以讓 agent 瀏覽 OpenViking memory，或搜尋一個已索引的資源。外掛應暴露 OpenViking MCP server，OpenCode 中的工具名會帶 `openviking_` 字首：
+進入新的 OpenCode session 後，可以讓 agent 瀏覽 OpenViking 上下文，或搜尋一個已索引的資源。外掛應暴露 OpenViking MCP server，OpenCode 中的工具名會帶 `openviking_` 字首：
 
 - `openviking_search`、`openviking_find`
 - `openviking_read`、`openviking_download`、`openviking_list`、`openviking_tree`、`openviking_grep`、`openviking_glob`
@@ -203,34 +172,8 @@ curl http://localhost:1933/health
 
 ## 可用 MCP 工具
 
-外掛會通過 OpenCode config 註冊 OpenViking stdio MCP proxy。服務端實際返回的 `tools/list` 是最終工具清單；當前 OpenViking server 暴露：
+外掛會通過 OpenCode config 註冊 OpenViking stdio MCP proxy。服務端實際返回的 `tools/list` 是最終工具清單；OpenCode 中的工具名帶 `openviking_` 字首。
 
-- `openviking_search`：跨 memories/resources/skills 的深度語義檢索；使用 `mode="context"` 獲取面向當前任務、可直接注入的平衡上下文
-- `openviking_find`：快速語義檢索
-- `openviking_remember`：儲存重要事實或決策，供記憶提取
-- `openviking_read`：讀取一個或多個 `viking://` 檔案
-- `openviking_download`：獲取一次性 URL，用 `curl` 下載檔案原始位元組
-- `openviking_list`：列出 `viking://` 目錄
-- `openviking_tree`：展示 `viking://` 目錄樹
-- `openviking_grep`：精確文本或正則搜尋
-- `openviking_glob`：glob 文件匹配
-- `openviking_write`：建立、覆蓋或追加 `viking://` 檔案
-- `openviking_edit`：對 `viking://` 檔案做精確字串替換
-- `openviking_add_resource`：添加 URL、本地文件、sitemap 或 feed
-- `openviking_add_skill`：用完整的 `SKILL.md` 文本（`data`）建立或替換 skill，或從 Git URL、本地 `SKILL.md`、skill 目錄或 `.zip`（`path`）安裝；傳 `target_uri="viking://agent/skills"` 則共享給整個帳號
-- `openviking_forget`：在使用者明確確認後刪除 `viking://` URI
-- `openviking_list_watches` / `openviking_cancel_watch`：檢視或取消資源 watch
-- `openviking_health`：檢查 OpenViking server 健康狀態
-
-使用建議：
-
-- 概念性問題用 `openviking_search`
-- 精確符號、函式名、類名、報錯字串用 `openviking_grep`
-- 列舉檔案用 `openviking_glob`
-- 讀取內容用 `openviking_read`
-- 探索目錄結構用 `openviking_list`
-- 照 `<available-skills>` 裡的某個 skill 做事之前，先用 `openviking_read` 讀它的 `SKILL.md`；建立、安裝或共享 skill 用 `openviking_add_skill`
-- 刪除前必須先獲得使用者明確確認，再呼叫 `openviking_forget`
 - 如果 agent 誤用 OpenCode 本地 `read`、`glob`、`grep` 工具訪問 `viking://` URI，外掛會阻止這次本地檔案系統呼叫，並提示改用 MCP 工具。
 - `bash` 命令裡帶 `viking://` URI 時照常執行，外掛會在輸出末尾附一段提示，建議改用 MCP 工具；URI 本來就是命令引數時，agent 可以忽略這段提示。
 

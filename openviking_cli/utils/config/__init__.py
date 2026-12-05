@@ -52,7 +52,7 @@ from .consts import (
     SYSTEM_CONFIG_DIR,
 )
 from .embedding_config import EmbeddingConfig
-from .expiry_config import ExpiryConfig, ExpiryRedisConfig
+from .expiry_config import ExpiryCacheConfig, ExpiryConfig, ExpirySQLiteConfig
 from .git_config import GitConfig, GitLocalConfig, GitS3Config
 from .jev_config import JevConfig
 from .log_config import LogConfig
@@ -143,8 +143,9 @@ __all__ = [
     "RerankConfig",
     "RetrievalConfig",
     "RulesConfig",
+    "ExpiryCacheConfig",
     "ExpiryConfig",
-    "ExpiryRedisConfig",
+    "ExpirySQLiteConfig",
     "StorageConfig",
     "OpenGaussConfig",
     "VectorDBBackendConfig",

@@ -11,6 +11,7 @@ import pytest
 from openviking.server import skill_ingest
 from openviking.server.identity import RequestContext, Role
 from openviking.utils.skill_processor import SkillProcessor
+from openviking_cli.exceptions import UnimplementedError
 from openviking_cli.session.user_id import UserIdentifier
 
 
@@ -73,6 +74,11 @@ async def test_install_skills_background_unless_waiting(monkeypatch, wait, expec
 def _processor_with_mocks():
     viking_fs = MagicMock()
     viking_fs.exists = AsyncMock(return_value=False)
+    viking_fs._ensure_access = AsyncMock()
+    # Fork vector backends do not support Item declarations.
+    viking_fs._get_vector_store.return_value.catalog_execute = AsyncMock(
+        side_effect=UnimplementedError("Item Search")
+    )
     viking_fs._async_agfs.pathlock_acquire_tree = AsyncMock(return_value={"lease_ref": "t"})
     viking_fs._async_agfs.pathlock_release = AsyncMock()
     processor = SkillProcessor(vikingdb=None)

@@ -48,10 +48,11 @@ description: 查詢 OpenViking 閘道器的配置欄位、環境變數、上下�
 | `request_log_path` | 兩者 | 空 | 檔案路徑 | `file` 輸出寫入的檔案；使用 `file` 時必填 |
 | `request_log_rotation_interval_hours` | 兩者 | `1` | 1 及以上 | `file` 輸出每隔這麼多小時輪轉一次檔案，與服務端的[用量日誌](../guides/01-configuration.md#usage-reporter)相同；舊檔案以開始時的 UTC 小時命名，如 `requests.jsonl.2026-01-31_13`。父目錄不存在時自動建立 |
 | `request_log_backup_count` | 兩者 | `168` | 0 及以上 | `file` 輸出保留的舊檔案數；`0` 表示全部保留 |
+| `request_log_limit` | 兩者 | `10000` | 1 及以上 | 概覽讀取的記錄上限，也是 Redis 每個帳號保留的請求日誌條數；SQLite 寫入不按此條數裁剪。每次讀取概覽都會掃描已載入記錄。容量規劃可先按 Redis 每 10,000 條約 10 MB 估計，實際大小取決於逐次呼叫後設資料。不負責 stdout/file 日誌的保留 |
 | `snapshot_interval_seconds` | 兩者 | `0` | 0 及以上 | 寫一行本程序計數的[狀態行](../guides/22-gateway-operations.md#status-line)的間隔秒數。`0` 表示不寫 |
 | `trusted_host_headers` | 兩者 | `false` | `true`, `false` | 把閘道器前置服務發來的 `X-OpenViking-Resource-Id` 和 `X-OpenViking-Request-Source` 記為 `resource_id` 和 `request_source`；見[宿主整合約定](../guides/22-gateway-operations.md#host-integration-contract)。只有客戶端無法直接訪問閘道器時才打開，見[來自宿主的請求頭](11-security-and-data.md#headers-from-a-host) |
 | `log_retention_days` | 兩者 | `30` | 1 及以上 | 儲存中的請求日誌保留天數；stdout 和檔案的保留期限由日誌採集系統管理 |
-| `max_body_bytes` | 兩者 | `33554432`（32 MiB） | 1,024 及以上 | 請求和上傳的大小上限，單位為位元組 |
+| `max_body_bytes` | 兩者 | `268435456`（256 MiB） | 1,024 及以上 | 請求和上傳的大小上限，單位為位元組 |
 | `upstream_timeout_seconds` | 兩者 | `600` | 大於 0 | 閘道器等待服務商的秒數：等回覆開始（建立連線、傳送請求、收到響應頭），以及之後等回覆的每一部分。持續有資料的回覆不會被切斷，無論持續多久。等待超時時，客戶端收到 504 `upstream_timeout`；已經開始的流以一條錯誤事件結束 |
 | `prepare_timeout_seconds` | 兩者 | `0` | 0 及以上 | 閘道器為請求補充記憶（查詢會話、召回、畫像、工具）最多花費的秒數，超過後不帶記憶轉發請求，並標記 `prepare_timeout`。壓縮摘要請求的時間不計入。`0` 表示不限制 |
 | `summary_timeout_seconds` | 兩者 | `0` | 0 及以上 | 一次壓縮摘要請求的總秒數，見[摘要怎麼生成](05-long-conversations.md#how-the-summary-is-written)。`0` 表示使用 `upstream_timeout_seconds` |
@@ -107,7 +108,7 @@ description: 查詢 OpenViking 閘道器的配置欄位、環境變數、上下�
 
 `OPENVIKING_GATEWAY_STORAGE` 接受相同 `storage` 物件的 JSON。密碼通過指定的環境變數注入，例如來自 Kubernetes Secret。`key_prefix` 預設為 `ovgw:`，不能包含 `{`、`}`、`*`、`?`、`[`、`]` 或 `\`；所有鍵都以該字首加 `v1:` 開頭。不同部署使用不同字首。
 
-`storage.redis` 複用 OpenViking 的 `RedisCacheConfig`：`mode`、`endpoints`、`username`、`password_env`、舊式 `password`、`db`、`pool_size`、`connect_timeout_ms`、`command_timeout_ms`、`default_ttl_seconds`、`tls_insecure_skip_verify`，以及 Sentinel 欄位 `master_name`、`sentinel_username`、`sentinel_password_env`、`sentinel_password`。為容納較大的對話值，閘道器把命令超時預設值從 20 改為 5000 毫秒；`default_ttl_seconds` 不控制閘道器保留期限。URL 只包含協議、主機和埠，憑據和資料庫使用專門欄位。Cluster 使用 `mode: "cluster"`、多個種子地址和 `db: 0`。TLS 由 `rediss://` 協議決定；私有 CA 通過證書卷和指向證書的 `SSL_CERT_FILE` 配置（Helm 使用 `extraVolumes`、`extraVolumeMounts`）。
+`storage.redis` 複用 OpenViking 的 `RedisCacheConfig`：`mode`、`endpoints`、`username`、`password_env`、舊式 `password`、`db`、`pool_size`、`connect_timeout_ms`、`command_timeout_ms`、`default_ttl_seconds`、`tls_insecure_skip_verify`，以及 Sentinel 欄位 `master_name`、`sentinel_username`、`sentinel_password_env`、`sentinel_password`。共享命令超時預設值為 5000 毫秒，必須大於零；`default_ttl_seconds` 不控制閘道器保留期限。URL 只包含協議、主機和埠，憑據和資料庫使用專門欄位。Cluster 使用 `mode: "cluster"`、多個種子地址和 `db: 0`。TLS 由 `rediss://` 協議決定；私有 CA 通過證書卷和指向證書的 `SSL_CERT_FILE` 配置（Helm 使用 `extraVolumes`、`extraVolumeMounts`）。
 
 為閘道器單獨準備 Redis 例項，使用 `volatile-lru` 驅逐策略並啟用 AOF；`redis.conf` 設定和監控項見 [Redis 記憶體策略](../guides/22-gateway-operations.md#redis-memory-policy)。
 
@@ -182,7 +183,16 @@ OPENVIKING_GATEWAY_MANAGEMENT_KEY='<management-key>'
 
 ## 上下文配置的設定 {#context-profile-settings}
 
-在 Studio 中：**上下文配置** → 開啟一份配置。下面幾張表按編輯器的分割槽排列，先寫 Studio 中的名稱，再寫管理 API 中的名稱（管理 API 把上下文配置稱為 `policies`）。**名稱**（`name`，預設 `Default`）是配置的顯示名稱；各分割槽的作用見[上下文配置](08-context-profiles.md#context-profiles)。**允許客戶端覆蓋設定**（`client_overrides`，預設 `true`）允許客戶端用 `X-OpenViking-Context` 請求頭為新對話修改其餘所有設定，見[允許客戶端覆蓋設定](08-context-profiles.md#client-overrides)。
+在 Studio 中：**上下文配置** → 開啟一份配置。下面幾張表按編輯器的分割槽排列，先寫 Studio 中的名稱，再寫管理 API 中的名稱（管理 API 把上下文配置稱為 `policies`）。**名稱**（`name`，預設 `Default`）是配置的顯示名稱；各分割槽的作用見[上下文配置](08-context-profiles.md#context-profiles)。**允許客戶端覆蓋設定**（`client_overrides`，預設 `true`）允許客戶端用 `X-OpenViking-Context` 請求頭為新對話修改其餘所有設定，見[允許客戶端覆蓋設定](08-context-profiles.md#client-overrides)。它下方的兩個開關同樣不能用該請求頭修改，見[金鑰封存](#profile-seal-secrets)。
+
+### 金鑰封存 {#profile-seal-secrets}
+
+作用見[閘道器中的金鑰封存](14-seal-secrets.md)。
+
+| Studio 名稱 | API 名稱 | 預設值 | 取值範圍 | 含義 |
+| --- | --- | --- | --- | --- |
+| 封存金鑰 | `seal_secrets` | `false` | | 已登記的憑據和使用者新輸入的 token 只以引用形式發給模型，客戶端工具拿到真值。需要 OpenViking Server 0.5.7 或更高版本。無法封存的請求會被拒絕。`X-OpenViking-Context` 無法修改。 |
+| 同時登記工具輸出中的金鑰 | `enroll_tool_secrets` | `false` | | 工具結果和附帶內容塊中的新 token 也會登記。只在開啟 `seal_secrets` 時生效。`X-OpenViking-Context` 無法修改。 |
 
 ### 召回記憶 {#profile-recall}
 
@@ -213,8 +223,8 @@ OPENVIKING_GATEWAY_MANAGEMENT_KEY='<management-key>'
 | Studio 名稱 | API 名稱 | 預設值 | 取值範圍 | 含義 |
 | --- | --- | --- | --- | --- |
 | 儲存對話 | `capture` | `true` | | 把完成的輪次儲存到 OpenViking。 |
-| 空閒提交時間 | `idle_seconds` | `600`（秒） | 1 及以上 | 最後一輪結束後多久沒有新的一輪結束，就提交剩下的全部訊息。開啟 `openviking_auto_commit` 時由 OpenViking 計時：低於 300 的值按 300 處理，超過 604,800（7 天）的值按 604,800 處理，並且需要 Server 開啟 `memory.session_auto_commit.enabled`。 |
-| 提交閾值 | `commit_tokens` | `20000` | 1 及以上 | 一輪結束時待提交的 token 數達到這個值就提交一次。開啟 `openviking_auto_commit` 時由 OpenViking 檢查，超過 1,000,000 的值按 1,000,000 處理。 |
+| 空閒提交時間 | `idle_seconds` | `1800`（秒） | 1 及以上 | 最後一輪結束後多久沒有新的一輪結束，就提交剩下的全部訊息。開啟 `openviking_auto_commit` 時由 OpenViking 計時：低於 300 的值按 300 處理，超過 604,800（7 天）的值按 604,800 處理，並且需要 Server 開啟 `memory.session_auto_commit.enabled`。 |
+| 提交閾值 | `commit_tokens` | `100000` | 1 及以上 | 一輪結束時待提交的 token 數達到這個值就提交一次。開啟 `openviking_auto_commit` 時由 OpenViking 檢查，超過 1,000,000 的值按 1,000,000 處理。 |
 | 保留最近訊息 | `keep_recent_messages` | `10` | 0–1,000 | 按提交閾值提交時，會話中保留的訊息數。 |
 | （僅 API） | `capture_memory_types` | `null`（Server 0.5.0 及以上繼承使用者策略） | 記憶型別名稱，例如 `preferences`、`events`；`[]` 表示不提取 | OpenViking 從儲存的對話中提取哪些記憶型別。顯式列表設定會話策略。 |
 
@@ -284,11 +294,32 @@ API 請求省略 `disabled_tools` 時使用空列表，`gateway_tools` 開啟時
 | 模型別名 | `aliases` | `{}` | 客戶端使用的名稱 → 發給上游的模型 | |
 | 上下文視窗 | `context_windows` | `{}` | 模型 → token 數，每項至少 1,024 | 各模型的上下文視窗，見[設定模型的上下文視窗](05-long-conversations.md#context-window)。 |
 
+### 價格 {#upstream-prices}
+
+上游 API 和 `default_upstreams` 都接受這些欄位。模型名查詢、鑑權排除規則和升級順序見[價格](07-upstreams.md#prices)。
+
+| Studio 名稱 | API 欄位 | 預設值 | 接受值 | 含義 |
+| --- | --- | --- | --- | --- |
+| 價格 | `prices` | `{}` | 非空模型名 → 價格物件 | 單位均為每百萬 token，讀取日誌時使用當前價格估算。 |
+| 幣種 | `currency` | `""` | 自由標籤，最多 16 個字元 | 例如 `USD`、`CNY`，不同標籤不換算、不相加。 |
+
+每個價格物件必須填寫 `input`、`output`。`cache_read`、`cache_write` 可選，預設 `null`，表示使用 `input`。所有填寫的數值必須有限且不小於零，未知欄位會被拒絕。例如，上游物件可以包含：
+
+```json
+{
+  "prices": {
+    "example-model": {"input": 2, "output": 8, "cache_read": 0.2}
+  },
+  "currency": "USD"
+}
+```
+
 ### 路由 {#upstream-routing}
 
 | Studio 名稱 | API 名稱 | 預設值 | 可選值 | 含義 |
 | --- | --- | --- | --- | --- |
-| 優先順序 | `priority` | `0` | 整數 | 數值越大，新對話越優先使用。 |
+| 列表位置 | `priority` | `0` | 整數 | 數值越大，新對話越優先使用；相同時按上游 ID 升序排列。Studio 中通過移動上游列表中的行設定。 |
+| 失敗時改用下一個上游 | `failover` | `false` | `true`、`false` | 在客戶端響應開始前遇到符合條件的故障時，允許離開這個上游；每次轉移分別檢查。觸發條件、目標限制和滾動升級要求見[故障轉移](07-upstreams.md#failover)。 |
 | 啟用 | `enabled` | `true` | | 停用的上游不接收請求。 |
 | 允許 OpenViking 工具 | `allow_gateway_tools` | `true` | | 能否通過這個上游提供 OpenViking 工具。 |
 | 補全推理內容回傳 | `replay_reasoning` | `null`（跟隨服務商） | `null`、`true`、`false` | 把客戶端丟掉的推理內容補回之前的回覆。`null` 時 `deepseek`、`ark` 和 `byteplus` 開啟，其他服務商關閉；`true` 或 `false` 覆蓋服務商預設值。Studio 中開關與服務商預設值一致時儲存為 `null`。 |

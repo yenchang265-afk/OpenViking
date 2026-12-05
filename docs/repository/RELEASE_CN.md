@@ -190,6 +190,12 @@ workflow 會先解析 channel 和 version，再打包 `examples/openclaw-plugin`
 - 開發驗證使用 `dev`。
 - 手動指定 version 時，確保符合對應 channel 的格式要求。
 
+## 外掛 npm 釋出
+
+**Plugin npm Release**（`plugin-npm-release.yml`）在相關改動合入 `main` 時或手動執行時釋出 `@openviking/dsh-memory-plugin` 和 `@openviking/opencode-plugin`，跳過已釋出的版本。
+
+有影響 Magpie 使用者的改動時，在 `examples/magpie-memory-plugin/package.json` 設定釋出版本併合入。在 `main` 上手動執行 **Plugin npm Release** 並填入一致的 `magpie_version`，例如 `gh workflow run plugin-npm-release.yml --ref main -f magpie_version=X.Y.Z`。workflow 從選中的 commit 釋出 `@openviking/magpie-plugin`，跳過已釋出的版本。待發布的版本必須高於 npm 當前的 `latest`。共享庫改動仍會跑 Magpie 測試，可以等到要發版時再升版本。
+
 ## VikingBot 釋出說明
 
 VikingBot 當前不再作為推薦的獨立 PyPI 包發版路徑維護。現行分發方式是隨主包釋出：

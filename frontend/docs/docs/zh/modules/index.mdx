@@ -55,23 +55,23 @@ ScopeCascade 不走共享 Client，沒有 `requestOptions`，也不需要 Provid
 
 欄位省略時繼承外層 Provider，最外層省略時使用「預設值」一列。
 
-| 引數               | 說明                                                                                                 | 型別                                          | 預設值                   |
-| ------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------ |
-| baseURL            | 服務地址及可選的閘道器字首，不含 `/api/v1`，空字串表示同源請求                                       | `string`                                      | `''`                     |
-| apiKey             | 憑證，作為 `X-API-Key` 請求頭髮送；商業版由瀏覽器 Cookie 鑑權，不需要傳入                            | `string \| (() => string \| Promise<string>)` | -                        |
-| accountId          | OpenViking 帳號 ID，對應資料空間，作為 `X-OpenViking-Account` 請求頭髮送                             | `string \| (() => string \| Promise<string>)` | -                        |
-| userId             | 帳號內的使用者 ID，作為 `X-OpenViking-User` 請求頭髮送                                               | `string \| (() => string \| Promise<string>)` | -                        |
-| resourceId         | 當前庫 ID，決定請求落在哪個庫，作為 `V-Resource-Id` 請求頭髮送                                       | `string \| (() => string \| Promise<string>)` | -                        |
-| credentials        | 傳給 `fetch` 的 `credentials`，決定是否攜帶 Cookie；跨源請求仍遵循服務端 CORS 和瀏覽器的 Cookie 策略 | `'include' \| 'same-origin' \| 'omit'`        | `'include'`              |
-| signal             | 中止請求的訊號，觸發後進行中的請求被取消                                                             | `AbortSignal`                                 | -                        |
-| fetch              | 替換全域性 `fetch`，用於測試、鏈路追蹤或沒有全域性 `fetch` 的環境                                    | `typeof fetch`                                | 全域性 `fetch`           |
-| locale             | 子樹的介面語言，規則見[國際化](../guide/i18n)                                                        | `'zh-CN' \| 'en-US'`                          | 繼承上級，預設 `'en-US'` |
-| analytics          | 操作和曝光事件的接入配置，見[埋點指南](../guide/analytics)                                           | `OpenVikingAnalyticsOptions \| false`         | 繼承上級，根預設關閉     |
-| monitoring         | 前端質量和異常的接入配置，見[前端監控](../guide/monitoring)                                          | `OpenVikingMonitoringOptions \| false`        | 繼承上級，根預設關閉     |
-| queryClient        | 複用宿主的 TanStack Query v5 客戶端，省略時繼承上層或建立內部例項                                    | `QueryClient`                                 | 按 Provider 生命週期建立 |
-| requestConcurrency | 按介面路徑設定最大在途請求數，值為正整數，逐介面覆蓋並繼承                                           | `Partial<Record<OvPath, number>>`             | `{ [OV_PATHS.fsLs]: 3 }` |
-| userRootMode       | 目錄樹的使用者根展示方式；`current` 直接展示已解析的當前使用者，`all` 沿用目錄介面結果               | `'all' \| 'current'`                          | 繼承上級，預設 `'all'`   |
-| children           | 使用這套請求配置的子樹                                                                               | `ReactNode`                                   | -                        |
+| 引數               | 說明                                                                                                 | 型別                                          | 預設值                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------- |
+| baseURL            | 服務地址及可選的閘道器字首，不含 `/api/v1`，空字串表示同源請求                                       | `string`                                      | `''`                       |
+| apiKey             | 憑證，作為 `X-API-Key` 請求頭髮送；商業版由瀏覽器 Cookie 鑑權，不需要傳入                            | `string \| (() => string \| Promise<string>)` | -                          |
+| accountId          | OpenViking 帳號 ID，對應資料空間，作為 `X-OpenViking-Account` 請求頭髮送                             | `string \| (() => string \| Promise<string>)` | -                          |
+| userId             | 帳號內的使用者 ID，作為 `X-OpenViking-User` 請求頭髮送                                               | `string \| (() => string \| Promise<string>)` | -                          |
+| resourceId         | 當前庫 ID，決定請求落在哪個庫，作為 `V-Resource-Id` 請求頭髮送                                       | `string \| (() => string \| Promise<string>)` | -                          |
+| credentials        | 傳給 `fetch` 的 `credentials`，決定是否攜帶 Cookie；跨源請求仍遵循服務端 CORS 和瀏覽器的 Cookie 策略 | `'include' \| 'same-origin' \| 'omit'`        | `'include'`                |
+| signal             | 中止請求的訊號，觸發後進行中的請求被取消                                                             | `AbortSignal`                                 | -                          |
+| fetch              | 替換全域性 `fetch`，用於測試、鏈路追蹤或沒有全域性 `fetch` 的環境                                    | `typeof fetch`                                | 全域性 `fetch`             |
+| locale             | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                                              | `'zh-CN' \| 'en-US'`                          | 繼承上級，預設跟隨 i18next |
+| analytics          | 操作和曝光事件的接入配置，見[埋點指南](../guide/analytics)                                           | `OpenVikingAnalyticsOptions \| false`         | 繼承上級，根預設關閉       |
+| monitoring         | 前端質量和異常的接入配置，見[前端監控](../guide/monitoring)                                          | `OpenVikingMonitoringOptions \| false`        | 繼承上級，根預設關閉       |
+| queryClient        | 複用宿主的 TanStack Query v5 客戶端，省略時繼承上層或建立內部例項                                    | `QueryClient`                                 | 按 Provider 生命週期建立   |
+| requestConcurrency | 按介面路徑設定最大在途請求數，值為正整數，逐介面覆蓋並繼承                                           | `Partial<Record<OvPath, number>>`             | `{ [OV_PATHS.fsLs]: 3 }`   |
+| userRootMode       | 目錄樹的使用者根展示方式；`current` 直接展示已解析的當前使用者，`all` 沿用目錄介面結果               | `'all' \| 'current'`                          | 繼承上級，預設 `'all'`     |
+| children           | 使用這套請求配置的子樹                                                                               | `ReactNode`                                   | -                          |
 
 - 身份欄位 `apiKey`、`accountId`、`userId` 和 `resourceId` 也可以傳函式，每次請求重新求值，因此能讀到輪換後的憑證。
 - `fetch`、`signal` 和函式形式的身份欄位按引用比較，變化會建立新的 Client，使用它的區塊隨之重置，請保持它們的引用穩定。

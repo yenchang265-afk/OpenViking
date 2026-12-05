@@ -194,13 +194,15 @@ Redis 配置：
 | `password_env` | `""` | 存放 Redis 密碼的環境變數名 |
 | `pool_size` | `32` | 命令併發數 |
 | `connect_timeout_ms` | `10000` | 連線超時，單位為毫秒 |
-| `command_timeout_ms` | `0` | 命令超時，單位為毫秒；`0` 表示不設定命令超時 |
+| `command_timeout_ms` | `5000` | 命令超時，單位為毫秒；必須大於 `0` |
 | `default_ttl_seconds` | `300` | CacheFS query bucket 使用的 runtime 預設 TTL；`0` 表示不設定 TTL |
 | `tls_insecure_skip_verify` | `false` | 跳過 `rediss://` 證書校驗，僅用於受控測試環境 |
 
 所有 Redis 讀命令均傳送到主節點，避免 QueueFS 讀取到延遲的佇列狀態。需要傳輸加密時使用 Redis TLS，CacheRuntime 不額外增加應用層資料加密格式。
 
-當 `command_timeout_ms=0` 時，CacheRuntime 不會主動中斷慢 Redis 命令。它也不會在固定時長後自動回源。
+慢 Redis 命令受 `command_timeout_ms` 限制；超時不代表自動回源。
+
+**破壞性配置變更：** Server 的 Redis cache/account-store 配置與原生 RAGFS 此前預設 `command_timeout_ms=0`，表示停用命令超時；新預設值為 `5000` ms，顯式 `0` 會被校驗拒絕。Gateway 此前預設已為 `5000` ms，但也允許顯式 `0`，現在同樣禁止 `0`。升級前，請將各處 Redis 配置中的 `command_timeout_ms: 0` 改為正數，例如 `5000`；正常命令可能執行更久時，應設定更大的有限超時。省略該欄位的部署將使用五秒命令超時。
 
 DynamicProvider 配置：
 

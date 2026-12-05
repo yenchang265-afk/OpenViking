@@ -7,7 +7,7 @@
 ## 安裝
 
 ```bash
-npm install @openviking/react
+npm install @openviking/react @arco-design/web-react@2.66.15
 ```
 
 `react` 和 `react-dom` 是 peer 依賴，版本範圍是 `^18.2.0 || ^19.0.0`。包只提供 ESM 入口。
@@ -16,7 +16,9 @@ FilePreview 和 VikingBot 用可選 peer 依賴 `@ark-design/ui` 渲染，內建
 
 ## 引入樣式
 
-JavaScript 匯入不會自動載入 CSS，按需選擇一個樣式入口：
+在應用入口載入一份 Arco 樣式。使用 AML 時，從 npm 安裝 `@ark-design/ui@0.0.0-beta.7` 並引入 `@ark-design/ui/styles/aml-theme.css`，文件站也使用這份樣式。使用 Arco 預設主題的宿主可以引入 `@arco-design/web-react/dist/css/arco.css`。
+
+JavaScript 匯入不會自動載入 OpenViking CSS，按需選擇一個樣式入口：
 
 ```ts
 // 整個元件庫：全部業務元件、區塊和主題
@@ -154,7 +156,19 @@ FilePreview、CommandConsole、VikingBot 及其訊息列表、輸入區和互動
 
 寫在 `:root` 上則對整個應用生效。帶有「主題變數」一節的元件頁會列出該元件讀取的變數。
 
-暗色只認 `<html>` 上的 `.dark` 類，不讀 `prefers-color-scheme`，因為系統偏好可能與你的應用實際呈現的主題不一致。出現 `.dark` 後，元件自動切換到內建的暗色預設值。你設定的變數在亮色和暗色下都生效，需要暗色專用的值時，在 `.dark` 下再宣告一次：
+每個文件掛載一個 `OpenVikingThemeProvider`。傳 `light` 或 `dark` 固定主題，傳 `system` 跟隨系統。
+
+```tsx
+import { OpenVikingThemeProvider } from '@openviking/react/theme';
+
+<OpenVikingThemeProvider theme="light">
+  <App />
+</OpenVikingThemeProvider>;
+```
+
+Provider 在 `<html>` 上設定 `.dark`，供 OpenViking 元件和浮層讀取。已經自行管理該類的宿主可以省略 Provider。宿主要同步切換 Arco 控制元件時，可設定 `<body>` 上的 `arco-theme`。
+
+在 `.dark` 外設定的 OpenViking 變數在亮暗兩種模式下都生效。需要暗色專用的值時，在 `.dark` 下宣告：
 
 ```css
 .dark .my-workbench {

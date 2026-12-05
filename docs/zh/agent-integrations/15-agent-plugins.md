@@ -12,7 +12,7 @@ agent-plugins/
 ├── mcp.json                             # 一個 stdio MCP server："openviking"
 ├── servers/
 │   ├── mcp-proxy.mjs                    # stdio -> streamable-HTTP 代理，轉發到服務端 /mcp
-│   └── shared/                          # 由 examples/memory-plugin-shared/lib 生成
+│   └── shared/                          # 由 examples/agent-hook-plugin/lib 生成
 ├── skills/openviking-memory/SKILL.md    # 教模型完成「召回 + 沉澱」閉環
 ├── skills/ov-experience-memory/SKILL.md # 檢索並應用以往任務的 Experience
 ├── skills/ov-memory-troubleshoot/SKILL.md # 追溯記憶問題的會話依據
@@ -67,7 +67,7 @@ OpenViking 服務端本身在 `/mcp` 上就是 streamable HTTP，但 `mcp.json` 
 
 Agent Plugins 1.0 只覆蓋 skills 和 MCP servers；hooks、commands、agents 被有意排除在本版本之外，因為它們在各客戶端之間語義差異太大。因此這個包提供的是**可移植的召回 + 寫入能力面**，由模型驅動而非生命週期事件驅動：**自動會話捕獲和 prompt 前自動召回不在此範圍內**。
 
-作為補償，內建的 `openviking-memory` 技能直接把這套閉環教給模型 —— 任務開始時用 `find` / `search` + `read` 召回（需要組裝上下文時使用 `search` 的 `mode="context"`），過程中和結束後用 `remember` / `write` / `edit` 沉澱（`write` / `edit` 只用於模型自己撰寫的檔案，不能拿來存使用者交來的檔案、URL 或 skill），並給出使用召回內容時的優先順序與安全規則。
+作為補償，內建的 `openviking-memory` 技能直接把這套閉環教給模型 —— 動手前用 `search` 的 `mode="context"` 按使用者原話召回，需要精確細節時再用 `read` / `grep`；回覆前用 `remember` 沉澱長期有效的資訊，也可以用 `write` / `edit`（`write` / `edit` 只用於模型自己撰寫的檔案，不能拿來存使用者交來的檔案、URL 或 skill），並給出使用召回內容時的優先順序與安全規則。
 
 內建的 `ov-experience-memory` 技能讓模型在執行類任務前檢索 `viking://~/memories/experiences`，並讀取適用的 Experience 檔案。在這個包裡它只做檢索：沒有會話捕獲，這些讀取不會關聯回所用的 Experience，也不會產生新的軌跡。它檢索到的 Experience 來自會捕獲會話的 harness。
 
@@ -80,7 +80,7 @@ Claude Code、Codex、Cursor、TRAE / TRAE CN、ZCode、OpenCode、pi 共用同�
 連線託管例項時，選擇 **OpenViking 託管服務**，再選擇服務商：
 
 - **Volcengine**：輸入服務 API Key，安裝器會提供服務地址。
-- **BytePlus**：先輸入例項的完整 HTTPS 服務地址，再輸入 API Key。詳見 [BytePlus 接入指南](../guides/27-byteplus-setup.md)。
+- **BytePlus**：輸入 API Key。詳見 [BytePlus 接入指南](../guides/27-byteplus-setup.md)。
 
 舊版安裝器連線 BytePlus 時使用**自定義 URL**。
 
@@ -91,14 +91,14 @@ curl -fsSL https://openviking.ai/install | bash
 
 | Harness | 專屬整合 |
 |---------|----------|
-| Claude Code | [Claude Code 記憶外掛](./02-claude-code.md) |
-| Codex | [Codex 記憶外掛](./04-codex.md) |
-| OpenCode | [OpenCode 插件](./10-opencode.md) |
-| Cursor | [Cursor 記憶整合](./12-cursor.md) |
-| TRAE / TRAE CN | [TRAE 記憶整合](./13-trae.md) |
+| Claude Code | [Claude Code 外掛](./02-claude-code.md) |
+| Codex | [Codex 外掛](./04-codex.md) |
+| OpenCode | [OpenCode 外掛](./10-opencode.md) |
+| Cursor | [Cursor 整合](./12-cursor.md) |
+| TRAE / TRAE CN | [TRAE 整合](./13-trae.md) |
 | pi | [pi Coding Agent 擴充](./11-pi.md) — 使用官方 MCP 客戶端，把服務端工具註冊為原生工具 |
 | OpenClaw | [OpenClaw 外掛](./03-openclaw.md) — 獨立安裝流程 |
-| ZCode | [社群整合](./08-community-plugins.md) |
+| ZCode | [ZCode 整合](./23-zcode.md) |
 
 按規範，客戶端專屬的整合後續也可以放進同一個包裡 —— 使用反向域名命名的目錄（如 `com.example.client/`）或清單的 `extensions` 欄位 —— 且不會影響其他客戶端。
 
@@ -110,7 +110,7 @@ node --test agent-plugins/plugin.test.mjs
 
 `plugin.test.mjs` 會校驗：清單的 schema URL 及兩個清單的規範版本一致、外掛 name 規則、清單根欄位閉集、semver、每個 `skills/*` 子目錄都有帶 `name` + `description` frontmatter 且 `name` 與目錄同名的 `SKILL.md`、`mcp.json` 引用的檔案存在且不逃逸外掛根目錄，以及包內所有 `.mjs` 都能通過 `node --check`。
 
-`servers/shared/*.mjs` 是 `examples/memory-plugin-shared/lib` 的生成副本 —— 請改共享庫後重新執行 `node examples/memory-plugin-shared/sync.mjs`；一旦漂移，`examples/memory-plugin-shared/sync.test.mjs` 會失敗。兩個測試檔案都已接入 CI。
+`servers/shared/*.mjs` 是 `examples/agent-hook-plugin/lib` 的生成副本 —— 請改共享庫後重新執行 `node examples/memory-plugin-shared/sync.mjs`；一旦漂移，`examples/memory-plugin-shared/sync.test.mjs` 會失敗。兩個測試檔案都已接入 CI。
 
 ## 參見
 

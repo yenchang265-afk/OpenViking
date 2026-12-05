@@ -20,6 +20,23 @@ const results = await client.search("deployment guide", {
 });
 ```
 
+To correlate OpenViking logs with one incoming business request, derive a
+request-scoped view from the shared client:
+
+```ts
+const requestClient = client.withOptions({
+  requestId: businessRequestId,
+});
+
+const results = await requestClient.search("deployment guide");
+```
+
+The view sends `X-Request-ID` on every OpenViking call. It shares the base
+client's transport and does not mutate the base client, so concurrent requests
+can use different IDs safely.
+An omitted, empty, or whitespace-only `requestId` adds no request-level
+override and retains any `X-Request-ID` configured on the base client.
+
 The client follows the same HTTP API, identity headers, response envelope and error codes as `openviking-sdk` for Python and the Go SDK. It supports resources and skills, MCP servers and live context, filesystem/content operations, retrieval, sessions, OVPack files, snapshots, tasks, watches, observer status and tenant administration.
 
 Existing local file paths are uploaded automatically. In Node.js, `addResource` sends local files and directories through chunked upload sessions (`/api/v1/uploads`): directories are not zipped and one part is read from disk at a time, so memory stays flat for large uploads. It falls back to a single `/api/v1/resources/temp_upload` request (zipping directories) when the server has no chunked uploads or `uploadMode` is `"shared"`; `addSkill` always uses the single request. Other strings are sent to the server as URLs or server-side paths.

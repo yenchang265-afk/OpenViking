@@ -149,14 +149,12 @@ viking://agent/skills/{skill-name}/  # 通過 -p/--parent-auto-create 覆蓋，�
 
 ### AgentDefinedContextType 子型別
 
-下表列出共享能力的設計分類。當前支援 Skill，預設安裝到使用者私有目錄，也可顯式安裝到 `viking://agent/skills/`。其餘分類是規劃，不表示已提供對應介面：
+Skill 預設安裝到使用者私有目錄，也可以在帳號內共享。
 
 | 子型別 | 位置 | 說明 |
 |--------|------|------|
 | **Skill** | `agent/skills/` | 傳統工作流定義，如搜尋、程式碼生成 |
-| **Endpoint** | `agent/endpoints/` | 通訊端點配置（a2a, anp 等）（規劃中） |
-| **Tool** | `agent/tools/` | 工具配置（mcp 等）（規劃中） |
-| **Payment** | `agent/payments/` | 支付能力配置（ap2 等）（規劃中） |
+| **Tool** | `agent/tools/` | MCP Server 釋出的共享工具定義 |
 
 ### 使用
 

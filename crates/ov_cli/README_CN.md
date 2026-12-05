@@ -174,6 +174,8 @@ ov cp -r viking://resources/docs viking://resources/docs-backup
 
 `search --mode list`（預設）返回排序命中列表。`search --mode context` 按服務端預設配置組裝上下文並輸出文本；使用 `-o json` 可保留完整的 `entries`、`rendered`、`digest` 和 `stats` 結果。context 模式支援 `--events-time-decay-protection`，但拒絕 `--uri` 和 `--read-content`，服務端會忽略 `--level`。CLI 暫未提供 `max_tokens`、`detail` 等 context 專用選項。
 
+連線商業版 VikingDB 時，`find` 和 `search --mode list` 可用 `--search-as-item` 返回 [Item 根](../../docs/zh/api/06-retrieval.md#item-search-preview)。
+
 ### Session 與記憶
 
 - `session new` - 建立 session，並可設定事件記憶預設 tags 和自動提交策略。

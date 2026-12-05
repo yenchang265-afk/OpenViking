@@ -1,6 +1,5 @@
 export default {
   schedule: {
-    lastRunFailed: '上次編譯失敗，請檢視技術詳情。',
     listDescription:
       '直接開啟、關閉自動更新，或調整執行時間。計劃統一使用北京時間（Asia/Shanghai）。',
     autoUpdate: '自動更新',
@@ -24,9 +23,14 @@ export default {
     noSchedule: '未配置定時計劃',
     nextRun: '下次執行',
     notScheduled: '暫無計劃',
-    execution: '執行狀態',
-    running: '執行中',
-    idle: '空閒',
+    lastRun: '上次執行',
+    neverRun: '尚未執行',
+    name: '計劃名稱',
+    nameHint:
+      '用於標識此計劃。可使用字母、數字、漢字、下劃線或連字元（不能以連字元開頭）；最長 64 個字元，含漢字時最長 32 個。',
+    nameRequired: '請輸入計劃名稱。',
+    nameInvalid:
+      '只能使用字母、數字、漢字、下劃線或連字元，不能以連字元開頭，且不超過長度限制。',
     tasksTab: '執行記錄',
     plansTab: '定時計劃',
     enabled: '定時自動更新',

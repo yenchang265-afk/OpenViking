@@ -5,7 +5,7 @@
 ## 何時使用
 
 - 需要在應用裡預覽 Markdown、程式碼、JSON、表格、PDF、Office 文件、圖片和音影片，並保留路徑、頁籤和操作區時。
-- 需要在同一塊區域裡切換檔案、目錄摘要（L0 摘要、L1 總覽）和宿主自己的內容（看板、圖譜）時：三者分別對應 `file`、`directory`、`content` 三種頁籤。
+- 需要在同一塊區域裡切換檔案、目錄摘要（L0 摘要、L1 概覽）和宿主自己的內容（看板、圖譜）時：三者分別對應 `file`、`directory`、`content` 三種頁籤。
 - 需要自己決定資料來源、儲存方式和導航時：元件不發起請求，也不需要 `OpenVikingProvider`。使用 [FileBrowser](../modules/file-browser) 時預覽已經內建，不需要單獨接入。
 
 ## 引入
@@ -22,6 +22,15 @@ import '@openviking/react/components/file-preview/style.css';
 ```
 
 `style.css` 已包含 FileViewer 的樣式，不需要另外引入。正文的顏色取自 Arco 的主題變數，需要在應用入口再載入一份顏色主題，見下方的「主題變數」。
+
+宿主可使用 `FilePreviewLoading` 和同一份樣式表顯示檔案預覽的載入狀態。為容器設定可用高度後，載入圖示和文案會居中顯示。
+
+```tsx
+import { FilePreviewLoading } from '@openviking/react/components/file-preview';
+import '@openviking/react/components/file-preview/style.css';
+
+<FilePreviewLoading label="正在載入內容…" />;
+```
 
 ## 程式碼演示
 
@@ -91,18 +100,18 @@ import '@openviking/react/components/file-preview/style.css';
 
 ### FilePreview
 
-| 引數              | 說明                                                                              | 型別                                                                  | 預設值                   |
-| ----------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------ |
-| tabs              | 頁籤列表，至少一個，用 `kind` 區分檔案、目錄和內容頁籤                            | `readonly [FilePreviewTab, ...FilePreviewTab[]]`                      | 必填                     |
-| activeKey         | 受控的當前頁籤，找不到對應頁籤時顯示第一個                                        | `string`                                                              | -                        |
-| defaultActiveKey  | 非受控時的初始頁籤                                                                | `string`                                                              | 第一個頁籤               |
-| toolbar           | 統一設定所有頁籤的內建入口，頂層設為 `false` 的入口，頁籤無法重新開啟             | `FilePreviewToolbarOptions`                                           | -                        |
-| onActiveKeyChange | 切換頁籤時觸發，引數為新頁籤的 `key`，受控時由宿主更新 `activeKey`                | `(key: string) => void`                                               | -                        |
-| slots             | 替換渲染異常的展示內容，見[錯誤展示插槽](../guide/getting-started#自定義錯誤展示) | `{ errorFallback?: ReactNode \| ((reset: () => void) => ReactNode) }` | -                        |
-| labels            | 覆蓋介面文案，頁籤的 `labels` 優先                                                | `FilePreviewLabels`                                                   | -                        |
-| locale            | 介面語言，規則見[國際化](../guide/i18n)                                           | `'zh-CN' \| 'en-US'`                                                  | 繼承上級，預設 `'en-US'` |
-| ref               | 取得命令式控制代碼，切換頁籤或訪問 FileViewer                                     | `Ref<FilePreviewHandle>`                                              | -                        |
-| className、style  | 外觀與佈局，其餘 HTML 屬性透傳到根元素                                            | HTML 屬性                                                             | -                        |
+| 引數              | 說明                                                                              | 型別                                                                  | 預設值                     |
+| ----------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------- |
+| tabs              | 頁籤列表，至少一個，用 `kind` 區分檔案、目錄和內容頁籤                            | `readonly [FilePreviewTab, ...FilePreviewTab[]]`                      | 必填                       |
+| activeKey         | 受控的當前頁籤，找不到對應頁籤時顯示第一個                                        | `string`                                                              | -                          |
+| defaultActiveKey  | 非受控時的初始頁籤                                                                | `string`                                                              | 第一個頁籤                 |
+| toolbar           | 統一設定所有頁籤的內建入口，頂層設為 `false` 的入口，頁籤無法重新開啟             | `FilePreviewToolbarOptions`                                           | -                          |
+| onActiveKeyChange | 切換頁籤時觸發，引數為新頁籤的 `key`，受控時由宿主更新 `activeKey`                | `(key: string) => void`                                               | -                          |
+| slots             | 替換渲染異常的展示內容，見[錯誤展示插槽](../guide/getting-started#自定義錯誤展示) | `{ errorFallback?: ReactNode \| ((reset: () => void) => ReactNode) }` | -                          |
+| labels            | 覆蓋介面文案，頁籤的 `labels` 優先                                                | `FilePreviewLabels`                                                   | -                          |
+| locale            | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                           | `'zh-CN' \| 'en-US'`                                                  | 繼承上級，預設跟隨 i18next |
+| ref               | 取得命令式控制代碼，切換頁籤或訪問 FileViewer                                     | `Ref<FilePreviewHandle>`                                              | -                          |
+| className、style  | 外觀與佈局，其餘 HTML 屬性透傳到根元素                                            | HTML 屬性                                                             | -                          |
 
 ### FilePreviewTabBase
 
@@ -176,7 +185,7 @@ import '@openviking/react/components/file-preview/style.css';
 
 ### FilePreviewDirectoryTab
 
-目錄的多級摘要，例如 L0 摘要與 L1 總覽，包含 `FilePreviewTabBase` 的全部欄位。摘要只讀，沒有 `editing`。
+目錄的多級摘要，例如 L0 摘要與 L1 概覽，包含 `FilePreviewTabBase` 的全部欄位。摘要只讀，沒有 `editing`。
 
 | 引數                | 說明                                                           | 型別                                                                   | 預設值  |
 | ------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------- | ------- |
@@ -262,7 +271,7 @@ import '@openviking/react/components/file-preview/style.css';
 | onSave               | 儲存成功後觸發，引數為已儲存的文本                                                                                                      | `(value: string) => void`                                                                      | -       |
 | onCancel             | 取消編輯，或切換頁籤、層級而丟棄草稿後觸發，引數為丟棄的文本；儲存成功時不觸發                                                          | `(value: string) => void`                                                                      | -       |
 
-`FilePreviewEditorDocument` 包含 `content` 和可選的 `annotations`、`readOnlySuffix`。編輯器在草稿末尾以只讀方式顯示尾段，儲存回撥接收使用者編輯後的 `content`。每條標註包含 `matchText`、`description` 和可選的 `reason`。Markdown 編輯器高亮正文中有唯一匹配的行，並在懸停時顯示說明。
+`FilePreviewEditorDocument` 包含 `content` 和可選的 `annotations`、`readOnlySuffix`。編輯器在草稿末尾以只讀方式顯示尾段，儲存回撥接收使用者編輯後的 `content`。每條標註包含 `matchText`、`description` 和可選的 `reason`。Markdown 編輯器高亮正文中有唯一匹配的行，懸停時顯示該行的 `reason`；未提供時顯示 `description`。提示最多顯示五行，更長的內容在提示內滾動。
 
 ### FilePreviewAction
 
@@ -316,6 +325,7 @@ import '@openviking/react/components/file-preview/style.css';
 | ------------- | ------------------------------------------------------------------- | ------------------------------------- | ------ |
 | source        | 當前正文的來源，啟用分級內容後指向當前層級                          | `FilePreviewSource`                   | -      |
 | path          | 當前路徑，啟用分級內容後指向當前層級                                | `string`                              | -      |
+| levelKey      | 啟用分級內容時，當前預覽層級的鍵                                    | `string`                              | -      |
 | viewMode      | 當前檢視模式，`'preview'` 或 `'source'`                             | `FilePreviewViewMode`                 | -      |
 | setViewMode   | 切換檢視模式                                                        | `(mode: FilePreviewViewMode) => void` | -      |
 | canSwitchView | 當前格式是否同時支援預覽與原始碼，為 `false` 時不要渲染切換控制元件 | `boolean`                             | -      |
@@ -333,40 +343,44 @@ import '@openviking/react/components/file-preview/style.css';
 
 所有欄位都是可選的 `string`，省略的欄位使用當前語言的預設文案。
 
-| 引數                   | 說明                                                                   | 型別     | 預設值                         |
-| ---------------------- | ---------------------------------------------------------------------- | -------- | ------------------------------ |
-| previewImage           | 放大圖片按鈕的無障礙名稱，後接檔名                                     | `string` | `'放大圖片'`                   |
-| closePreview           | 放大圖片彈窗裡關閉按鈕的文字                                           | `string` | `'關閉預覽'`                   |
-| showHiddenPath         | 麵包屑裡摺疊層級的「…」按鈕的無障礙名稱                                | `string` | `'顯示隱藏的路徑層級'`         |
-| copyPath               | 複製路徑按鈕的提示與無障礙名稱                                         | `string` | `'複製路徑'`                   |
-| copied                 | 路徑複製成功的反饋                                                     | `string` | `'節點路徑已複製'`             |
-| copyFailed             | 路徑複製失敗的反饋                                                     | `string` | `'複製失敗'`                   |
-| moreActions            | 多個操作收起後的「…」按鈕的提示與無障礙名稱                            | `string` | `'更多操作'`                   |
-| actionFailed           | 注入的操作失敗時的提示，後接錯誤資訊                                   | `string` | `'操作失敗'`                   |
-| previewMode            | 檢視切換裡「預覽」的文字                                               | `string` | `'預覽'`                       |
-| sourceMode             | 檢視切換裡「原始碼」的文字                                             | `string` | `'原始碼'`                     |
-| viewSwitch             | 檢視切換按鈕組的無障礙名稱                                             | `string` | `'顯示模式'`                   |
-| edit                   | 編輯按鈕的提示與無障礙名稱                                             | `string` | `'編輯'`                       |
-| editFile               | 元件不渲染這條文案，設定它沒有效果                                     | `string` | `'編輯檔案'`                   |
-| save                   | 編輯時儲存按鈕的文字                                                   | `string` | `'儲存編輯'`                   |
-| editorLoadFailed       | 編輯器載入失敗時的提示                                                 | `string` | `'編輯器載入失敗'`             |
-| highlightFailed        | 語法高亮載入失敗時的提示                                               | `string` | `'語法高亮載入失敗'`           |
-| editor                 | 編輯區文本框的無障礙名稱                                               | `string` | `'編輯正文'`                   |
-| leaveEditing           | 編輯時取消按鈕的文字，讀取失敗後退出編輯的按鈕也使用它                 | `string` | `'取消編輯'`                   |
-| retry                  | 重試按鈕的文字                                                         | `string` | `'重試'`                       |
-| loadFailed             | 讀取檔案失敗的提示，進入編輯時讀取失敗也使用它                         | `string` | `'檔案載入失敗'`               |
-| saveFailed             | 儲存失敗的提示                                                         | `string` | `'儲存失敗'`                   |
-| versionNoteTitle       | 版本備註彈窗標題                                                       | `string` | `'填寫版本備註'`               |
-| versionNoteLabel       | 版本備註輸入框標籤                                                     | `string` | `'描述'`                       |
-| versionNotePlaceholder | 版本備註輸入框佔位文案                                                 | `string` | `'給當前版本寫句說明'`         |
-| versionNoteCancel      | 關閉備註彈窗並保留草稿                                                 | `string` | `'取消'`                       |
-| versionNoteConfirm     | 確認版本備註                                                           | `string` | `'確定'`                       |
-| versionNotCreated      | 正文已儲存但未建立版本時的提示                                         | `string` | `'正文已儲存，未建立新版本。'` |
-| unsupported            | 沒有可用來源時的提示，格式不受支援的提示由 FileViewer 按 `locale` 顯示 | `string` | `'不支援預覽此格式'`           |
-| loading                | 載入提示                                                               | `string` | `'載入中…'`                    |
-| fileEmpty              | `content` 為空字串時的提示                                             | `string` | `'該檔案為空'`                 |
-| noContent              | 元件不渲染這條文案，設定它沒有效果                                     | `string` | `'暫無可顯示內容'`             |
-| truncated              | `source.truncated` 為 `true` 時的提示                                  | `string` | `'僅顯示部分內容'`             |
+| 引數                   | 說明                                                                   | 型別     | 預設值                                   |
+| ---------------------- | ---------------------------------------------------------------------- | -------- | ---------------------------------------- |
+| previewImage           | 放大圖片按鈕的無障礙名稱，後接檔名                                     | `string` | `'放大圖片'`                             |
+| closePreview           | 放大圖片彈窗裡關閉按鈕的文字                                           | `string` | `'關閉預覽'`                             |
+| showHiddenPath         | 麵包屑裡摺疊層級的「…」按鈕的無障礙名稱                                | `string` | `'顯示隱藏的路徑層級'`                   |
+| copyPath               | 複製路徑按鈕的提示與無障礙名稱                                         | `string` | `'複製路徑'`                             |
+| copied                 | 路徑複製成功的反饋                                                     | `string` | `'節點路徑已複製'`                       |
+| copyFailed             | 路徑複製失敗的反饋                                                     | `string` | `'複製失敗'`                             |
+| moreActions            | 多個操作收起後的「…」按鈕的提示與無障礙名稱                            | `string` | `'更多操作'`                             |
+| actionFailed           | 注入的操作失敗時的提示，後接錯誤資訊                                   | `string` | `'操作失敗'`                             |
+| previewMode            | 檢視切換裡「預覽」的文字                                               | `string` | `'預覽'`                                 |
+| sourceMode             | 檢視切換裡「原始碼」的文字                                             | `string` | `'原始碼'`                               |
+| viewSwitch             | 檢視切換按鈕組的無障礙名稱                                             | `string` | `'顯示模式'`                             |
+| edit                   | 編輯按鈕的提示與無障礙名稱                                             | `string` | `'編輯'`                                 |
+| editFile               | 元件不渲染這條文案，設定它沒有效果                                     | `string` | `'編輯檔案'`                             |
+| save                   | 編輯時儲存按鈕的文字                                                   | `string` | `'儲存'`                                 |
+| editorLoadFailed       | 編輯器載入失敗時的提示                                                 | `string` | `'編輯器載入失敗'`                       |
+| highlightFailed        | 語法高亮載入失敗時的提示                                               | `string` | `'語法高亮載入失敗'`                     |
+| editor                 | 編輯區文本框的無障礙名稱                                               | `string` | `'編輯正文'`                             |
+| leaveEditing           | 編輯時取消按鈕的文字，讀取失敗後退出編輯的按鈕也使用它                 | `string` | `'取消'`                                 |
+| retry                  | 重試按鈕的文字                                                         | `string` | `'重試'`                                 |
+| loadFailed             | 讀取檔案失敗的提示，進入編輯時讀取失敗也使用它                         | `string` | `'檔案載入失敗'`                         |
+| saveFailed             | 儲存失敗的提示                                                         | `string` | `'儲存失敗'`                             |
+| discardTitle           | 放棄改動確認框的標題                                                   | `string` | `'放棄未儲存的改動？'`                   |
+| discardDescription     | 說明離開後的結果                                                       | `string` | `'離開後，當前檔案的未儲存改動將丟失。'` |
+| keepEditing            | 保留當前草稿                                                           | `string` | `'繼續編輯'`                             |
+| discardDraft           | 放棄草稿並繼續                                                         | `string` | `'放棄並離開'`                           |
+| versionNoteTitle       | 版本備註彈窗標題                                                       | `string` | `'填寫版本備註'`                         |
+| versionNoteLabel       | 版本備註輸入框標籤                                                     | `string` | `'描述'`                                 |
+| versionNotePlaceholder | 版本備註輸入框佔位文案                                                 | `string` | `'給當前版本寫句說明'`                   |
+| versionNoteCancel      | 關閉備註彈窗並保留草稿                                                 | `string` | `'取消'`                                 |
+| versionNoteConfirm     | 確認版本備註                                                           | `string` | `'確定'`                                 |
+| versionNotCreated      | 正文已儲存但未建立版本時的提示                                         | `string` | `'正文已儲存，未建立新版本。'`           |
+| unsupported            | 沒有可用來源時的提示，格式不受支援的提示由 FileViewer 按 `locale` 顯示 | `string` | `'不支援預覽此格式'`                     |
+| loading                | 載入提示                                                               | `string` | `'載入中…'`                              |
+| fileEmpty              | `content` 為空字串時的提示                                             | `string` | `'該檔案為空'`                           |
+| noContent              | 元件不渲染這條文案，設定它沒有效果                                     | `string` | `'暫無可顯示內容'`                       |
+| truncated              | `source.truncated` 為 `true` 時的提示                                  | `string` | `'僅顯示部分內容'`                       |
 
 #### 影片預覽文案
 
@@ -383,11 +397,14 @@ import '@openviking/react/components/file-preview/style.css';
 
 通過 `ref` 取得，用於命令式切換頁籤和訪問 FileViewer。
 
-| 引數            | 說明                                                                                                                | 型別                         | 預設值 |
-| --------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------ |
-| setActiveTab    | 切換到指定頁籤，頁籤不存在、被停用、已是當前頁籤或正在儲存時返回 `false`                                            | `(key: string) => boolean`   | -      |
-| getActiveTab    | 返回當前頁籤的 `key`                                                                                                | `() => string`               | -      |
-| getViewerHandle | 返回當前檔案頁籤的 FileViewer 控制代碼，用於翻頁、搜尋和縮放，當前不是檔案頁籤、是圖片或影片、尚未就緒時返回 `null` | `() => ViewerHandle \| null` | -      |
+| 引數            | 說明                                                                                                                | 型別                                | 預設值 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------ |
+| setActiveTab    | 切換到指定頁籤，頁籤不存在、被停用、已是當前頁籤、正在儲存或等待放棄確認時返回 `false`                              | `(key: string) => boolean`          | -      |
+| confirmLeave    | 詢問是否放棄已修改的草稿。沒有未儲存的改動時返回 `true`，正在儲存或已有待處理確認時返回 `false`                     | `() => boolean \| Promise<boolean>` | -      |
+| getActiveTab    | 返回當前頁籤的 `key`                                                                                                | `() => string`                      | -      |
+| getViewerHandle | 返回當前檔案頁籤的 FileViewer 控制代碼，用於翻頁、搜尋和縮放，當前不是檔案頁籤、是圖片或影片、尚未就緒時返回 `null` | `() => ViewerHandle \| null`        | -      |
+
+使用者確認放棄草稿後，`setActiveTab` 繼續切換頁籤。宿主可在改變受控頁籤或離開頁面前呼叫 `await previewRef.current?.confirmLeave()`，返回 `true` 後繼續。
 
 ### 其他型別
 

@@ -237,8 +237,8 @@ memories = client.find(
 
 - [配置指南](../../docs/zh/guides/01-configuration.md)：先確認當前配置模型，再過渡到共享部署。
 - [快速開始：服務端模式](../../docs/zh/getting-started/03-quickstart-server.md)：正確啟動 `openviking-server`。
-- [MCP 集成指南](../../docs/zh/guides/06-mcp-integration.md)：接入 Claude Code、Cursor、Claude Desktop、OpenClaw 等 MCP 宿主。
-- [Claude Code 記憶外掛](../claude-code-memory-plugin/README.md)：在 Claude Code 中使用 OpenViking 長期記憶。
+- [MCP 整合指南](../../docs/zh/guides/06-mcp-integration.md)：接入 Claude Code、Cursor、Claude Desktop、OpenClaw 等 MCP 宿主。
+- [Claude Code 外掛](../agent-hook-plugin/hosts/claude-code/README.md)：在 Claude Code 中使用 OpenViking 持久上下文。
 - [OpenCode 外掛](../opencode-plugin/INSTALL-ZH.md)：在 OpenCode 中使用 OpenViking 倉庫上下文與記憶工具。
 - [OpenClaw 外掛](../openclaw-plugin/README_CN.md)：與 OpenClaw 整合。
 

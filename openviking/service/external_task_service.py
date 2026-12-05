@@ -20,8 +20,9 @@ from uuid import uuid4
 
 from openviking.crypto.encryptor import MAGIC, build_credential_encryptor
 from openviking.pyagfs import GitConcurrentCommitError
+from openviking.pyagfs.exceptions import AGFSConnectionError, AGFSNetworkError, AGFSTimeoutError
 from openviking.server.identity import RequestContext, Role
-from openviking.service.task_domain import TaskPatch
+from openviking.service.task_domain import TaskPatch, sanitize_error
 from openviking.service.task_tracker import TaskRecord, TaskStatus, get_task_tracker
 from openviking.service.task_tracker_concurrency import (
     KeyedAsyncLockPool,
@@ -494,6 +495,48 @@ class ExternalTaskService:
                     },
                     serial_key=self.queue_serial_key(task),
                 )
+
+    @staticmethod
+    def is_recoverable_delivery_error(error: BaseException) -> bool:
+        """Return True when a restart must be able to resume this delivery error."""
+        if isinstance(error, ExternalTaskError):
+            return error.transient
+        if isinstance(error, ResourceBusyError):
+            return error.retryable
+        if isinstance(error, OSError) and not isinstance(error, PermissionError):
+            return True
+        return isinstance(
+            error,
+            (AGFSConnectionError, AGFSNetworkError, AGFSTimeoutError, GitConcurrentCommitError),
+        )
+
+    async def settle_failed(
+        self, task_id: str, account_id: str, user_id: str, failure: BaseException
+    ) -> bool:
+        """Persist a terminal compile failure so its delivery can be ACKed."""
+        tracker = get_task_tracker()
+        try:
+            task = await tracker.get(task_id, account_id=account_id, user_id=user_id)
+            if task is None:
+                return True
+            if task.task_type != "compile":
+                return False  # keep connector deliveries on their existing path
+            if task.is_terminal() or task.result is not None or task.error is not None:
+                return True
+            code = getattr(failure, "code", None) or "INTERNAL"
+            await tracker.fail(
+                task_id,
+                f"{code}: {sanitize_error(str(failure) or type(failure).__name__)}",
+                account_id=account_id,
+                user_id=user_id,
+            )
+            return True
+        except Exception:
+            logger.exception(
+                "Failed to persist escaped external task failure",
+                extra={"task_id": task_id},
+            )
+            return False
 
     async def execute(self, task_id: str, account_id: str, user_id: str) -> bool:
         """Return False when this delivery must rotate behind other target work."""

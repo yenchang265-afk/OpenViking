@@ -12,7 +12,7 @@
 
 | 執行方式 | 適合的情況 | 需要準備 |
 | --- | --- | --- |
-| **BytePlus 雲服務** | 希望使用亞太地區（柔佛）的託管服務 | Node.js/npm、BytePlus OpenViking 服務地址和 API Key，以及能在本機執行終端命令的 Agent |
+| **BytePlus 雲服務** | 希望使用亞太地區（柔佛）的託管服務 | Node.js/npm、BytePlus OpenViking API Key，以及能在本機執行終端命令的 Agent |
 | **火山引擎雲服務** | 希望使用託管服務，並在已有 Agent 中提問 | Node.js/npm、火山引擎帳號，以及能在本機執行終端命令的 Agent |
 | **本地服務** | 希望在自己的電腦上執行，並直接使用內建 Agent VikingBot | Node.js/npm、uv、Python，以及模型訪問憑據 |
 
@@ -67,7 +67,7 @@ uv python install 3.13
 
 ### BytePlus 雲服務
 
-準備 BytePlus OpenViking 例項的服務地址和 API Key，詳見 [BytePlus 接入指南](../guides/27-byteplus-setup.md)。準備一個能在本機執行終端命令的 Agent，再繼續[連線 CLI](#連線-cli)。
+準備 BytePlus OpenViking 例項的 API Key，詳見 [BytePlus 接入指南](../guides/27-byteplus-setup.md)。準備一個能在本機執行終端命令的 Agent，再繼續[連線 CLI](#連線-cli)。
 
 <a id="火山引擎託管服務"></a>
 
@@ -141,7 +141,7 @@ ov config
 
 | 執行方式 | 連線型別 | 填寫內容 |
 | --- | --- | --- |
-| BytePlus 雲服務 | OpenViking 託管服務 → BytePlus | 輸入 BytePlus OpenViking 服務地址和 API Key |
+| BytePlus 雲服務 | OpenViking 託管服務 → BytePlus | 輸入 API Key |
 | 火山引擎雲服務 | OpenViking 託管服務 → Volcengine | 按嚮導使用服務地址，輸入控制台取得的 API Key |
 | 本地服務 | **自定義（Custom）** | URL 填寫 `http://127.0.0.1:1933`；預設本機模式的金鑰留空 |
 

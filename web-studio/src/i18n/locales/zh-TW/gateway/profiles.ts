@@ -67,6 +67,16 @@ const profiles = {
     description:
       '客戶端可以用 X-OpenViking-Context 請求頭為新對話修改下面的任意設定，包括預算；工具只能再排除，不能多提供。配置需要保持原樣時，請關閉此項。',
   },
+  sealSecrets: {
+    label: '封存金鑰',
+    description:
+      '已登記的憑據只以引用形式發給模型，使用者新輸入的 token 自動登記到 Privacy，工具呼叫引數裡的引用在發給客戶端時換回真值。需要 Business Context Platform 0.5.7 或更高版本。無法封存時（服務端版本過舊或連不上、封存呼叫失敗、請求無法處理），請求會被拒絕，不會未經封存發給模型；工具呼叫無法換回真值的回覆會失敗。客戶端無法關閉此項。',
+  },
+  enrollToolSecrets: {
+    label: '同時登記工具輸出中的金鑰',
+    description:
+      '工具結果以及客戶端附帶的檔案內容、提醒中的新 token 也會登記到 Privacy（每一輪都會），只以引用形式發給模型。它們會在 auto 分類中逐漸累積。需要先開啟封存金鑰。客戶端無法修改此項。',
+  },
   recall: {
     title: '召回記憶',
     description:

@@ -92,10 +92,17 @@ memory 僅協調同一個客戶端內的操作。租約有效期間，共享同�
 | `git.author_name` | `viking-bot` | 呼叫方未傳 `author_name` 時使用的預設提交者名字 |
 | `git.author_email` | `bot@viking.local` | 預設提交者郵箱 |
 | `git.local.base_dir` | `""` | Git 物件/引用的存放目錄。**留空時預設使用 `{storage.workspace}/.ovgit`** |
+| `git.snapshot.gc.enabled` | `true` | 刪除快照後在後臺回收物件。使用 S3 時，儲存桶須從未啟用版本控制。只有 `GetBucketVersioning` 確認版本控制從未啟用時才會物理回收。查詢失敗時可檢視告警日誌，恢復訪問後重啟例項以重新探測。 |
+| `git.snapshot.gc.grace_seconds` | `3600` | 物理回收的寬限期（秒），最小值為 600。 |
+| `git.snapshot.gc.scheduler` | `local` | 同一帳號的兩輪掃描間隔至少一小時，從前一輪結束計時。`local` 在例項內合併刪除；多例項共享物件庫時可選 `expiry`，各例項須使用一致的 GC 寬限期、同步的系統時鐘，以及相同的 expiry 名稱空間和共享快取，並執行 publisher 和 queue worker。 |
 | `git.snapshot.log.provider` | `sqlite` | `snapshot/log?paths=...` 的路徑歷史索引 provider：`sqlite`、`mysql`、`postgres` 或 `none` |
 | `git.snapshot.log.sqlite.path` | `{storage.workspace}/_system/snapshot/log/snapshot_log.db` | 可選 SQLite 資料庫絕對路徑。留空時每個 workspace 使用自己的索引庫 |
 
 上述工作區預設路徑由 OpenViking 服務端解析。直接使用 RAGFS binding 配置時沒有工作區預設值：若省略 SQLite 路徑，快照功能仍可使用，路徑歷史會回退為掃描 Git 提交。這類呼叫方可設定明確的 SQLite 絕對路徑來啟用索引。
+
+多例項部署應在所有 expiry publisher 和 queue worker 升級後，再啟用 `git.snapshot.gc.scheduler = "expiry"`。舊 publisher 會清理無法識別的任務型別。
+
+寫入節點複用超過 300 秒的舊物件時會重新整理其修改時間，使配置滾動更新期間採用最短寬限期的其他節點也能安全回收。已開啟版本控制的 S3 儲存桶在重新整理舊物件時可能產生新版本，即使本節點已停用物理回收。
 
 > 通常把 `git.local.base_dir` 留空即可，讓快照資料自動落在工作區下的 `.ovgit` 目錄，便於和資源資料一起備份與遷移。
 
@@ -171,15 +178,31 @@ provider 取值：
 | Provider | 適用場景 |
 | --- | --- |
 | `sqlite` | 單機部署。預設資料庫位於 `{storage.workspace}/_system/snapshot/log/snapshot_log.db`；如需覆蓋，設定絕對路徑 `git.snapshot.log.sqlite.path` |
-| `mysql` | 多例項部署。DSN 從 `git.snapshot.log.mysql.dsn_env` 指定的環境變數讀取 |
+| `mysql` | 多例項部署。先建表，DSN 從 `git.snapshot.log.mysql.dsn_env` 指定的環境變數讀取 |
 | `postgres` | 多例項部署。先建表，再配置 `git.snapshot.log.postgres.dsn_env` |
 | `none` | 關閉索引，保留原有歷史掃描邏輯 |
 
-MySQL 示例：
+首次部署 MySQL，或從只有 `snapshot_log` 表且該表已含 `service_name` 列的版本升級時，請先用遷移帳號執行建表指令碼，再啟動新版服務例項。升級時，指令碼會新增 `snapshot_commit` 和 `snapshot_log_generation` 兩張表，並在已有的 `snapshot_log` 表上補建 `idx_snapshot_log_commit` 索引。
+
+```bash
+mysql -h HOST -u MIGRATION_USER -p openviking < openviking/service/sql/snapshot_log_mysql_init.sql
+```
+
+接著，用具備授權許可權的帳號為執行帳號授予以下表級許可權。請將示例中的資料庫名以及執行帳號的 MySQL 使用者名稱和主機名替換為實際值。
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON openviking.snapshot_log TO 'runtime_user'@'app_host';
+GRANT SELECT, INSERT, UPDATE, DELETE ON openviking.snapshot_commit TO 'runtime_user'@'app_host';
+GRANT SELECT, INSERT, UPDATE ON openviking.snapshot_log_generation TO 'runtime_user'@'app_host';
+```
+
+將 `git.snapshot.log.mysql.dsn_env` 指定的環境變數設為執行帳號的 DSN，然後啟動服務或滾動升級。服務啟動時會檢查這三張表。任一表不可讀，該例項就會停用索引，按路徑查詢歷史時回退到 Git 掃描，最多檢查 1,000 個候選提交。
 
 ```bash
 export OPENVIKING_SNAPSHOT_LOG_DSN='mysql://user:password@host:3306/openviking'
 ```
+
+索引資料按頂層 `service_name` 隔離，多個部署可以共用同一個資料庫。
 
 PostgreSQL（14+）部署時，由管理員或 migration role 一次性建表：
 
@@ -207,9 +230,13 @@ export OPENVIKING_SNAPSHOT_LOG_POSTGRES_DSN='postgresql://user:password@host:543
 }
 ```
 
-執行時不會建立或遷移 PostgreSQL 表。執行帳號只需 `snapshot_log` 的
-`SELECT`、`INSERT` 許可權，以及 identity sequence 的 `USAGE` 許可權。
-不同 OV 部署應使用獨立資料庫或 schema；同一索引內按帳號、分支隔離。
+執行時不會建立或遷移 PostgreSQL 表。執行帳號需要 `snapshot_log` 和 `snapshot_commit` 的
+`SELECT`、`INSERT`、`UPDATE`、`DELETE` 許可權，`snapshot_log` 的 identity sequence 的 `USAGE` 許可權，
+以及 `snapshot_log_generation` 的 `SELECT`、`INSERT`、`UPDATE` 許可權。升級時請重新執行建表指令碼。
+記錄、索引和追加鎖都按頂層 `service_name` 隔離，多個部署可以共用資料庫或 schema。
+同一部署的副本使用相同名稱，不同部署使用不同名稱。
+`service_name` 允許 1–64 個 ASCII 字母、數字、`.`、`_` 或 `-`；`account` 上限為 64 位元組。
+每個部署使用獨立資料庫或 schema 也仍然可行。
 自定義 schema 可通過連線 URL 的 `options` 引數指定
 `-c search_path=your_schema`，引數值需要 URL 編碼。
 
@@ -221,10 +248,10 @@ PostgreSQL 索引操作有執行期限，連線同時設定 `statement_timeout` 
 無需安裝 PostgreSQL 擴充或 Python 資料庫 extra，驅動由 Rust binding 提供；
 獨立 Rust 接入需啟用 `ragfs/postgres` feature。
 
-同一帳號、分支的索引追加使用事務 advisory lock 序列化，包括空索引的首次寫入。
+同一服務、帳號、分支的索引追加使用事務 advisory lock 序列化，包括空索引的首次寫入。
 僅當最新索引提交等於預期父提交時，整批路徑記錄才會原子提交。
-路徑索引使用 `md5(path)` 避免超過 PostgreSQL B-tree 鍵寬限制，
-查詢同時校驗原始路徑；同一提交發生摘要衝突時會拒絕整批追加，不會靜默丟失路徑。
+路徑索引使用完整路徑查詢和保證唯一性。
+PostgreSQL 索引的分支上限為 128 位元組，路徑上限為 2048 位元組。
 切換 provider 不會複製舊索引，按路徑查詢會在需要時觸發從 Git 歷史後臺回填。
 啟動時資料庫不可用或缺少表，會為該例項關閉索引並回退到歷史掃描；
 恢復後需重啟例項。回退掃描仍受 1000 個候選提交上限約束。

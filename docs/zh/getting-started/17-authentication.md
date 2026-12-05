@@ -23,7 +23,7 @@ API Key 模式下，服務端從憑據解析 Account、User 和角色。Root Key
 由平臺管理員先備份當前使用的 `ov.conf`。生成一個隨機金鑰，例如在本機終端執行：
 
 ```bash
-python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+python3 -c 'import secrets; print("ovrk_" + secrets.token_hex(32))'
 ```
 
 將生成的值儲存在受控位置，並填入服務端配置的 `server` 段。保留原有的模型、儲存和其他服務引數：

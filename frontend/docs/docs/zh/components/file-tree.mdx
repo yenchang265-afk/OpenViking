@@ -70,7 +70,7 @@ import '@openviking/react/components/file-tree/style.css';
 | onRefresh               | 重新整理成功後觸發                                                                          | `() => void`                                           | -                           |
 | slots                   | 自定義工具欄和載入轉圈                                                                      | `FileTreeSlots`                                        | -                           |
 | labels                  | 覆蓋介面文案                                                                                | `FileTreeLabels`                                       | -                           |
-| locale                  | 介面語言，規則見[國際化](../guide/i18n)                                                     | `'zh-CN' \| 'en-US'`                                   | 繼承上級，預設 `'en-US'`    |
+| locale                  | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                                     | `'zh-CN' \| 'en-US'`                                   | 繼承上級，預設跟隨 i18next  |
 | className、style        | 外觀與佈局，其餘 HTML 屬性透傳到根元素，`aria-label` 同時作為樹的無障礙名稱                 | HTML 屬性                                              | -                           |
 | ref                     | 取得 `FileTreeHandle`，用於查詢行元素或滾動到某一行                                         | `Ref<FileTreeHandle>`                                  | -                           |
 
@@ -129,7 +129,7 @@ import '@openviking/react/components/file-tree/style.css';
 | ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------- |
 | kind        | 行型別，固定為 `'entry'`                                                                                  | `'entry'`                                | 必填    |
 | uri         | 資源標識，在回撥裡原樣回傳，也用於匹配內建目錄說明                                                        | `string`                                 | 必填    |
-| name        | 顯示名稱，完整顯示不省略                                                                                  | `string`                                 | 必填    |
+| name        | 顯示名稱，預設超出可用寬度時省略，懸停展示全文                                                            | `string`                                 | 必填    |
 | type        | 節點型別                                                                                                  | `'directory' \| 'file'`                  | 必填    |
 | hasChildren | 目錄是否有可載入的子節點，明確沒有子節點時傳 `false`，此時不顯示展開箭頭                                  | `boolean`                                | `true`  |
 | expanded    | 目錄當前是否展開                                                                                          | `boolean`                                | `false` |
@@ -196,7 +196,8 @@ import '@openviking/react/components/file-tree/style.css';
 | refresh        | 重新整理按鈕的提示文案和無障礙名稱          | `string`             | `重新整理檔案樹`  |
 | empty          | 整棵樹為空時的提示                          | `string`             | `暫無檔案`        |
 | emptyDirectory | 展開空資料夾時的提示                        | `string`             | `該資料夾為空`    |
-| shared         | 共享資源根目錄的標籤，空字串可隱藏          | `string`             | `共享`            |
+| shared         | 共享資源和 Agent 根目錄標籤，空字串隱藏     | `string`             | `共享`            |
+| system         | 系統根目錄的標籤，空字串可隱藏              | `string`             | `系統`            |
 | error          | 子節點或整樹載入失敗時的預設提示            | `string`             | `載入失敗`        |
 | retry          | 「重試」按鈕文案                            | `string`             | `重試`            |
 | loadMore       | 「載入更多」按鈕文案                        | `string`             | `載入更多`        |
@@ -301,6 +302,7 @@ import '@openviking/react/components/file-tree/style.css';
 - 內建說明只覆蓋固定層級：`viking://resources` 匹配 `sharedResources`，`viking://resources/docs` 不匹配，更深的節點由宿主決定。
 - 說明顯示在名稱後面。懸停行時在右側彈出浮層，內容是標題、說明、觸發行為和路徑。長期記憶下的九個鍵（`profile` 到 `experiences`）只在浮層顯示說明。
 - 行上的 `description` 優先於內建說明，空字串表示不顯示。`labels.info` 按鍵覆蓋內建文案，空字串同樣表示不顯示，沒有覆蓋的鍵使用當前語言的內建文案。
+- 說明正文預設直接顯示在標題下方。設定 `labels.info.field.description` 可在說明正文前顯示自定義標籤。
 - `uri` 沒有匹配任何鍵時，不顯示內建浮層。提供 `renderRowTooltip` 後，浮層內容完全由它決定。
 
 ```tsx
@@ -310,7 +312,11 @@ import '@openviking/react/components/file-tree/style.css';
     info: {
       description: { userRoot: '當前使用者' },
       triggerBehavior: { memories: '提交會話時自動沉澱' },
-      field: { description: '說明', triggerBehavior: '觸發行為', path: '路徑' },
+      field: {
+        description: '目錄用途',
+        triggerBehavior: '觸發行為',
+        path: '路徑',
+      },
     },
   }}
 />
@@ -334,7 +340,7 @@ treeRef.current?.scrollToRow('resources', { block: 'center' });
 
 - 樹的根元素高度為 `100%`，內容在樹內部滾動，需要給外層容器設定高度。
 - 面板和行尾吸附區域共用 `--ov-ui-color-bg-1`，淺色、深色底色自動保持一致；懸停和選中時，吸附區域跟隨整行背景。
-- 行寬按內容撐開，名稱完整顯示，容器橫向滾動。層級很深時縮排同樣靠橫向滾動獲得空間。
+- 預設行寬跟隨可視區域，長名稱在行尾圖示前省略，懸停展示全文。`rowTrailingPosition="row-end"` 時名稱完整顯示，容器橫向滾動。
 - 說明文字最寬 200px，超出省略，避免長說明撐寬整行。
 - Chromium 瀏覽器在各平臺使用統一的捲軸樣式：內容溢位時佔用 12px 空間，滑塊寬 8px，顏色採用 macOS 原生捲軸的淺色與暗色配色。懸停捲軸時顯示軌道和邊線，滑塊在淺色下懸停加深、暗色下懸停變亮。
 - `rowTrailingPosition` 預設為 `'viewport-end'`，`renderRowTrailing` 的內容在橫向滾動時吸附可視區域右側；設定為 `'row-end'` 時，它位於完整行末尾，跟在層級等標記之後並隨內容滾動。

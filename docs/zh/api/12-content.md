@@ -144,10 +144,11 @@ ov overview viking://resources/docs/
 | uri | str | 是 | - | Viking URI（如 `viking://resources/docs/api.md`）或 32 字元十六進位制向量記錄 `id`（由 `stat()` 返回） |
 | offset | int | 否 | 0 | 起始行號（0 開始） |
 | limit | int | 否 | -1 | 讀取的行數，`-1` 表示讀到結尾 |
-| raw | bool | 否 | false | 跳過預設脫敏和 MEMORY_FIELDS 過濾，並按 Privacy 配置還原 Skill、Session 佔位符；Python 中使用 `client.read_raw(uri)`。 |
+| raw | bool | 否 | false | 跳過預設脫敏和 MEMORY_FIELDS 過濾，並按 Privacy 配置還原 Skill、Session 佔位符；即時上下文節點只返回已儲存的定義，不執行工具。Python 中使用 `client.read_raw(uri)`。 |
 
 **說明**
 
+- 完整讀取即時上下文（`raw=false`、`offset=0`、`limit=-1`）時，返回節點定義和正文指引，並在 `## Live Result` 下追加工具執行結果；分頁讀取不執行工具。
 - `read()` 只接受檔案 URI。傳入已存在的目錄時返回 `INVALID_ARGUMENT`（HTTP `400`）。HTTP 響應的 `details` 包含 `expected: "file"`、`actual: "directory"` 和目標 `resource` URI，客戶端可據此改用目錄列表介面，無需解析錯誤訊息。
 - 除 Viking URI 外，還可以傳入 `stat()` 返回的 32 字元十六進位制檔案 `id`。服務端通過向量索引查詢對應 URI 並執行相同的許可權校驗。由於索引是非同步生成的，新返回的 ID 可能暫時無法解析；對應向量記錄被刪除後，按 ID 查詢也會失敗。這兩種情況下，服務端都會返回 `NOT_FOUND`，並提示資料可能尚未索引或已經刪除。
 - 公開 URI 引數接受 `resources`、`user` 和 `agent` 作用域。訪問 session 檔案時，使用 `viking://user/{user_id}/sessions/{session_id}/messages.jsonl`，或表示當前使用者的 `viking://~/sessions/{session_id}/messages.jsonl`。舊的 `viking://session/...` 以及 `temp`、`queue` 等內部作用域會返回 `INVALID_URI`。
@@ -227,15 +228,16 @@ ov read viking://resources/docs/api.md
 
 **說明**
 
+- 已安裝 Skill 的檔案通過 Skill 專用介面修改，包括包內 `resources/` 和 `memories/` 目錄下的檔案。此規則適用於 `wait` 和 `defer_processing` 的全部組合。
 - `replace`、`append` 和作為相容別名的 `create` 都會在目標缺失時建立檔案；`append` 會以傳入內容作為新檔案的初始內容，其他情況下 `create` 與 `replace` 完全相同。目錄始終會被拒絕。
 - 使用任意模式建立缺失檔案時，都只允許以下文本類副檔名：`.md`、`.txt`、`.json`、`.yaml`、`.yml`、`.toml`、`.py`、`.js`、`.ts`。所有寫入模式都會自動建立父目錄。
 - 已存在的 `.abstract.md` / `.overview.md` 可以修改正文，但不能通過公共 API 建立；只提交正文時會保留現有 OKF metadata，提交完整 OKF 時 metadata 必須與存量值一致。未知 metadata 欄位會靜默丟棄。sidecar 正文寫入只重建該目錄實際存在的 L0/L1 向量，不觸發語義重新生成。
-- 檔案內容會在 API 返回前完成更新；`wait` 只控制是否等待語義/向量重新整理完成。
-- 對支援索引的名稱空間，設定 `defer_processing=true` 後仍會儲存正文；同時設定 `use_snapshot=true` 時，會在同一寫鎖內記錄快照。`semantic_status` / `vector_status` 返回 `deferred`，但不會向 QueueFS 派發 `ContentWrite`、`Semantic` 或 `Embedding` 訊息。持久化 Task 會被直接完成：`wait=false` 返回已經處於終態的 `task_id`，`wait=true` 讀取終態結果並移除 `task_id`。依賴搜尋前，應對該 URI 執行 `reindex()`。延遲處理不能與實際的 tags/ACL 更新或 `resolve_conflicts=true` 同時使用。
-- `viking://system/` 等 FILE_ONLY 名稱空間在 `defer_processing` 為 true 或 false 時都保持原有處理行為：語義/向量狀態為 `skipped`，仍通過一條 `ContentWrite` 根訊息完成 Task，不執行索引處理。`wait=false` 在入隊後返回，`wait=true` 等待該 Task 完成。FILE_ONLY 名稱空間不支援 reindex；原有名稱空間及引數校驗仍然生效。
-- 正文提交後，如果後續語義/向量任務入隊失敗，不會回滾已寫正文；介面會返回錯誤，呼叫方應重試同一次 write 以重新派發派生維護。顯式 write 始終重新提交最終位元組，因此在向量索引暫時落後於檔案時也能安全重試。
-- 公共 API 已不再接受 `regenerate_semantics` 或 `revectorize`；寫入後會自動排程相關語義與向量處理。
-- 資源寫入附帶的父目錄 L0/L1 重新整理採用盡力更新：父目錄鎖衝突時跳過本次目錄重新整理，保留原文寫入及檔案自身的摘要、向量處理。跳過 L0/L1 寫回時也跳過目錄向量更新，不保證自動補刷；原文檔案本身的鎖衝突仍報錯。提交任務前發現衝突時返回 `semantic_status: "skipped"`；後臺執行期間的跳過記錄在日誌中，`wait=true` 也不保證父目錄摘要更新。
+- 只有 `wait=false` 且 `defer_processing=false` 時，單檔案寫入才會登記檔案寫入任務。介面儲存正文後返回任務編號 `task_id`。
+- 設定 `wait=true` 後，介面在本次請求內儲存檔案、生成該檔案的摘要並更新搜尋索引，完成後返回。目錄摘要沿用原有的累計變化閾值。達到閾值時，介面將父目錄重新整理作為獨立任務提交到語義佇列。入隊後即可返回，由後臺更新目錄摘要。
+- `defer_processing=true` 優先於 `wait`。介面只儲存正文，並在指定 `use_snapshot=true` 時在同一寫鎖內儲存快照。支援索引的目錄會返回 `semantic_status=deferred` 和 `vector_status=deferred`。需要通過搜尋找到新內容時，可執行 `reindex()`。推遲處理不能與實際生效的標籤或訪問許可權更新、`resolve_conflicts=true` 合用。
+- 兩種直接寫入方式都省略 `task_id`。`viking://system/` 等只儲存檔案的目錄會將兩項索引狀態都標記為 `skipped`，此類目錄不支援重建索引。
+- 可通過 `processing_mode` 選擇要執行的索引工作。介面會拒絕已經移除的 `regenerate_semantics` 和 `revectorize` 引數。
+- 如果正文已儲存，隨後重新整理檔案自身的索引失敗，介面會返回錯誤，已寫入的正文仍可讀取。
 - 提供非空 `tags` 時，標籤會在該檔案首次向量 upsert 時寫入，而非在處理完成後再單獨更新。省略 `tags`，或顯式傳 `tags: []` 配合 `tag_mode: "replace"`，都不會修改已有標籤。使用 `tag_mode: "clear"` 可清空全部已有標籤，且 `clear` 會忽略同時傳入的標籤值。
 - `resolve_conflicts=true` 表示編輯目的是進行衝突解決。
 
@@ -323,18 +325,7 @@ ov write viking://resources/docs/api.md \
     "content_updated": true,
     "semantic_status": "complete",
     "vector_status": "complete",
-    "queue_status": {
-      "Semantic": {
-        "processed": 1,
-        "error_count": 0,
-        "errors": []
-      },
-      "Embedding": {
-        "processed": 2,
-        "error_count": 0,
-        "errors": []
-      }
-    }
+    "queue_status": null
   }
 }
 ```
@@ -384,11 +375,11 @@ ov write viking://resources/docs/api.md \
 - `tags`、`tag_mode` 與 `acl` 按 operation 生效；tags 會隨該檔案首次向量 upsert 寫入，`clear` 不要求傳 `tags` 並會忽略同時傳入的標籤值。
 - `expected_sha256` 和 `if_absent` 會在整批目標鎖持有期間校驗。設定 `skip_conflicts=true` 後，校驗失敗的目標會進入 `conflicts` 且不會被覆蓋；許可權、傳輸和實際寫入失敗仍然報錯。
 - `resolve_conflicts=true` 會比較新舊 Markdown、保留衝突歷史，並更新 `has_conflict` 與 `conflict_num` 標籤。它對 `replace` 及其相容別名 `create` 生效，只接受文本正文，且不能與 `defer_processing` 同時使用；目標不存在、不是 Resource Markdown，或 mode 為 `append` / `upsert` 時仍按普通寫入處理。
-- 整批先獲取所有目標檔案的精確鎖，再校驗檔案狀態並寫入；同一目錄下不涉及相同檔案的寫入可以並行，重疊檔案的寫入或父目錄刪除、移動仍會衝突。未啟用延遲模式時，非同步處理持有檔案鎖直到關聯工作結束，統一重新整理受影響的 `.overview.md` / `.abstract.md`。
-- 資源父目錄重新整理與 `write()` 一樣採用盡力更新：L0/L1 鎖衝突時跳過目錄重新整理及對應目錄向量更新，保留原文和檔案自身的處理，不保證自動補刷。
+- 整批先獲取所有目標檔案的精確鎖，再校驗並寫入。同一目錄下不同檔案的寫入可以並行，同一檔案的寫入以及父目錄刪除、移動仍會衝突。檔案鎖保護批次寫入及其關聯的處理，目錄重新整理另行執行。
+- 批次寫入按直接父目錄安排獨立重新整理。同一批對同一父目錄的變更合計一次提交。父目錄重新整理沿用 `write()` 的規則。
 - 底層 I/O 中途失敗時，本批次較早完成的寫入仍可能已經可見。
 - 已存在的 `.abstract.md` / `.overview.md` 可以 replace 或 append；系統會保留並校驗受保護的 OKF metadata，並只重建對應目錄實際存在的 L0/L1 向量。
-- 響應體中，通過 `semantic_status`（`queued`、`complete`、`deferred` 或 `skipped`）表達按直接父目錄聚合的狀態；只有所有父目錄都未入隊時才為 `skipped`，某一個目錄因鎖衝突跳過不會掩蓋其他目錄已入隊的工作。`vector_status` 表達變化檔案的向量維護狀態。
+- `semantic_status` 和 `vector_status` 表達此次批次寫入所跟蹤的語義和向量工作。父目錄重新整理在獨立的後臺任務中完成。
 - 每個成功請求都會建立一個持久化 `content_batch_write` Task。未啟用延遲處理時，會向 QueueFS 的 `ContentWrite` 佇列寫入一條根訊息；預設 SQLite QueueFS 會持久化該訊息，顯式配置 `backend=memory` 時程序退出後不保留。`wait=false` 在入隊後返回 `task_id`，`wait=true` 等待 Task 終態並移除 `task_id`。
 - 對支援索引的名稱空間，設定 `defer_processing=true` 後不會產生 `ContentWrite`、`Semantic` 或 `Embedding` QueueFS 訊息；正文提交後 Task 會被直接完成。`wait=false` 返回已經處於終態的 `task_id`，`wait=true` 讀取相同終態結果並移除 `task_id`。同時設定 `use_snapshot=true` 時，會在 Task 完成前為成功寫入的檔案生成一次快照。呼叫方需另行安排後處理，例如執行 `reindex()`；該模式拒絕實際的 tags/ACL 更新及 `resolve_conflicts=true`。
 - FILE_ONLY 批寫在 `defer_processing` 為 true 或 false 時都保持原有行為：語義/向量狀態為 `skipped`，仍通過一條 `ContentWrite` 根訊息完成 Task，不執行索引處理。`wait=false` 在入隊後返回，`wait=true` 等待該 Task 完成。名稱空間及引數校驗仍然生效，FILE_ONLY 目標不支援 reindex。
@@ -798,7 +789,7 @@ memory 目錄 L0/L1 分別要求有效且非空的 `.abstract.md`/`.overview.md`
 
 resource/skill 的兩種模式共用一次正式內容掃描和一次輕量向量記錄讀取。每個來源只讀取一次，並在後續處理中複用。`force=true` 會跳過指紋相等判斷並重新處理範圍內全部可用 level；完整性檢查仍然執行。
 
-對 resource/skill 目錄設定 `recursive=false` 時，兩種模式都只處理目標目錄自身的 L0/L1。直接子項只用於聚合目標目錄，不會被掃描或重建。namespace 容器自身沒有索引記錄，因此 namespace 目標不接受 `recursive=false`，避免請求靜默成為 no-op。memory 仍使用原有 reindex 鏈路。
+對 resource/skill 目錄設定 `recursive=false` 時，兩種模式都只處理目標目錄自身的 L0/L1。直接子項只用於聚合目標目錄，不會被掃描或重建。namespace 重建按子樹執行，使用目錄中已有的摘要和概覽補建名稱空間根目錄的 L0/L1，並要求 `recursive=true`。memory 仍使用原有 reindex 鏈路。
 
 傳入非空 `tags` 時，標籤會隨 reindex 生成的向量記錄在同一次寫入中儲存，不會在完成後額外呼叫 `set_tags`。目錄或 namespace reindex 會把標籤應用到本次成功重建的目錄 L0/L1 和葉子 L2 記錄。`replace` 覆蓋已有標籤，`append` 按 key 合併；`replace` 配合空陣列時不修改已有標籤。`clear` 不要求傳 `tags`，會清空已有標籤；即使同時傳入標籤值也會忽略。
 

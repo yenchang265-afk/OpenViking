@@ -8,9 +8,11 @@ npm i -g @openviking/cli && ov config
 ```
 
 
-### 步驟2：按提示填寫 OpenViking Base URL 和 API Key
+### 步驟2：配置連線
 
-- Base URL: 複製以下 Base URL 到你的終端
+選擇託管服務預設後，嚮導會自動設定 Base URL。
+
+- Base URL：如果嚮導要求填寫地址，請將以下地址複製到終端：
 ```text
 {{OPENVIKING_BASE_URL}}
 ```

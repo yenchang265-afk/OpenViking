@@ -14,7 +14,7 @@ const upstreams = {
     confirm: '去確認',
     dismiss: '關閉',
     repeat:
-      '再次匯入會按 Business Context Platform 的配置更新地址和憑證，不會重複建立；你改過的啟用狀態、優先順序和模型設定會保留。',
+      '再次匯入會按 Business Context Platform 的配置更新地址和憑證，不會重複建立；你改過的啟用狀態、位置和模型設定會保留。',
     reasons: {
       invalid_configuration: '模型配置無效，請檢查服務端配置後重新匯入。',
       openai_codex:
@@ -48,13 +48,13 @@ const upstreams = {
     provider: '服務商',
     models: '模型',
     credentials: '憑證',
-    priority: '優先順序',
     usedBy: '使用情況',
     enabled: '啟用',
     actions: '操作',
   },
   models: {
     any: '不限模型',
+    shadow: '可能接走下方上游的請求',
     more: '+{{count}}',
     aliases_one: '{{count}} 個別名',
     aliases_other: '{{count}} 個別名',
@@ -73,6 +73,27 @@ const upstreams = {
   toggle: {
     enable: '啟用 {{name}}',
     disable: '停用 {{name}}',
+  },
+  order: {
+    description:
+      '閘道器選用列表裡第一個匹配的上游。順序只在同協議的上游之間起作用，也隻影響新對話；進行中的對話留在原上游。其他路徑（如 embeddings）發給整個列表裡第一個啟用、拼接介面路徑且提供該模型的上游。',
+    handle: '調整 {{name}} 的位置',
+    moveUp: '上移',
+    moveDown: '下移',
+  },
+  fetchModels: {
+    action: '拉取模型',
+    unsaved: '請先儲存上游，再拉取模型。',
+    exactEndpoint: '完整請求地址沒有模型列表，請手動填寫模型名。',
+    savedOnly: '使用已儲存的設定。要使用改動後的設定，請先儲存。',
+    title: '“{{name}}”的模型',
+    description: '勾選要新增的模型。已有內容會保留，儲存上游後才會生效。',
+    loading: '正在拉取模型…',
+    add: '新增所選模型',
+    empty: '服務商沒有返回模型，現有列表未變。',
+    unavailable: '該上游不提供模型列表，請手動填寫。',
+    invalidResponse: '服務商沒有返回有效的模型列表。',
+    truncated: '這裡只顯示部分模型，其他模型名可手動填寫。',
   },
   test: {
     action: '測試',
@@ -98,7 +119,7 @@ const upstreams = {
         '地址可達，但服務商不提供模型列表，API Key 尚未驗證；仍可繼續測試模型。',
       ok: '所選模型已成功生成回覆。',
       auth: '服務商拒絕了 API Key 或某個請求頭。',
-      rateLimited: '服務商限制了請求頻率，本次模型生成沒有完成。',
+      rateLimited: '服務商限制了請求頻率，請稍後重試。',
       requestRejected:
         '服務商拒絕了生成請求（HTTP {{status}}）。請檢查模型名、協議和完整請求地址。',
       invalidResponse: '服務商返回成功狀態，但響應不符合所選模型協議。',
@@ -144,7 +165,7 @@ const upstreams = {
     newTitle: '新建上游',
     newDescription:
       '接入一個模型服務商的介面。簽發閘道器金鑰時，再選擇每個金鑰可以使用哪些上游。',
-    editDescription: '儲存後立即生效。優先順序隻影響之後新開始的對話。',
+    editDescription: '儲存後立即生效。位置隻影響之後新開始的對話。',
     notFound: {
       title: '這個上游已不存在',
       description: '它可能已被刪除。請返回列表檢視現有的上游。',
@@ -172,6 +193,25 @@ const upstreams = {
     },
   },
   form: {
+    prices: {
+      label: '價格（可選）',
+      description:
+        '每百萬 token 的單價。輸入價和輸出價必填；快取價格留空時使用輸入價。估算使用當前價格，也適用於舊請求。僅對 API Key 呼叫計價。',
+      model: '計價模型名',
+      input: '輸入單價',
+      output: '輸出單價',
+      cache_read: '快取讀取單價',
+      cache_write: '快取寫入單價',
+      inputDefault: '使用輸入單價',
+      add: '新增模型價格',
+      remove: '刪除模型價格',
+      codingPlan: 'Coding Plan 和訂閱呼叫不計算費用，僅顯示 token 用量。',
+    },
+    currency: {
+      label: '幣種標籤',
+      description:
+        '例如 USD 或 CNY，最多 16 個字元。各幣種分別展示，不進行換算。',
+    },
     name: {
       label: '名稱',
       placeholder: '例如：OpenAI 生產環境',
@@ -285,14 +325,15 @@ const upstreams = {
       tokens: 'Token 數',
       add: '新增視窗',
     },
-    priority: {
-      label: '優先順序',
-      description: '多個上游提供同一模型時，新對話使用優先順序最高的上游。',
-    },
     enabled: {
       label: '啟用',
       description:
         '停用的上游不再接收請求。正在使用它的對話會轉到其他提供該模型的上游，前提是客戶端的金鑰允許使用。',
+    },
+    failover: {
+      label: '失敗時改用下一個上游',
+      description:
+        '在開始回覆前，連線失敗、HTTP 429、5xx、402，或因帳號欠費、訂閱失效導致的 403 會轉移到下一個匹配的上游。超時不轉移。目標上游必須存有金鑰；透傳鑑權的上游不能作為轉移目標。',
     },
     gatewayTools: {
       label: '允許 Business Context Platform 工具',

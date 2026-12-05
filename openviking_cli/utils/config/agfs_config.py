@@ -12,9 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from openviking_cli.utils.logger import get_logger
 
-from .cache_config import validate_cache_instance_name
-
 from .backend_config import BackendSelectorConfig
+from .cache_config import validate_cache_instance_name
 from .connections_config import MySQLConnectionConfig
 
 logger = get_logger(__name__)
@@ -313,7 +312,10 @@ class S3Config(BaseModel):
 
     # Metadata (listing/stat) cache in front of S3. Unset values use the s3fs defaults.
     cache_enabled: Optional[bool] = Field(
-        default=None, description="Cache directory listings and stat results. s3fs default: true."
+        default=None,
+        description="Cache directory listings and stat results. Disable when independent "
+        "processes share a writable S3 namespace and require immediate visibility. "
+        "s3fs default: true.",
     )
 
     cache_max_size: Optional[int] = Field(
@@ -522,7 +524,7 @@ class RedisCacheConfig(BaseModel):
     pool_size: int = Field(default=32, description="Redis command concurrency")
     connect_timeout_ms: int = Field(default=10000, description="Redis connect timeout")
     command_timeout_ms: int = Field(
-        default=0, description="Redis command timeout; 0 disables command timeout"
+        default=5000, gt=0, description="Redis command timeout in milliseconds"
     )
     default_ttl_seconds: int = Field(default=300, description="Redis default cache TTL")
     tls_insecure_skip_verify: bool = Field(
@@ -570,8 +572,6 @@ class RedisCacheConfig(BaseModel):
             raise ValueError("redis pool_size must be > 0")
         if self.connect_timeout_ms <= 0:
             raise ValueError("redis connect_timeout_ms must be > 0")
-        if self.command_timeout_ms < 0:
-            raise ValueError("redis command_timeout_ms must be >= 0")
         if self.default_ttl_seconds < 0:
             raise ValueError("redis default_ttl_seconds must be >= 0")
         if len(schemes) != 1:

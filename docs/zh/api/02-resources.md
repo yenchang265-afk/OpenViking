@@ -176,6 +176,8 @@ Connector 要求精確的 `to` 目標，不支援 `wait=true`。`tos://` 來源�
 | temp_file_id | string | 否 | - | 臨時上傳檔案 ID。與 `path` 二選一 |
 | to | string | 否 | - | 本次匯入的最終儲存位置。目標已存在時會覆蓋該目標；與 `parent` 互斥 |
 | parent | string | 否 | - | 父級 Viking URI（資源放入此目錄下）。與 `to` 互斥 |
+| as_item | bool | 否 | False | 將新匯入目錄宣告為 [Item](06-retrieval.md#item-search-preview)，或複用已有 Item 根。僅商業版 VikingDB 支援，目標須為目錄 |
+| item_attrs | object | 否 | 省略 | Item 根的字串鍵值對。要求 `as_item=true` |
 | create_parent | bool | 否 | False | 如果父目錄不存在，自動建立父目錄（服務端標誌） |
 | add_type | string | 否 | None | 顯式指定 Connector 型別；要求同時傳 `path` 和精確的 `to`，不能與 `parent` 或 `temp_file_id` 組合 |
 | source_name | string | 否 | None | 來源顯示名；上傳檔案省略時使用原始檔名 |
@@ -938,7 +940,7 @@ DELETE /api/v1/resources?uri={uri}
 |----------|------|------|--------|------|
 | `uri` | string | 是 | - | 要刪除的共享資源 URI；不允許刪除共享資源根 |
 | `recursive` | boolean | 否 | `false` | 遞迴刪除目錄 |
-| `wait` | boolean | 否 | `true` | 等待父目錄語義重新整理完成 |
+| `wait` | boolean | 否 | `true` | 確認本次刪除任務完成 |
 
 ```bash
 curl -X DELETE "http://localhost:1933/api/v1/resources" \
@@ -949,8 +951,7 @@ curl -X DELETE "http://localhost:1933/api/v1/resources" \
   --data-urlencode "wait=true"
 ```
 
-成功響應的 `result` 包含被刪除的 `uri`。設定 `wait=false` 時，
-語義處理非同步執行；響應中若包含 `task_id`，可通過
+成功響應的 `result` 包含被刪除的 `uri`。設定 `wait=false` 時，響應中若包含 `task_id`，可通過
 [Task API](17-tasks.md) 跟蹤完成狀態。
 
 ---

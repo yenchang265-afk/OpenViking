@@ -41,7 +41,7 @@ Agent 可以先讀摘要定位內容，再按需讀全文，減少不相關內�
 | L1 | 目錄概覽 `.overview.md` | 4,000 字元 | 導航與精排 |
 | L2 | 原始檔案或解析後的內容 | 無統一上限 | 按需讀取詳情 |
 
-L0/L1 是目錄級附屬檔案，是否可用取決於處理狀態和配置。資源摘要的生成目標按字元計算，可通過 `semantic.abstract_max_chars` 和 `semantic.overview_max_chars` 調整。截斷會保留完整句子，因此首句可能超過目標；這不是已儲存附屬檔案的硬上限，詳見[上下文層級](../concepts/03-context-layers.md)。
+L0/L1 是目錄級附屬檔案，是否可用取決於處理狀態和配置。資源目錄的 L1 開頭放生成的摘要，末尾放使用指引。渲染時按 `semantic.overview_max_chars` 截斷超長摘要，並用剩餘空間放導航。自動生成的 L0 儘量從 L1 摘要中取完整句子。首句超過 `semantic.abstract_max_chars` 時，仍保留完整首句。詳見[上下文層級](../concepts/03-context-layers.md)。
 
 ### Viking URI 是什麼？有什麼作用？
 
@@ -388,7 +388,7 @@ overview = client.overview(uri="viking://resources")
 
 ### OpenViking 是開源的嗎？
 
-OpenViking 主體採用 AGPLv3，CLI 和大部分示例採用 Apache 2.0。各元件及例外見倉庫的[許可證說明](https://github.com/volcengine/OpenViking#license)。
+OpenViking 主體（服務端、前端、VikingBot）採用 AGPLv3，SDK、CLI、外掛和大部分示例採用 Apache 2.0。各元件及例外見倉庫的[許可證說明](https://github.com/volcengine/OpenViking/blob/main/LICENSING.md)。
 
 ## 相關文件
 

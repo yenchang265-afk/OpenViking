@@ -4,7 +4,7 @@ description: 接入遠端 MCP Server，將工具掛載為即時上下文，並�
 
 # 即時上下文接入與編排
 
-即時上下文（Live Context）把遠端 MCP Tool 掛載為 `viking://resources/...` 下的 Markdown 節點。Agent 不需要了解上游地址、鑑權方式和固定引數，只需像讀取普通上下文一樣讀取節點；OpenViking 會執行繫結的 Tool，並透明返回上游結果。
+即時上下文（Live Context）把遠端 MCP Tool 掛載為 `viking://resources/...` 下的 Markdown 節點。Agent 不需要了解上游地址、鑑權方式和固定引數，只需像讀取普通上下文一樣讀取節點；OpenViking 會執行繫結的 Tool，返回節點定義並在其後追加上游結果。
 
 本頁面向實現和維護上下文編排的開發者，說明 MCP 註冊、Tool Catalog、即時節點、Agent Gateway、Studio 和 Context as Code（CaC）之間的關係。MCP 客戶端連線方式和 OpenViking 內建 MCP Tool 的完整清單見 [MCP 工具與協議](06-mcp-integration.md)。
 
@@ -105,9 +105,11 @@ ov mcps status -p viking://agent/tools weather
 | `ov mcps validate <json>` | 驗證連線和 Tool discovery，不持久化 |
 | `ov mcps add <json> [-p <tools-root>] [-w\|--wait]` | 註冊一個或多個 Server；`-p` 預設 `viking://~/tools` |
 | `ov mcps list [-p <tools-root>]` | 預設合併列出使用者與共享 Server；`-p` 限定空間 |
-| `ov mcps show <name> [-p <tools-root>]` | 檢視 Server；名稱型操作預設使用者空間 |
-| `ov mcps status <name> [-p <tools-root>]` | 即時檢查連線狀態；名稱型操作預設使用者空間 |
+| `ov mcps show <name> [-p <tools-root>]` | 檢視 Server；默認個人優先，個人不存在時查詢公共 MCP |
+| `ov mcps status <name> [-p <tools-root>]` | 即時檢查連線狀態；默認個人優先，公共回退 |
 | `ov mcps remove <name> [-p <tools-root>]` | 刪除指定空間的 Server 註冊和 Tool Catalog |
+
+`show`、`status`、`sync`、`remove` 及按 MCP 名稱查詢的 `mounts`，未指定 `-p` 時均先找個人 MCP，個人不存在才找公共 MCP。同名時操作個人 MCP；顯式指定 `-p` 後不回退。個人 MCP 的許可權、憑證或連線錯誤也不會觸發回退。Header 和 URL 查詢引數中的憑證會自動儲存至當前使用者 Privacy；公共 MCP 的每個呼叫者需配置自己的憑證，詳見 [MCP 與即時上下文 API](../api/26-mcp-live-context.md#自動提取憑證與公共-mcp)。
 
 ### 查詢和直接呼叫 Tool
 
@@ -153,12 +155,16 @@ ov read viking://resources/arrange/beijing-weather.md
 檢視和刪除掛載：
 
 ```bash
+ov mcps mounts
+ov mcps mounts --status INVALID,REMOVED,UNKNOWN
 ov mcps mounts -p viking://agent/tools --mcp weather
 ov mcps mounts -p viking://agent/tools --mcp weather --tool current
 ov mcps unmount viking://resources/arrange/beijing-weather.md --wait
 ```
 
 `mount` 對同一個 `node_uri` 是收斂式寫入：再次執行會更新 Tool、引數、標題和描述，並保留最初的 `created_at`。刪除節點應使用 `ov mcps unmount`，使 Markdown 節點和掛載記錄一起刪除。
+
+`ov mcps mounts` 預設列出個人和公共工具空間的全部可讀掛載，包括 MCP 刪除後保留的節點。可組合使用 `--mcp`、`--tool`、`-p` 和 `--status`；狀態支援逗號分隔，忽略大小寫。狀態根據最近同步的本地工具定義計算，不連線上游 MCP；`VALID` 表示輸入版本一致，`REVIEW` 表示引數仍有效但需複核，`INVALID` 表示引數失效，`REMOVED` 表示工具已刪除，`UNKNOWN` 表示無法檢查。CLI 顯示總數和各狀態統計，篩選狀態後統計口徑不變；正常節點省略狀態和原因，JSON 保留完整欄位。
 
 ### 同步 Tool Catalog
 
@@ -233,11 +239,11 @@ viking://agent/tools/<server>/<tool>.json
 
 - REST/CLI：`offset=0` 且 `limit=-1`。
 - MCP `read`：預設完整讀取。
-- 返回值是上游 MCP Tool 結果，不附加節點 frontmatter 或額外標籤。
+- 返回值保留節點定義，包括 YAML frontmatter、預設引數和正文指引，並在 `## Live Result` 下追加上游 MCP Tool 結果。
 - 未宣告 annotations 的工具預設按只讀處理。`readOnlyHint: false` 或 `destructiveHint: true` 的工具不會由 `read` 執行；錯誤會返回掛載 URI 和引數，供當前整合顯式呼叫。
 - 分頁讀取只返回已儲存的描述檔案，不呼叫上游 Tool。
 - `find`、`search`、`list` 和 `tree` 不會隱式執行即時節點。
-- REST `read?raw=true` 返回原始描述檔案，不執行 Tool。
+- REST `read?raw=true` 和 MCP `read(raw=true)` 返回原始描述檔案，不執行 Tool。MCP 的單節點和批次讀取均支援此選項。
 
 這些規則保證檢索和目錄瀏覽保持無副作用，同時允許把寫工具掛載為 Agent 指引。Agent 應先通過檢索定位節點，再呼叫 `read` 獲取即時結果；寫工具必須通過具備獨立許可權的 `invoke_mcp_tool` 呼叫。
 
@@ -246,7 +252,7 @@ viking://agent/tools/<server>/<tool>.json
 OpenViking MCP endpoint 額外提供兩個資料面工具：
 
 1. `find_mcp_tools(query, limit=10)`：語義檢索 Tool，返回 `uri`、`score` 和完整 `tool` 定義，包括 `inputSchema` 與 annotations。
-2. `invoke_mcp_tool(tool_uri, arguments={})`：代理呼叫選中的 Tool，服務端解析連線資訊和憑證。
+2. `invoke_mcp_tool(tool_uri, arguments={}, timeout_seconds=None)`：代理呼叫選中的 Tool，服務端解析連線資訊和憑證。可用 `timeout_seconds` 指定單次呼叫超時，省略時為 60 秒；即時掛載節點使用自身配置的超時，預設 60 秒。
 
 典型 Agent 流程：
 
@@ -331,11 +337,11 @@ python arrange.py apply --prune --wait
 
 `ContextArranger` 的行為：
 
-- `plan` 始終展示 `CREATE`、`UPDATE`、`DELETE`、`UNCHANGED` 和 `CONFLICT`。
+- `plan` 計算 `CREATE`、`UPDATE`、`DELETE`、`UNCHANGED` 和 `CONFLICT`；表格預設隱藏 `UNCHANGED`，使用 `--show-unchanged` 檢視。
 - `apply` 預設只建立和更新；待刪除項顯示為 `PENDING DELETE`。
 - `apply --prune` 才刪除由當前 arrangement 擁有、但不再宣告的節點。
 - `--dry-run` 不修改遠端狀態；`--wait` 等待索引處理完成。
-- 預設輸出適合人閱讀的表格，`--output json` 適合自動化。
+- `plan` 和 `apply` 的表格包含總數和各 action 統計；`--output json` 保留全部 changes 及 `plan.total`、`plan.counts`，適合自動化。
 - 通過 `ov-cac-owner`、`ov-cac-kind` 和規格指紋標籤識別所有權與漂移。
 - 目標 URI 已存在但不歸當前 arrangement 管理時返回衝突，不會覆蓋。
 - `root_uri` 可以位於帳號共享的 `viking://resources` 下，也可以位於規範化的使用者私有
@@ -352,6 +358,12 @@ OpenViking Studio 的 **Arranger** 頁面提供同一模型的視覺化入口：
 - 建立、更新和刪除即時上下文節點。
 - 在上下文圖中檢視 Tool 與目標節點的關係。
 - 在執行變更前檢查目標路徑和已有即時節點，避免覆蓋不相關資源。
+- 輸入要編排的 Viking URI，或從瀏覽器儲存的最近路徑中選擇；路徑歷史按連線和身份隔離，最多保留 20 項，不預填固定路徑。
+- 預覽 MCP Tool 定義；重新命名、移動和複製目錄時同步處理其下的即時節點掛載。
+- 在目錄樹和結構圖中單擊選中節點，雙擊目錄名稱展開或收起，也可單擊箭頭操作。
+- 按掛載狀態著色：正常為綠、需複核為黃、失效或移除為紅、未知為灰；懸停檢視說明，選中即時節點後檢視狀態和原因，異常節點的祖先目錄顯示警告色。
+
+頁面每 15 秒重新整理目錄和掛載資訊，即時工具結果需手動重新整理。掛載狀態基於本地 Tool Catalog，不能代替上游服務的即時健康檢查。
 
 Studio、CLI、REST 和 SDK 共用同一組服務端 API 和掛載資料庫，因此可以組合使用；但長期維護的一組節點建議選擇一個宣告式來源作為事實源。
 
@@ -374,7 +386,7 @@ SDK 和 Studio 使用以下介面：
 | `POST` | `/api/v1/mcps/batch-mount` | 批次掛載 |
 | `DELETE` | `/api/v1/mcps/mount?node_uri=...` | 解除安裝單個節點 |
 | `POST` | `/api/v1/mcps/batch-unmount` | 批次解除安裝 |
-| `GET` | `/api/v1/mcps/mounts?mcp=...&tool=...` | 查詢掛載 |
+| `GET` | `/api/v1/mcps/mounts` | 查詢可讀掛載；`mcp`、`tool`、`target_uri` 和 `status` 可選 |
 
 介面使用當前 OpenViking 使用者的身份上下文。使用者空間的 Server 註冊和 Tool Catalog 按使用者隔離，共享空間及掛載資料庫按帳號隔離；目標資源 URI 仍按正常的身份和 ACL 規則校驗。註冊、刪除、檢視、同步、狀態和掛載查詢支援 `target_uri`，列出和檢索在未指定時合併兩個空間。
 

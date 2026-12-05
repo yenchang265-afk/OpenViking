@@ -31,7 +31,7 @@
 | 方法 | 路徑 | 返回 |
 | --- | --- | --- |
 | GET | `/gateway/admin/access` | 呼叫方的許可權：`managed`、`can_write_objects`、`can_import_vlm`、`can_issue_for_others`、`role`、`account_id`、`user_id`、`warnings` |
-| GET | `/gateway/admin/overview` | 呼叫方可見的最近 10,000 條日誌彙總：用量、快取命中、召回、儲存異常、OpenViking 狀態和日誌保留期 |
+| GET | `/gateway/admin/overview` | 彙總可見日誌，最多 `request_log_limit` 條（預設 10,000）：用量、快取命中、召回、儲存異常、OpenViking 狀態、日誌保留期和估算費用。可選 `today_start`：瀏覽者本地當天零點的 Unix 時間戳（秒），見[費用估算](#cost-estimates)。 |
 | GET | `/gateway/admin/logs` | 呼叫方可見的最新日誌，以 JSON 陣列返回，最新的在前；`limit` 預設 200，取值 1–1000。欄位見[日誌記錄](#log-records)。 |
 | GET | `/gateway/admin/guides` | 客戶端接入地址 `base_url`，以及 `public_url_configured`；`base_url` 是 `public_url` 加 `/gateway`，未設定 `public_url` 時取請求的來源地址加 `/gateway` |
 | GET | `/gateway/admin/tools` | 呼叫方能用的 OpenViking 工具：名稱、描述和 annotations，用呼叫方自己的 OpenViking 金鑰讀取（OpenViking 拒絕 root 訪問 `/mcp`，所以 root 改用本帳號已簽發閘道器金鑰對應的 OpenViking 金鑰，沒有時返回上次讀到的目錄） |
@@ -76,6 +76,8 @@ OpenViking 拒絕 API 金鑰時，返回 401 `openviking_http_401`。
 | `upstream_error_code` | 服務商錯誤響應體或其流中錯誤事件的 `code`（沒有時取 `type`），僅當它是簡短識別符號時記錄；從不記錄錯誤資訊 |
 | `stream_error`、`client_disconnected` | 已開始的響應體沒有正常結束的原因（`upstream_timeout`、`upstream_disconnected`、服務商傳送了錯誤事件時為 `upstream_event`、`client_disconnected`、某個 `tool_*` 原因或 `internal_error`）；客戶端離開時後者為 `true` |
 | `upstream_id`、`credential_id`、`openviking_account` | 處理請求的上游、發出請求的閘道器金鑰，以及金鑰背後的 OpenViking 帳戶 |
+| `failover` | 僅在發生轉移時存在：按順序列出離開的上游，格式為 `{upstream_id, status, reason}` 陣列。`status` 是失敗時的 HTTP 狀態碼，未收到響應時為 `null`；`reason` 為 `upstream_error`、`upstream_unreachable` 或 `upstream_disconnected`。壓縮摘要期間的轉移還帶有 `kind: "summary"`，主請求的轉移省略 `kind`。頂層 `upstream_id` 為最終上游。 |
+| `upstream_calls` | 每次模型和壓縮摘要呼叫分別保留計費依據，包括失敗的嘗試。失敗的嘗試記錄狀態碼和錯誤，不含用量。 |
 | `session`、`protocol` | 對話及其協議，[重置儲存](#gateway-keys)時要用 |
 | `peer` | 請求的 [Peer](../gateway/03-connect-clients.md#peer)，來自 `X-OpenViking-Actor-Peer` 或金鑰的預設 Peer |
 | `degradation` | 異常程式碼，見[降級請求的異常](../gateway/12-troubleshooting.md#issues-on-degraded-requests) |
@@ -88,9 +90,11 @@ OpenViking 拒絕 API 金鑰時，返回 401 `openviking_http_401`。
 | `capture_messages`、`openviking_session` | 這次請求儲存了一輪時，寫入 OpenViking 的訊息數和 OpenViking 會話 ID |
 | `tool_skip_reason` | 請求沒有拿到 OpenViking 工具的原因，見[什麼時候不提供工具](../gateway/04-openviking-tools.md#when-tools-are-not-offered) |
 | `tool_stop_reason` | 工具 Token 預算用完、後續呼叫被拒絕時為 `token_budget`，見[上限](../gateway/04-openviking-tools.md#limits) |
-| `compaction_failed` | 壓縮失敗的原因（`still_over_threshold` 時摘要已保留），見[長對話超出上下文長度](../gateway/12-troubleshooting.md#long-conversations-hit-the-context-limit) |
+| `compaction_failed` | 壓縮失敗的原因（`still_over_threshold` 時摘要已保留；`backoff` 表示上次失敗不到 60 秒，這次跳過了壓縮），見[長對話超出上下文長度](../gateway/12-troubleshooting.md#long-conversations-hit-the-context-limit) |
 | `context_tokens`、`context_window` | 估算的上下文大小，以及用來比較的上下文視窗 |
 | `input_tokens`、`output_tokens`、`cached_tokens`、`cache_write_tokens` | 本次請求所有服務商呼叫（含 OpenViking 工具輪次）的 token 用量合計。`input_tokens` 已包含快取命中和快取寫入的 token。 |
+| `upstream_calls` | 逐次呼叫後設資料，包括 `kind`（`model`、`tool_continuation`、`summary`）、`upstream_id`、`model`、`auth_mode`、服務商原始 `usage`、狀態及錯誤標識。用量保留服務商細分欄位，包括快取計數，不含訊息文本或憑證。 |
+| `estimated_cost` | 有上游配置價格時，由 `/logs` 新增；物件含 `totals`、`partial`、`includes_summary`，本行無法估算時為 `null`。不寫入原始日誌，見[費用估算](#cost-estimates)。 |
 | `duration_ms` | 從把請求發給服務商到回覆結束的耗時 |
 | `read_ms`、`auth_ms`、`route_ms`、`prepare_ms` | 讀取請求體、檢查金鑰（含向 OpenViking 確認）、選擇上游、準備記憶（含檢索和壓縮）的耗時 |
 | `added_ms`、`upstream_ttfb_ms`、`first_chunk_ms`、`total_ms` | 從收到請求到開始請求服務商、從開始請求到收到服務商響應頭、從收到請求到第一段流式資料送達客戶端、從收到請求到寫入記錄的耗時 |
@@ -100,6 +104,51 @@ OpenViking 拒絕 API 金鑰時，返回 401 `openviking_http_401`。
 以 `first_upstream_` 和 `hidden_upstream_` 開頭的欄位把 token 用量拆成首次服務商呼叫和 OpenViking 工具輪次兩部分，首次呼叫快取命中率按前者計算。
 
 `/overview` 由這些記錄彙總而來。除用量和快取資料外，還返回 `degradations`（異常程式碼 → 次數）、`capture_issues`（`{"failed": n}`：最新一條記錄顯示這一輪沒有儲存成功的對話數）、`cache_alerts`、`openviking`（OpenViking 的 `status`，降級時另有 `reason`）和 `log_retention_days`。
+
+### 費用估算 {#cost-estimates}
+
+配置可選上游欄位 [`prices`、`currency`](../gateway/13-configuration.md#upstream-prices)，即可按已記錄的 token 用量估算費用。`/logs` 和 `/overview` 每次讀取都使用當前價格，可見帳號和使用者範圍與日誌一致。不同幣種標籤分開統計，不做匯率換算。估算覆蓋有可用證據的 API Key 呼叫，包括主呼叫、工具後續呼叫和摘要，見[計算與排除規則](../gateway/07-upstreams.md#cost-calculation)。
+
+沒有任何上游配置價格時，`/logs` 省略 `estimated_cost`。配置價格後，無法估算的記錄返回 `estimated_cost: null`。能夠估算的記錄形態如下；同一請求的呼叫使用不同幣種時分別合計：
+
+```json
+{
+  "estimated_cost": {
+    "totals": [{"currency": "USD", "amount": 0.012}, {"currency": "CNY", "amount": 0.04}],
+    "partial": true,
+    "includes_summary": true
+  }
+}
+```
+
+`partial` 表示至少一次應計價呼叫缺少價格或用量。失敗呼叫未上報用量時貢獻為零，不導致部分估算；有用量則估算。`includes_summary` 表示金額計入了可計價的摘要呼叫，即使主請求隨後失敗也可以計入。呼叫缺少 `upstream_id` 時使用請求的上游 ID，兩者都無法找到可用上游時，該呼叫不能計價。逐次呼叫用量證據出現之前寫入的記錄沒有 `upstream_calls`，返回 `estimated_cost: null`。
+
+`/overview` 新增 `cost`。沒有配置價格或沒有已載入記錄時為 `null`，否則形態如下：
+
+```json
+{
+  "cost": {
+    "scope": "recent",
+    "since": 1796000400,
+    "request_count": 12,
+    "totals": [{"currency": "USD", "amount": 0.24}],
+    "models": [{"model": "example-model", "currency": "USD", "amount": 0.24}],
+    "usage_reported": 8,
+    "usage_eligible": 10
+  }
+}
+```
+
+| 欄位 | 含義 |
+| --- | --- |
+| `scope`、`since` | 提供有限數值的 `today_start` 查詢引數後，只有已載入的最早記錄不晚於該時間時才為 `today`，只計入該時間以來的記錄，`since` 也為該時間。否則為 `recent`，`since` 是最早已載入記錄的 Unix 時間戳（秒）。省略 `today_start` 時使用 `recent`。 |
+| `request_count` | 費用統計範圍內的請求數，包括無法估算的請求。 |
+| `totals` | `{currency, amount}` 合計陣列；範圍內沒有呼叫能計價時為空陣列。 |
+| `models` | `{model, currency, amount}` 明細陣列，`model` 為實際匹配到價格的模型名，可能來自別名回退。 |
+| `usage_eligible` | HTTP 成功（2xx）的 Messages、Chat Completions、Responses 請求數，且最終主呼叫記錄為 API Key 鑑權。 |
+| `usage_reported` | 符合條件的請求中，主呼叫上報 token 計數的數量。只有摘要用量不計入；這個指標衡量用量可得性，不是價格覆蓋率。 |
+
+服務端不推斷瀏覽者時區，Studio 將本地零點作為 `today_start` 傳入。費用範圍不會改變其他概覽彙總值。缺少 `endpoint` 的歷史記錄不進入用量覆蓋率。Chat 流式用量缺失、模型未填價、日誌保留期限和樣本條數限制，都可能使金額低於實際帳單。SQLite 在讀取概覽時應用 `request_log_limit`，Redis 還將其用於帳號級保留上限。
 
 ### 狀態行 {#status-line}
 
@@ -143,13 +192,16 @@ OpenViking 拒絕 API 金鑰時，返回 401 `openviking_http_401`。
 | PUT | `/gateway/admin/upstreams/{identifier}` | 建立或替換上游 |
 | DELETE | `/gateway/admin/upstreams/{identifier}` | 刪除沒有金鑰在用的上游 |
 | POST | `/gateway/admin/upstreams/{identifier}/test` | 測試上游連線或模型 |
+| POST | `/gateway/admin/upstreams/{identifier}/models` | 從已儲存的上游拉取模型 ID |
 | POST | `/gateway/admin/upstreams/import-vlm` | 匯入 OpenViking 的模型配置 |
 | GET | `/gateway/admin/policies` | 列出上下文配置 |
 | GET | `/gateway/admin/policies/{identifier}` | 讀取單個上下文配置 |
 | PUT | `/gateway/admin/policies/{identifier}` | 建立或替換上下文配置 |
 | DELETE | `/gateway/admin/policies/{identifier}` | 刪除沒有金鑰在用的上下文配置 |
 
-ID 由呼叫方指定。`PUT` 提交完整物件，未知欄位會導致校驗失敗。各欄位的含義、預設值和取值範圍見[配置參考](../gateway/13-configuration.md#configuration-reference)。
+ID 由呼叫方指定。`PUT` 提交完整物件，未知欄位會導致校驗失敗。上游 `PUT` 省略 `priority` 時沿用已儲存的值，新建上游則使用 `0`；顯式提交 `priority` 才會修改它，因此其他編輯操作會保留在 Studio 中設定的[路由順序](../gateway/07-upstreams.md#routing)。各欄位的含義、預設值和取值範圍見[配置參考](../gateway/13-configuration.md#configuration-reference)。
+
+上游接受 `failover: true`，用於開啟從這個上游離開的[故障轉移](../gateway/07-upstreams.md#failover)，預設值為 `false`；`default_upstreams` 也支援這個欄位。每次轉移都檢查被離開的上游的設定。所有閘道器例項升級完成後再傳送這個欄位（包括 `false`），因為舊例項會拒絕它。
 
 上游的 `api_key` 和 `headers` 只寫不讀：
 
@@ -181,8 +233,9 @@ Anthropic 測試同時在 `x-api-key` 和 `Authorization: Bearer` 中傳送金�
 | 連線 | 上游是完整請求地址（`append_endpoint_path` 為 `false`），沒有模型列表。閘道器不發請求，請改用模型測試。 | `exact_endpoint_untestable` | `false` |
 | 模型 | Coding Plan 上游尚未授權閘道器使用。閘道器不發請求。 | `coding_plan_blocked` | `false` |
 | 兩者 | 沒有可用的 API Key：沒有儲存，或者上游要求每個客戶端自帶。閘道器不發請求。 | `upstream_key_missing` | `false` |
-| 連線 | 2xx，響應是帶 `data` 列表的 JSON 物件 | `passed` | `true` |
-| 連線 | 其他 2xx：不是合法 JSON、響應體超過 16 KiB、沒有 `data` 列表，或帶 `error` 欄位 | `upstream_key_rejected` | `false` |
+| 連線 | 2xx，響應是帶 `data` 列表的 JSON 物件；或 2xx 響應體超過 1 MiB，無法完整檢查 | `passed` | `true` |
+| 連線 | 2xx，響應帶 `error` 欄位 | `upstream_key_rejected` | `false` |
+| 連線 | 其他 2xx：不是合法 JSON，或沒有 `data` 列表 | `invalid_response` | `false` |
 | 連線 | 404 或 405：服務商不提供模型列表，API Key 未經驗證 | `models_unavailable` | `true` |
 | 連線 | 429：地址有響應，但 API Key 未經驗證 | `rate_limited` | `true` |
 | 模型 | 2xx，響應符合已配置的模型協議 | `passed` | `true` |
@@ -195,11 +248,32 @@ Anthropic 測試同時在 `x-api-key` 和 `Authorization: Bearer` 中傳送金�
 
 連線測試返回 `passed`，說明地址可達，已存憑證也有效。`models_unavailable` 和 `rate_limited` 只能說明地址可達，Studio 顯示為中性色的 **連線可用**；要驗證 API Key，請再做一次模型測試。Coding Plan 授權只攔截模型測試，未授權的 Coding Plan 上游照樣可以做連線測試。模型測試通過說明所選模型完成了本次請求，不代表其他模型也可用，也不會授權使用 Coding Plan。
 
+### 拉取上游模型 {#fetch-upstream-models}
+
+`POST /gateway/admin/upstreams/{identifier}/models` 需要寫許可權和已存在的上游，無需請求體。閘道器使用已儲存的 URL、憑證和請求頭髮送一次 `GET /v1/models`，按[常規路徑規則](../gateway/07-upstreams.md#base-url)拼接 Base URL：Chat Completions 和 Responses 上游追加 `/models`，Anthropic 上游追加 `/v1/models`。Anthropic 請求還會加 `limit=1000`；已存請求頭未設定 `anthropic-version` 時，預設使用 `2023-06-01`。已存 Base URL 中的查詢引數值優先。超時時間取已配置上游超時與 60 秒中的較小值，不繼續請求後續分頁。例如 `https://api.openai.com/v1` 拼為 `https://api.openai.com/v1/models`，Anthropic Base URL `https://api.anthropic.com` 拼為 `https://api.anthropic.com/v1/models?limit=1000`。
+
+返回 `{ok, reason, url, kind: "models", models, status?, truncated?}`。`models` 提取 `data[].id` 中的字串，按響應順序去重，忽略沒有字串 ID 的條目。`status` 是服務商的 HTTP 狀態碼，沒有收到響應時省略；`url` 保留 `{api_key}` 佔位符。拉取不會修改已存上游，需通過 `PUT` 儲存選中的 ID 才會生效。Studio 會先把選中的名稱併入表單已有模型，再由使用者儲存。
+
+| 服務商響應或限制 | `reason` | `ok` |
+| --- | --- | --- |
+| 2xx，響應為包含 `data` 列表的 JSON 物件，空列表也有效 | `passed` | `true` |
+| 完整介面地址（`append_endpoint_path: false`）；不發請求，`url` 返回配置的生成介面 URL | `exact_endpoint_untestable` | `false` |
+| 沒有儲存 API Key，或由客戶端自帶憑證；不發請求 | `upstream_key_missing` | `false` |
+| 404 或 405；請手動填寫模型名 | `models_unavailable` | `false` |
+| 401 或 403 | `upstream_key_rejected` | `false` |
+| 429 | `rate_limited` | `false` |
+| 其他 2xx：不是合法 JSON、沒有 `data` 列表，或響應體超過 1 MiB | `invalid_response` | `false` |
+| 網路錯誤、超時、重定向或其他 HTTP 狀態碼 | `upstream_unavailable` | `false` |
+
+失敗時 `models` 為空列表。合法響應帶 `has_more: true` 時，返回首頁 ID，並標記 `ok: true`、`truncated: true`。2xx 響應體超過 1,048,576 位元組時，返回 `ok: false`、`reason: "invalid_response"`、`models: []` 和 `truncated: true`，不會匯入不完整的 JSON。上游不存在時返回 HTTP 404；只讀呼叫方在發出任何服務商請求之前收到 HTTP 403。
+
+與連線測試一樣，拉取模型 ID 不受 Coding Plan 授權開關限制，但不會授權套餐使用，也不驗證列表中的模型能否生成回覆。模型列表是否可用取決於服務商介面，方舟、BytePlus 方舟和 Coding Plan 上游也一樣。這個路由無法取回模型列表時，`models_unavailable` 和 `rate_limited` 都返回 `ok: false`，與連線測試的判斷不同。
+
 ### 匯入 VLM 配置 {#import-vlm-settings}
 
 `POST /gateway/admin/upstreams/import-vlm` 把 OpenViking Server 的 VLM 憑證匯入為所選帳號的上游，只在嵌入部署中可用；獨立閘道器返回 404 `vlm_import_unavailable`。
 
-每個匯入的上游 ID 固定為 `vlm-<credential id>`，重複匯入不會產生重複的上游。再次匯入時，來自服務端的欄位（`base_url`、`api_key`、`headers`、`protocol`、`vendor`、`coding_plan`、`append_endpoint_path`、`key_header`）按服務端配置重新整理，其他欄位保留在閘道器裡改過的值，包括 `name`、`enabled`、`priority`、`models`、`aliases`、`context_windows` 和 `allow_coding_plan`。路徑中含 `coding` 或 `plan` 段的上游會被標為 Coding Plan，在設定 `allow_coding_plan` 之前歸入 `needs_confirmation`。
+每個匯入的上游 ID 固定為 `vlm-<credential id>`，重複匯入不會產生重複的上游。再次匯入時，來自服務端的欄位（`base_url`、`api_key`、`headers`、`protocol`、`vendor`、`coding_plan`、`append_endpoint_path`、`key_header`）按服務端配置重新整理，其他欄位保留在閘道器裡改過的值，包括 `name`、`enabled`、`priority`、`models`、`aliases`、`context_windows`、`allow_coding_plan`、`failover`、`prices` 和 `currency`。路徑中含 `coding` 或 `plan` 段的上游會被標為 Coding Plan，在設定 `allow_coding_plan` 之前歸入 `needs_confirmation`。
 
 ```json
 {
@@ -349,6 +423,9 @@ OpenViking 返回的其他 HTTP 錯誤記為 `openviking_http_<status>`；閘道
 | 502 | `tool_upstream_invalid`、`tool_upstream_incomplete`、`tool_upstream_stream_error`、`tool_call_invalid` | upstream | OpenViking 工具輪次中，服務商的回覆無法使用、不完整或是錯誤，或者模型呼叫了不允許的工具。 |
 | 502 | `tool_loop_limit` | gateway | OpenViking 工具輪次達到上限。 |
 | 504 | `tool_loop_timeout` | gateway | OpenViking 工具輪次超時。 |
+| 503 | `secret_seal_failed` | openviking | 打開了**封存金鑰**，而 OpenViking 沒能封存這個請求，或者版本過低無法封存；見[無法封存時](../gateway/14-seal-secrets.md#when-sealing-cannot-be-done)。 |
+| 400 | `secret_seal_invalid_request` | gateway | 打開了**封存金鑰**，而請求本身無法封存，detail 寫明原因。見[無法封存時](../gateway/14-seal-secrets.md#when-sealing-cannot-be-done)。 |
+| 502 | `secret_unseal_failed` | openviking | 打開了**封存金鑰**，而回復中的工具呼叫無法啟封；已經開始流式輸出的回覆以它作為錯誤事件結束。見[無法封存時](../gateway/14-seal-secrets.md#when-sealing-cannot-be-done)。 |
 
 對 Responses 路由發起的 WebSocket 請求仍然收到空的 426，記錄裡寫 `websocket_unsupported`。模型路由上出現 `gateway_http_<status>` 原因，表示閘道器還沒有歸類的錯誤。
 

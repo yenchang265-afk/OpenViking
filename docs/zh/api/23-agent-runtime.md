@@ -20,7 +20,7 @@ OpenViking 管理 Compile 配置、執行任務、快照和恢復。它把任務
 - `to` 的任何嚴格祖先或後代目錄帶有 `compile_target=true` 時拒絕請求；`to` 自身已有該 tag 時允許複用。
 - `to` 不能是 `viking://user/{user_id}/memories/experiences` 或其任意層級子目錄。`~/` 別名和末尾斜槓不能繞過限制；`experiences2` 等相似名稱不被這條規則拒絕。
 
-建立時先取得按帳號隔離的 Compile 專用虛擬樹鎖，再檢查可見索引標籤。補標期間，嚴格父子目標拒絕建立；相同目標共享獨立持有憑證，執行仍按現有流程序列處理。鎖競爭最多等待 1 秒，不等待 Compile 或索引完成。鎖不覆蓋真實產物路徑，由現有補標佇列接管，直到 tag 可查詢或目標路徑消失。服務中斷期間租約可能過期，恢復前仍可能出現受理空窗；租約不提供永久佔位。索引檢查遵循當前請求的租戶和許可權範圍。不傳 `from` 的獨立 `skill="memory"` 就地整理模式不應用這些目錄約束或目標打標流程。
+目標標籤尚未可查詢時，Compile 也可能拒絕互為祖先或後代的目標。相同目標可以複用，任務依次執行。不傳 `from` 的獨立 `skill="memory"` 就地整理模式不使用這些目錄約束和目標標籤。
 
 ### 建立配置
 
@@ -31,7 +31,7 @@ POST /api/v1/compile/create
 | 欄位 | 型別 | 必填 | 說明 |
 |------|------|------|------|
 | `compile_name` | string | 是 | 呼叫者指定的配置名稱，原樣返回 |
-| `from` | string[] | 是 | 非空來源目錄列表 |
+| `from` | string[] | 是 | 1 至 100 個來源目錄，按 URI 解析後去重計數 |
 | `to` | string | 是 | 呼叫者可寫、與來源不重疊的輸出目錄 |
 | `skill` | string | 是 | 可讀的 Skill 目錄或其 `SKILL.md` URI |
 | `instruction` | string | 否 | 補充指令；null 使用 Skill 預設行為 |
@@ -61,15 +61,18 @@ curl -X POST http://localhost:1933/api/v1/compile/create \
 
 缺少 `compile_name` 或名稱非法時直接報錯，服務端不會生成備用名稱。同一 account 的同一使用者重名建立（包括併發建立）返回衝突，不覆蓋配置或增量基線；不同使用者可以建立同名配置。配置名稱不支援修改。
 
-`args.owner_user_id` 可選，用於選擇當前 account 內的配置歸屬使用者，省略時使用當前認證使用者。建立、更新和按名稱執行統一使用該引數；它只決定配置歸屬或定位，不改變執行身份、不授予資料訪問許可權，也不進入儲存的 Runtime 引數。`args.owner_id` 不再用於選擇配置歸屬使用者。
+`args.owner_user_id` 可選，用於選擇當前 account 內的歸屬使用者，省略時使用當前認證使用者。建立、更新、按名稱執行和一次性執行都使用該引數；一次性執行時它決定任務歸屬使用者。它不改變檔案訪問許可權，也不改變執行時使用的 Runtime 憑據，且不進入儲存的 Runtime 引數。委託的一次性任務僅對歸屬使用者可見並可取消，提交方看不到該任務。`args.owner_id` 不再用於選擇配置歸屬使用者。
 
-建立介面同步校驗輸入、許可權及可見的目錄標籤，必要時建立 `to`，並持久入隊獨立的內部補標 Task；不等待目錄索引、embedding 或 tag 可見性。`to` 是檔案或內部任務未能持久入隊時返回錯誤。QueueFS 消費者負責根目錄索引和 `compile_target=true` 補齊，失敗後重試，不遞迴標記子目錄，並保留已有內容、摘要和其他 tag。目標路徑不存在時停止該路徑的補標，不重建目錄。建立配置本身不執行 Compile、不建立 run、不拍來源快照。
+建立介面校驗輸入和許可權，必要時建立 `to`，無需等待目標標籤可查詢。建立配置不會執行 Compile，也不會產生執行記錄。
 
 排程控制與 Runtime 引數分開儲存。非空計劃預設開啟自動更新，除非顯式指定 `auto_update=false`。計劃必填 `frequency`（`daily` 或 `weekly`），使用北京時間（`Asia/Shanghai`）。
 
 只傳頻率時，服務端在 00:00–03:59 中為計劃分配固定時間。每週計劃省略 `weekday` 時也會分配固定執行日（1 為週一，7 為週日）。只傳 `hour`（0–23）時，在該小時內分配固定分鐘，例如 `hour: 10` 對應 10:00–10:59。只傳 `minute`（0–59）時，小時取 0。查詢配置的 `update_schedule` 可檢視分配結果。
 
-定時執行要求開啟 `compile_api.scheduler_enabled=true` 並配置 Redis expiry 服務。憑據加密儲存，每次觸發時重新驗證憑據及當前使用者組許可權。排程未啟用或不可用時返回錯誤，不會退化為立即執行。停用計劃後 `next_triggered_slot` 為 null。
+定時執行要求開啟 `compile_api.scheduler_enabled=true`，並通過
+`expiry.cache.instance` 選擇 Redis CacheRuntime。憑據加密儲存，每次觸發時重新驗證
+憑據及當前使用者組許可權。排程未啟用或不可用時返回錯誤，不會退化為立即執行。停用計劃後
+`next_triggered_slot` 為 null。
 
 ### 執行編譯
 
@@ -93,15 +96,19 @@ POST /api/v1/compile
 }
 ```
 
-執行 Compile 時傳入 `compile_name`，會複用該配置中已儲存的 `from`、`to`、`skill` 和 `instruction`。
+執行 Compile 時傳入 `compile_name`，會複用該配置中已儲存的 `from`、`to`、`skill` 和 `instruction`。可通過 `args` 選擇配置歸屬使用者，或為本次執行設定 `session-id` 和 `loop_turn`。
 
-直接提交 `from`、`to` 和 Skill URI 的寫法已棄用。受理時，`Deprecation` 和 `Link` 響應頭提供棄用日期和遷移指南。請先將這些輸入連同 `compile_name` 提交到 `POST /api/v1/compile/create`，再向 `POST /api/v1/compile` 僅提交 `compile_name`。
+直接提交 `from`、`to` 和 Skill URI 的寫法已棄用。受理時，`Deprecation` 和 `Link` 響應頭提供棄用日期和遷移指南。請先將這些輸入連同 `compile_name` 提交到 `POST /api/v1/compile/create`，之後通過 `POST /api/v1/compile` 按名稱執行。
 
-傳完整輸入時始終執行一次性全量編譯，即使同一輸出目錄已有持久配置，也不查詢、複用或更新配置。不讀寫 compile 配置和 run 檔案、不拍來源快照；目標開始/結束快照、取消和失敗恢復仍然執行。`skill="memory"` 保留不傳 `from` 的獨立就地整理行為，不支援通過建立介面儲存配置或開啟定時執行。
+傳完整輸入時始終執行一次性全量編譯，即使同一輸出目錄已有配置，也不會修改配置或寫入該配置的執行歷史。`skill="memory"` 保留不傳 `from` 的獨立就地整理行為，不支援通過建立介面儲存配置或開啟定時執行。
 
-兩種普通執行形式都先完成目標校驗、必要的目錄建立及獨立補標任務持久入隊，再提交 Compile 執行任務。後臺索引或 tag 延遲不阻塞 Compile 提交、產物寫入或收尾，也不使 Compile 因補標失敗而失敗。受理成功不代表 tag 已可查詢，補標期間由上述虛擬樹鎖保護目標。Compile 的顯式開始/結束快照、產物 `snapshot_id`、Outputs 和回滾流程保持原有語義。該 tag 是目錄檢索標記，任務完成、失敗或取消不會自動移除它。
+兩種普通執行形式都會校驗目標，必要時建立目錄。受理成功不代表目標標籤已經可查詢。補標獨立進行，失敗不會使 Compile 失敗。
 
 執行介面拒絕排程控制。`args.mode`、`last_compile_time`、`changes` 和 `operation_id` 不是公開執行引數；執行計劃由 OpenViking 生成。
+
+VikingBot Simple 模式接受正整數 `args.loop_turn`，將本次任務的最大輪數設為 `max(150, loop_turn)`，任務可以提前完成。例如 `--args '{"loop_turn":300}'` 允許最多 300 輪。省略或傳入其他型別、非正數時沿用服務預設上限（通常為 150 輪）。Complex 模式忽略此引數。
+
+VikingBot 的 Simple 和 Complex 模式均以首次任務 ID 建立本地會話。後續執行傳入 `--args '{"session-id":"cmp_…"}'` 即可繼續該會話。每次執行都有獨立的任務 ID，供查詢和取消使用。併發 worker 的輪次按分工標識寫入同一份會話 JSONL。
 
 每次成功受理均返回 `202 Accepted` 和通用 TaskRecord：
 
@@ -118,7 +125,7 @@ POST /api/v1/compile
 }
 ```
 
-執行重試可使用 `Idempotency-Key`；查詢和取消使用 `/api/v1/tasks/{task_id}`。手動執行使用當前呼叫者的許可權和連線，不借用儲存的排程憑據。
+執行重試可使用 `Idempotency-Key`；查詢和取消使用 `/api/v1/tasks/{task_id}`。手動執行使用當前呼叫者的許可權和連線，不借用儲存的排程憑據。一次性執行可通過 `args.owner_user_id` 指定其他使用者作為任務歸屬；該任務僅對歸屬使用者可見並可取消，檔案訪問和 Runtime 呼叫仍使用呼叫方憑據。
 
 源目錄被刪除或移動後，新執行在建立任務前返回 HTTP `404` / `NOT_FOUND`。錯誤標明缺失的 Viking URI，`details.type="compile source directory"`，並提示修改配置中的源目錄後重試；許可權錯誤保持獨立。使用相同 `Idempotency-Key` 恢復已有提交時，不重新校驗源目錄。
 
@@ -180,13 +187,21 @@ Python 示例使用 `SyncHTTPClient`；使用 `AsyncHTTPClient` 時新增 `await
 | `GET /api/v1/compile/runs/{task_id}?compile_name={compile_name}` | 本次執行凍結的 run |
 | `GET /api/v1/compile/runs/{task_id}/outputs?compile_name={compile_name}` | 由本次快照推導的變更產出，包含 `outputs` 和 `next_cursor` |
 
-執行歷史查詢按當前帳號和使用者限定範圍。runs 目錄不存在時返回空列表；指定 run 不存在時，詳情和產出介面返回 404。
+配置列表預設使用 `scope=user`。帳號管理員可以指定 `scope=account`，檢視當前帳號內各使用者的配置。可傳 `compile_name` 按名稱篩選。
 
-列表接受 `limit`（1–100，預設 20）及可選 `cursor`。原樣傳遞 `next_cursor`；null 表示結束。產出項包含 `uri`、`snapshot_id`、`latest_snapshot_id`、`change_type`。`snapshot_id` 固定為本次 run 的產出快照；`latest_snapshot_id` 為查詢時該檔案最近變更的 commit，無歷史時為 null。最近變更可能是後續刪除，此時讀取該版本正文返回 404。僅查詢本頁產出的檔案歷史，查詢失敗直接報錯。
+執行歷史按當前帳號、使用者和 `compile_name` 查詢。沒有匹配的執行記錄時返回空列表；指定執行記錄不存在時，詳情和產出介面返回 `404`。
 
-配置更新必填 `compile_name`、`from`、`skill` 和頂層 `auto_update`，可選 `instruction`、`args` 替換已儲存值。`to` 可選，省略或為 null 時沿用該配置已儲存的目標目錄；顯式傳入的 `to` 規範化後必須與已儲存的目標目錄一致，修改目標目錄返回 `400 INVALID_ARGUMENT`，配置保持不變；`from`、`skill` 等其他引數仍可修改。頂層 `update_schedule` 省略或為 null 時保留已儲存的計劃。啟用自動更新需要本次提供或已儲存的計劃；關閉時保留計劃，清除執行憑據和下次觸發時間，並取消排程註冊，是否啟用計劃由 `auto_update` 決定。更新請求的 `args` 不接受排程控制。更新配置保留上次成功執行的 `progress`。執行時比較指令、Skill 及其快照、`model_name`，不一致時全量編譯；已有源目錄計算增量，新增源目錄完整處理。更新同樣校驗目錄約束並持久入隊獨立補標任務，不等待 tag 就緒。配置更新不執行編譯、不重置呼叫時間。
+列表接受 `limit`（1–100，預設 20）及可選 `cursor`。原樣傳遞 `next_cursor`；null 表示結束。產出項包含 `uri`、`snapshot_id`、`latest_snapshot_id`、`change_type`。`snapshot_id` 是本次執行的產出快照；`latest_snapshot_id` 為查詢時該檔案的最新變更版本，無歷史時為 null。最近變更可能是後續刪除，此時讀取該版本正文返回 `404`。
 
-建立配置時，`state.json` 的頂層欄位 `updated_by` 記錄配置歸屬使用者的 ID。更新時可在請求體頂層傳入字串 `updated_by` 指定記錄的值，省略時記錄當前認證使用者的 ID。
+配置更新必填 `compile_name`、`from`、`skill` 和頂層 `auto_update`。可選的 `instruction` 和 `args` 替換已儲存的值。省略 `to` 或傳 null 時沿用已儲存的目標目錄；傳入不同的目錄會把配置切換到該目錄。舊目錄保留已生成的產物和 `compile_target=true` 標籤，新目錄不能是舊目錄的祖先或後代。
+
+只有配置所屬使用者或該配置儲存的執行者可以更新配置。`from`、`to`、`skill` 與已儲存值一致時不會重新校驗目錄許可權，因此目標目錄許可權被回收後仍可關閉定時任務；這些欄位發生變化時仍會按新值校驗。
+
+省略頂層 `update_schedule` 或傳 null 時保留已有計劃。開啟自動更新需要本次提供或已儲存的計劃；關閉自動更新會保留計劃並清除下次觸發時間。更新時不要在 `args` 中傳排程引數。
+
+更新配置不會啟動 Compile 或重置呼叫時間。除 `to` 外的輸入變化會保留上次成功的增量基線；修改 `to` 會清空基線，下一次執行需要全量編譯。指令、Skill、Skill 版本或 `model_name` 變化時，下一次執行需要全量編譯。增量執行中新加入的來源目錄會完整處理。
+
+配置列表返回 `updated_by`，初始值為配置歸屬使用者的 ID。更新時可在請求體頂層傳入字串 `updated_by`，最多 255 個 Unicode 字元；省略時記錄當前認證使用者的 ID。
 
 巢狀 `args` 的私有欄位在公開響應中脫敏並加密儲存供執行使用：公開引數不變時保留私有值，修改含私有欄位的巢狀子樹時須重新傳入這些私有欄位，刪除子樹則同時刪除其儲存的私有值。
 
@@ -197,7 +212,7 @@ Python 示例使用 `SyncHTTPClient`；使用 `AsyncHTTPClient` 時新增 `await
 
 手動與定時提交均更新 `last_run_time`。`last_triggered_slot`、`next_triggered_slot` 僅用於排程，手動執行不推進 slot。
 
-run 凍結儲存 `task_id`、`actor`、`status`、`created_at`、`started_at`、`finished_at`、`params`、`result`、`error`、`meta`。`params` 是本次受理時的完整公開輸入及排程配置；`result` 包含 `created`、`updated`、`deleted` 數量。`meta` 僅包含：
+run 凍結儲存 `task_id`、`actor`、`status`、`created_at`、`started_at`、`finished_at`、`params`、`result`、`error`、`meta`。`params` 是本次受理時的完整公開輸入及排程配置；`result` 包含 `created`、`updated`、`deleted` 數量，未執行時還包含 `completion_status: "noop"`。`meta` 僅包含：
 
 | 欄位 | 含義 |
 |------|------|
@@ -207,27 +222,11 @@ run 凍結儲存 `task_id`、`actor`、`status`、`created_at`、`started_at`、
 | `start_snapshot` | 執行開始時凍結的來源及目標狀態 |
 | `finish_snapshot` | 釋出或回滾完成後保留的目標快照；尚未提交時為 null |
 | `skill_snapshot_id` | Skill 快照；系統 Skill 為 null |
+| `noop_reason` | 僅 noop 執行存在：`empty_sources` 表示符合下述源目錄跳過條件，`no_changes` 表示增量計劃沒有變化 |
 
-無變化時可複用開始快照。失敗、取消不推進成功源基線。執行計劃及必要恢復檢查點儲存在私有 Task 狀態；公共配置、run 和 Task 不暴露執行憑據。
+無變化時可複用開始快照。沒有成功基線，且所有 `from` 目錄的檔案索引計數為 0 且目錄為空或僅包含以 `.` 開頭的檔案時，跳過編譯。執行直接以 `completed` 結束，`result.completion_status` 為 `noop`，不會提交 Runtime。已有成功基線時仍會計算增量計劃，以便處理刪除。失敗、取消不推進成功源基線。公開的配置、執行記錄和任務響應不返回執行憑據。
 
-VikingBot 在已知來源、worker 或寫入失敗仍未解決時返回 `result.completion_status: "partial"`。
-已確認輸出會保留，命名 Compile 保留原成功源基線，使遺漏且未再次變化的輸入仍能進入下一輪。
-其他結果省略該標記；沒有標記不代表語義覆蓋完整或索引成功。
-
-Compile 業務檔案僅有：
-
-```text
-/local/{account_id}/_system/compile/tasks/{user_id}/{configuration_directory}/state.json
-/local/{account_id}/_system/compile/tasks/{user_id}/{configuration_directory}/runs/{task_id}.json
-```
-
-純 ASCII 名稱的小寫十六進位制編碼用作 `configuration_directory`。含漢字的名稱使用 `u-` 加上名稱 UTF-8 位元組的小寫 Base32 編碼作為目錄名，省略末尾的填充符 `=`。兩種目錄格式在不區分大小寫的儲存上都能區分名稱大小寫。
-
-配置按帳號和使用者分目錄儲存，公開 API 使用原始 `compile_name` 定位配置。
-
-state 的精確欄位為 `from`、`to`、`skill`、`instruction`、`args`、`auto_update`、`update_schedule`、`task_first_create_time`、`last_run_time`、`last_triggered_slot`、`next_triggered_slot`、`progress`、`updated_by`、`execution_context`。`progress` 儲存成功增量基線，其中 `model_name` 記錄成功執行請求的模型名，未指定時為空字串；`execution_context` 儲存內部執行上下文和加密引數。
-
-Compile 成功收尾時釋出產物快照。完整交付且目標有檔案新增、修改或刪除時推進增量基線。部分交付後的增量恢復也可在目標零變更時推進基線，但僅限本輪所有新增或修改的來源均已處理，且能核對實際讀取內容與凍結源快照一致。涉及未驗證來源、刪除或全量掃描時，零變更結果保留原基線。回滾後為恢復和刪除的路徑排程索引重建，不等待重建完成。
+成功執行會發布產物快照。完整交付且目標有檔案新增、修改或刪除時，會推進增量基線。部分交付後的增量執行即使沒有修改目標，也可在處理完所有新增或修改的來源，並核對讀取內容與凍結源快照一致後推進基線。回滾後，恢復的檔案可能需要一段時間才可檢索。
 
 ### 檢查 Compile 可用性
 
@@ -283,7 +282,7 @@ curl http://localhost:1933/api/v1/compile/submissions/studio-compile-001 \
 
 返回 `200 OK`，其中 `status` 為 `"ok"`，`result` 為已有的 OV 任務記錄，結構與上方建立任務響應一致。查詢範圍限定為當前帳號和使用者，不會建立任務。提交不存在（包括鍵僅被其他使用者使用）時返回 `404`；鍵格式不合法時返回 `400 INVALID_ARGUMENT`。
 
-需要安全重試建立請求時，應複用相同的 `Idempotency-Key` 和請求引數。使用同一鍵提交不同引數會返回 `409`。未傳入該請求頭的建立請求，不提供用於此查詢的提交鍵。
+用任務歸屬使用者的憑據查詢提交鍵。重試建立請求時，複用相同的呼叫身份、`Idempotency-Key` 和請求引數。同一任務歸屬下，使用同一鍵提交不同引數會返回 `409`。未傳入該請求頭的建立請求，不提供用於此查詢的提交鍵。
 
 ### 查詢任務
 

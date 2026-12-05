@@ -83,7 +83,7 @@ openviking-server
 
 [![Studio 簽發閘道器金鑰表單：填寫名稱，選擇上下文配置和上游](/quickstart/gateway/key-zh.jpg)](/quickstart/gateway/key-zh.jpg)
 
-客戶端使用這把閘道器金鑰訪問模型，模型服務商的 API Key 儲存在上游配置中。檢視會話和記憶的 `ov` CLI 繼續使用原有的 OpenViking 連線配置。
+客戶端使用這把閘道器金鑰訪問模型，模型服務商的 API Key 儲存在上游配置中。`ov` CLI 使用它自己的 OpenViking 連線配置，只有這份配置和閘道器金鑰是同一個伺服器、同一個帳戶和使用者時，才能看到這些會話和記憶：`ov status` 顯示伺服器，`ov health` 顯示帳戶和使用者。
 
 ## 傳送兩輪對話
 

@@ -10,11 +10,11 @@ const vikingUri = (value: unknown) =>
 export const Route = createFileRoute('/compile/new')({
   validateSearch: (s: Record<string, unknown>): NewCompileSearch => ({
     fromTask: text(s.fromTask),
+    name: text(s.name) || undefined,
     // Prefill from the context tree's "Compile with" menu.
     skill: vikingUri(s.skill),
     from: vikingUri(s.from),
     to: vikingUri(s.to),
-    target: vikingUri(s.target),
   }),
   component: NewCompile,
 })

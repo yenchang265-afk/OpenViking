@@ -283,7 +283,10 @@ def create_app(
 
             bind_identity_directory(service, getattr(app.state, "api_key_manager", None))
             approval_recovery_task = asyncio.create_task(recover_on_startup(service))
-            yield
+            from openviking.server.startup_gc import startup_gc_freeze
+
+            with startup_gc_freeze(config.gc_freeze_on_startup):
+                yield
         finally:
             for sweep_task in (upload_sweep_task, approval_sweep_task, approval_recovery_task):
                 if sweep_task is not None:

@@ -91,6 +91,21 @@ const results = await client.search("部署文件", {
 它與 Python、Go HTTP Client 使用相同的身份請求頭和響應信封。更多示例見
 [`sdk/typescript/README_CN.md`](https://github.com/volcengine/OpenViking/blob/main/sdk/typescript/README_CN.md)。
 
+#### 請求關聯
+
+三個 SDK 都可以從共享基礎 client 派生請求級檢視：
+
+```text
+Python:     client.with_options(request_id=business_request_id)
+Go:         client.WithOptions(openviking.ClientOptions{RequestID: businessRequestID})
+TypeScript: client.withOptions({ requestId: businessRequestId })
+```
+
+通過該檢視發出的呼叫會攜帶 `X-Request-ID`，且不會修改基礎 client。檢視與基礎
+client 共享 transport 和連線池，因此應用可以在併發請求中使用不同 ID，而不需要為
+每個業務請求新建網路 client。Request ID 未傳、為空串或純空白時，不設定請求級
+覆蓋，並保留基礎 client 的 Header。
+
 Python HTTP 客戶端從 `ovcli.conf` 讀取連線資訊，顯式傳入的構造引數覆蓋對應配置。`ovcli.conf` 是 HTTP 客戶端和 CLI 共享的配置檔案，預設路徑 `~/.openviking/ovcli.conf`，也可通過環境變數指定：
 
 ```bash
@@ -522,6 +537,9 @@ JSON 輸出 - 錯誤：
 | POST | `/api/v1/pack/import` | 匯入 `.ovpack` |
 | POST | `/api/v1/pack/backup` | 備份公開作用域 |
 | POST | `/api/v1/pack/restore` | 恢復備份包 |
+| GET | `/api/v1/pack/download/{task_id}` | 下載非同步匯出或備份生成的 `.ovpack` |
+| GET | `/api/v1/pack/download/{task_id}/manifest` | 下載多檔案分片匯出或備份的 `manifest.json` |
+| GET | `/api/v1/pack/download/{task_id}/parts/{part_index}` | 下載多檔案分片匯出或備份的單個分片 `.ovpack` |
 
 ### [後臺任務](17-tasks.md)、[執行觀測](18-observer.md)與 [Metrics](09-metrics.md)
 
@@ -581,7 +599,7 @@ JSON 輸出 - 錯誤：
 | PATCH | `/api/v1/user-settings/add-locations` | 更新當前使用者的新增位置（deprecated） |
 | DELETE | `/api/v1/user-settings/add-locations` | 清除當前使用者的新增位置設定（deprecated） |
 | DELETE | `/api/v1/admin/accounts/{account_id}/users/{user_id}` | 移除使用者 |
-| GET | `/api/v1/admin/accounts/{account_id}/users/{user_id}/frozen-file` | 查詢路徑是否在帳號內凍結列表中；必填 query `path` |
+| GET | `/api/v1/admin/accounts/{account_id}/users/{user_id}/frozen-file` | 查詢路徑是否在目標 user 的凍結列表中；必填 query `path` |
 | PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/frozen-file` | 凍結或解凍 USER 檔案 |
 | PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/role` | 在 USER 與 ADMIN 之間變更使用者角色 |
 | POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/key` | 重新生成使用者 Key |
@@ -596,6 +614,7 @@ JSON 輸出 - 錯誤：
 | GET | `/api/v1/privacy-configs` | 列出隱私配置分類 |
 | GET | `/api/v1/privacy-configs/tree` | 樹形列出當前目標和欄位後設資料，不返回值 |
 | POST | `/api/v1/privacy-configs/scan` | 掃描或修復正文中的登記值 |
+| POST | `/api/v1/privacy-configs/seal` | 把文本中的登記值換成引用，可選登記新 token |
 | GET | `/api/v1/privacy-configs/{category}` | 列出分類目標 |
 | GET | `/api/v1/privacy-configs/{category}/{target_key}` | 獲取生效配置 |
 | GET | `/api/v1/privacy-configs/{category}/{target_key}/fields` | 列出不含明文值的安全欄位後設資料 |
@@ -627,6 +646,7 @@ JSON 輸出 - 錯誤：
 | GET | `/gateway/admin/upstreams` | 列出本帳號的上游 |
 | PUT / DELETE | `/gateway/admin/upstreams/{identifier}` | 建立/替換或刪除上游 |
 | POST | `/gateway/admin/upstreams/{identifier}/test` | 測試上游連線或模型 |
+| POST | `/gateway/admin/upstreams/{identifier}/models` | 使用已儲存的上游設定拉取模型 ID |
 | POST | `/gateway/admin/upstreams/import-vlm` | 把 Server 的 VLM 配置匯入為上游（僅嵌入部署） |
 | GET | `/gateway/admin/policies` | 列出本帳號的上下文配置 |
 | PUT / DELETE | `/gateway/admin/policies/{identifier}` | 建立/替換或刪除上下文配置 |

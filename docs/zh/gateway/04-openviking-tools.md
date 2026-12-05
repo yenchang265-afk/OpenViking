@@ -108,6 +108,8 @@ description: 讓模型通過 OpenViking 閘道器代為執行的工具檢索、�
 
 模型在同一條回覆中同時呼叫 OpenViking 工具和客戶端工具時，閘道器處理 OpenViking 呼叫，客戶端照常執行自己的工具並回傳結果。Responses 支援客戶端的 function 和 custom 工具，Anthropic Messages 支援客戶端的 tool_use 呼叫。
 
+有些客戶端只給模型一個執行程式碼的工具，其他工具要在程式碼裡呼叫，例如 Codex 的 `exec` 和其中的 `tools` 物件。OpenViking 工具只存在於閘道器，程式碼裡呼叫 `tools.openviking_search(...)` 到了客戶端一定失敗。閘道器不會把這樣的呼叫交給客戶端，而是告訴模型直接呼叫 OpenViking 工具，然後再問一次。每個請求只這樣處理一次，並且只在這條回覆裡的客戶端呼叫全都是這種情況時才處理；否則呼叫原樣交給客戶端。
+
 依賴服務商端已存狀態的 Responses 請求（`previous_response_id`、`conversation`、`background`），以及沒有設定 `store: false` 的 Responses 請求，原樣轉發：既不補充召回的記憶，也不提供 OpenViking 工具。之後查詢這些響應時，請求仍然發往建立它們的上游。
 
 ## 什麼時候不提供工具 {#when-tools-are-not-offered}
@@ -146,7 +148,7 @@ description: 讓模型通過 OpenViking 閘道器代為執行的工具檢索、�
 
 ## 匯入檔案和技能 {#import-files-and-skills}
 
-OpenViking 服務提供匯入工具（`add_resource`、`add_skill`）、上下文配置也勾選了它們時，模型就能匯入資料。按 URL 匯入不需要額外條件；匯入本地檔案則需要客戶端有 shell 工具，或者使用者訊息帶附件。上傳大小受閘道器的請求大小上限 `max_body_bytes` 限制（預設 32 MiB，見[副作用](05-long-conversations.md#side-effects)）。
+OpenViking 服務提供匯入工具（`add_resource`、`add_skill`）、上下文配置也勾選了它們時，模型就能匯入資料。按 URL 匯入不需要額外條件；匯入本地檔案則需要客戶端有 shell 工具，或者使用者訊息帶附件。上傳大小受閘道器的請求大小上限 `max_body_bytes` 限制（預設 256 MiB，見[副作用](05-long-conversations.md#side-effects)）。
 
 ### 通過客戶端的 shell 工具 {#import-with-a-shell-tool}
 

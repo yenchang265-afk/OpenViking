@@ -110,6 +110,93 @@ Sparse term 以 JSONB 和倒排表儲存。Sparse-only 只召回有正向 term o
 
 ## 目錄過濾調優
 
+### 選擇檢索實現
+
+`pgvector.search_implementation` 只接受 `native`（預設）和 `enhanced`：
+
+- `native` 使用社群原生 pgvector SQL，由 PostgreSQL 選擇執行計劃。
+- `enhanced` 使用位元組增強檢索，當前通過 `ov_filtered_knn` envelope-v1 API 實現。
+  初始化時校驗擴充歸屬、函式簽名、PG 版本和許可權；能力缺失或 dense 索引不支援時
+  明確報錯，不自動回退。執行時錯誤、許可權錯誤和預算不足直接傳播。
+
+選擇與過濾條件無關：無過濾、帳號、ACL 和路徑過濾查詢均使用所選實現。
+正常帳號繫結搜尋仍新增 `account_id`，兩種實現都保留這些條件、MVCC 和 RLS。
+此配置選擇查詢實現，不更換資料庫擴充二進位制，也不選擇或建立索引；
+安裝位元組擴充的資料庫也可以使用 `native`。
+
+舊配置 `filtered_knn` 和 `unfiltered_use_native` 已移除，傳入會觸發配置校驗錯誤。
+遷移時明確選擇 `search_implementation`；`filtered_knn_options` 保留為增強入口的引數，
+僅在 `enhanced` 下使用。其 `mode="exact"` 選擇增強演算法，不改變檢索實現。
+
+能力探測只在 adapter 初始化的 `_connect()` 中執行，結果會快取並複製到 Collection。
+`native` 不探測增強能力。資料庫升級為位元組擴充或修改檢索實現後，
+需要重新建立 adapter 及其 Collection，通常通過重啟或滾動重啟服務完成。
+連線池補建或替換連線、重新載入 Collection 不會重新整理實現選擇和能力探測結果。
+
+目前新能力支援 PostgreSQL 17、最多 2000 維的全精度 HNSW 向量。
+Dense、hybrid 和 time-decay 共用候選 hook，sparse-only 沿用倒排路徑。
+候選和欄位在同一條 SQL 中讀取，單次 DEBUG 日誌包含 route、stop_reason 和預算統計，
+空結果也保留這些資訊。
+
+原生路徑中的 HNSW 掃描使用 `ef_search`（1–1000），不使用增強入口的 search width、
+訪問預算或 recover。增強路徑對於 adapter 收到的 `None` 或 `{}` 同樣呼叫增強入口。
+
+```json
+{
+  "index_type": "hnsw",
+  "search_implementation": "enhanced",
+  "filtered_knn_options": {
+    "mode": "adaptive",
+    "exact_threshold": 1000,
+    "search_width": 100,
+    "max_graph_visits": 20000,
+    "max_heap_fetches": 200000,
+    "eligible_memory_limit": 67108864,
+    "recover": false
+  }
+}
+```
+
+64 位擴充的 `eligible_memory_limit` 範圍為 1 MiB–4 GiB，單位為位元組，
+4 GiB 對應 `4294967296`，預設仍為 64 MiB。它是單請求按需分配的累計記憶體
+檢查預算，檢查間可能短暫超額；SPI executor 和最終 JSON 的記憶體未完全計入。
+32 位擴充仍限制為最高 1 GiB。
+
+引數經過嚴格校驗。`mode="exact"` 強制精確候選檢索；
+`exact_threshold=0` 對非空資格集合選擇 ANN。
+Search width 至少等於候選預算。ANN 可能返回部分合格結果，並記錄停止原因。
+當前資格構建仍掃描完整過濾集合；生產啟用前需驗證召回率、掃描成本和 p99。
+
+增強路徑的純 dense 分頁使用 `candidate_k = limit + offset`，實際
+`search_width = max(配置值, candidate_k)`。配置的 `search_width` 是起始寬度，
+不是請求硬上限；候選預算和實際寬度的硬上限均為 `100000`。
+超過上限時 adapter 在執行查詢前丟擲 `ValueError`，不會截斷分頁或回退原生 SQL；
+`mode="exact"` 也受此限制。直接呼叫擴充時，超限 `candidate_k` 返回 SQLSTATE
+`22023`，訊息為 `ov_filtered_knn: candidate_k must be between 1 and 100000`。
+這些擴充預算限制不適用於原生 SQL 路徑，`limit=0` 仍返回空結果。
+合法預算內，ANN 候選不足可能導致分頁少於 `limit` 條，甚至為空；
+停止原因僅記錄在 DEBUG 診斷中，不作為 `SearchResult` 的額外欄位返回。
+
+測試恢復機制時，設定 `search_implementation="enhanced"`，確保查詢進入增強遍歷。
+以下配置固定 width=2000、開啟恢復並限制總圖訪問次數；可分別測試
+`max_graph_visits=100000`、`200000`、`400000`，對比 Recall@10 和延遲。
+恢復取消啟發式停止，但仍受總訪問次數、heap 和記憶體預算限制；訪問上限不保證召回率。
+
+```json
+{
+  "index_type": "hnsw",
+  "search_implementation": "enhanced",
+  "filtered_knn_options": {
+    "search_width": 2000,
+    "exact_threshold": 10000,
+    "max_graph_visits": 200000,
+    "max_heap_fetches": 2000000,
+    "eligible_memory_limit": 4294967296,
+    "recover": true
+  }
+}
+```
+
 大規模 collection 的歸一化 URI 範圍過濾可評估租戶與路徑的 B-tree
 複合表示式索引。索引 SQL、level/depth 語義、百萬行實測和部署邊界見
 [pgvector 目錄過濾索引最佳化](26-pgvector-directory-filtering.md)。

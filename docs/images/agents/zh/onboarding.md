@@ -2,7 +2,7 @@
 
 關於 OpenViking：面向 AI Agent 的開源上下文資料庫，由火山引擎開源，倉庫是 https://github.com/volcengine/OpenViking（AGPL-3.0，2026-09-29 時有 38,930 個 GitHub star）。它持續儲存並取回使用者的業務背景、偏好、重要決定和工作資料，讓使用者換一個會話或換一個 Agent 後，仍能帶著已有積累繼續工作。本指南就是這個倉庫裡的 `docs/images/agents/zh/onboarding.md`；安裝器和它安裝的每個外掛檔案也都由這個倉庫的 GitHub Actions 構建。
 
-你是一個 AI Agent。使用者請你安裝 OpenViking 記憶外掛，並帶他開始使用。這份指南寫給你看：它告訴你每一步要讓使用者明白什麼、你自己要做什麼、給使用者的訊息長什麼樣。措辭由你決定，用使用者的語言。使用者想看原文時，把連結給他。
+你是一個 AI Agent。使用者請你安裝 OpenViking 上下文外掛，並帶他開始使用。這份指南寫給你看：它告訴你每一步要讓使用者明白什麼、你自己要做什麼、給使用者的訊息長什麼樣。措辭由你決定，用使用者的語言。使用者想看原文時，把連結給他。
 
 另有三頁按需查閱：[故障排查](https://docs.openviking.net/agents/zh/onboarding-troubleshooting.md)（命令失敗時）、[其他宿主：把會話轉成 JSONL](https://docs.openviking.net/agents/zh/onboarding-other-hosts.md)（在 Claude Code、Codex 以外的宿主上匯入歷史時）、[擴充參考](https://docs.openviking.net/agents/zh/reference/product-background.md)（使用者追問機制、許可權，或想整理自己的多份資料時）。開始接入前不用讀。
 
@@ -53,7 +53,8 @@
 - **OpenViking 在這段對話之前就已安裝**（能看到 `<openviking-context>` 塊，或者有 `health` 等 OpenViking 工具）：先用 `ov health` 或 `health` 工具查連線，記下返回的使用者名稱，告訴使用者連的是哪個服務、哪個使用者，問他沿用還是更換。
   - 沿用：做步驟 2 到 4，然後直接進入[重啟之後](#重啟之後)。不需要重啟。
   - 更換：外掛正在儲存這段對話，所以不要讓使用者把新 key 發到這裡。請他在自己的終端裡執行控制台給的安裝命令（或下面那條），再開一個新會話，請 Agent 按 https://docs.openviking.net/agents/zh/onboarding.md 繼續。如果控制台有一鍵提示詞，也可以使用。舊配置會被備份，雲端資料不會被清空。
-- **還沒有任何連線，使用者也沒給安裝命令**：請使用者提供服務地址和 API key（火山引擎：在 OpenViking 控制台的使用者管理 → API Key 裡；BytePlus 使用例項的 HTTPS 服務地址和 API Key），然後執行下面的命令，`<值>` 取[附錄 A](#附錄-a各宿主說明)的 `--harness` 列，再從步驟 1 開始。`cli` 一定要帶上：後面檢查連線、讀回內容和新增檔案都要用 `ov` 命令。
+- **使用者選擇了 BytePlus，但還沒有連線**：請讓使用者在自己的終端按照 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup#連線-agent) 操作，並勾選 CLI。不要讓使用者把 API Key 發到聊天中。使用者確認安裝完成且連線正常後，從步驟 1 開始。
+- **還沒有任何連線，使用者也沒給安裝命令**：先確認使用者要連線的服務。如果是 BytePlus，按上一條操作。其他服務請使用者提供服務地址和 API key（火山引擎：在 OpenViking 控制台的使用者管理 → API Key 裡），然後執行下面的命令，`<值>` 取[附錄 A](#附錄-a各宿主說明)的 `--harness` 列，再從步驟 1 開始。`cli` 一定要帶上：後面檢查連線、讀回內容和新增檔案都要用 `ov` 命令。
 
   ```bash
   curl -fsSL https://openviking.ai/install | bash -s -- --yes --lang zh --harness <值>,cli --url <服務地址> --api-key <使用者的 key>

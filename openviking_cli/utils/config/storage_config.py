@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any, Dict
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from openviking_cli.utils.logger import get_logger
 
@@ -22,15 +22,16 @@ class TaskStoreConfig(BackendSelectorConfig):
     provider: str = Field(default="file", alias="backend")
     params: Dict[str, Any] = Field(default_factory=dict, repr=False)
 
-    @model_validator(mode="after")
-    def normalize_provider(self):
-        self.provider = self.provider.strip().lower()
-        if self.provider not in {"file", "mysql", "postgres", "sqlite"}:
+    @field_validator("provider")
+    @classmethod
+    def normalize_provider(cls, provider: str) -> str:
+        provider = provider.strip().lower()
+        if provider not in {"file", "mysql", "postgres", "sqlite"}:
             raise ValueError(
                 "storage.task_store.provider must be 'file', 'mysql', 'postgres' or 'sqlite', "
-                f"got {self.provider!r}"
+                f"got {provider!r}"
             )
-        return self
+        return provider
 
 
 class WatchStoreConfig(BaseModel):
@@ -68,6 +69,22 @@ class WatchStoreConfig(BaseModel):
                 raise ValueError(
                     "storage.watch_store.params.busy_timeout_ms must be a positive integer"
                 )
+        return self
+
+
+class CompileStoreConfig(BaseModel):
+    """Persistent Compile configuration and run history backend."""
+
+    provider: str = "file"
+    params: Dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def normalize_provider(self):
+        self.provider = self.provider.strip().lower()
+        if self.provider not in {"file", "mysql", "postgres", "sqlite"}:
+            raise ValueError(
+                "storage.compile_store.provider must be 'file', 'mysql', 'postgres' or 'sqlite'"
+            )
         return self
 
 
@@ -126,6 +143,8 @@ class StorageConfig(BaseModel):
         default_factory=WatchStoreConfig,
         description="Watch task and scheduling storage backend",
     )
+
+    compile_store: CompileStoreConfig = Field(default_factory=CompileStoreConfig)
 
     params: Dict[str, Any] = Field(
         default_factory=dict, description="Additional storage-specific parameters"
@@ -195,27 +214,29 @@ class StorageConfig(BaseModel):
 
     def build_task_tracker(self, agfs: Any, *, service_name: str | None = None):
         """Build the persistent TaskTracker from storage config."""
-        from openviking.service.task_store import TaskWorkStore
+        from openviking.service.task_store import PersistentTaskStore, TaskWorkStore
         from openviking.service.task_tracker import TaskTracker
 
+        provider = self.task_store.provider
+        if "provider" not in self.task_store.model_fields_set:
+            provider = "file" if PersistentTaskStore.has_task_store(agfs) else "sqlite"
+
         store: TaskWorkStore
-        if self.task_store.provider == "mysql":
+        if provider == "mysql":
             from openviking.service.task_store_mysql import MySQLTaskWorkStore
 
             store = MySQLTaskWorkStore(params=self.task_store.params, service_name=service_name)
-        elif self.task_store.provider == "postgres":
+        elif provider == "postgres":
             from openviking.service.task_store_postgres import PostgresTaskWorkStore
 
             store = PostgresTaskWorkStore(params=self.task_store.params, service_name=service_name)
-        elif self.task_store.provider == "sqlite":
+        elif provider == "sqlite":
             from openviking.service.task_store_sqlite import SQLiteTaskWorkStore
 
             params = dict(self.task_store.params)
             params.setdefault("path", str(Path(self.workspace) / "task_store" / "tasks.db"))
             store = SQLiteTaskWorkStore(params=params, service_name=service_name)
         else:
-            from openviking.service.task_store import PersistentTaskStore
-
             store = PersistentTaskStore(agfs)
         return TaskTracker(store=store)
 
@@ -239,3 +260,27 @@ class StorageConfig(BaseModel):
         from openviking.resource.watch_store_file import FileWatchStore
 
         return FileWatchStore(viking_fs)
+
+    def build_compile_store(self, service_name: str):
+        """Build the selected relational Compile store; file is wired with AGFS."""
+        provider = self.compile_store.provider
+        if provider == "file":
+            return None
+        params = dict(self.compile_store.params)
+        try:
+            if provider == "mysql":
+                from openviking.service.compile_store_mysql import MySQLCompileStore
+
+                return MySQLCompileStore(params=params, service_name=service_name)
+            if provider == "postgres":
+                from openviking.service.compile_store_postgres import PostgresCompileStore
+
+                return PostgresCompileStore(params=params, service_name=service_name)
+            from openviking.service.compile_store_sqlite import SQLiteCompileStore
+
+            params.setdefault("path", str(Path(self.workspace) / "compile_store" / "compile.db"))
+            return SQLiteCompileStore(params=params, service_name=service_name)
+        except ImportError as exc:
+            raise RuntimeError(
+                f"Compile {provider} storage requires openviking[{provider}]"
+            ) from exc

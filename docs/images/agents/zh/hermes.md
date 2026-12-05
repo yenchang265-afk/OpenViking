@@ -5,7 +5,7 @@
 Volcengine 使用者在 [OpenViking 控制台](https://console.volcengine.com/vikingdb/openviking/region:openviking+cn-beijing)
 開通[託管服務](https://www.volcengine.com/product/openviking-service)，然後從**使用者管理**的 **API Key** 中建立金鑰。
 
-BytePlus 使用者準備例項的 HTTPS 服務地址和 OpenViking API Key。
+BytePlus 使用者請準備好 OpenViking API Key。
 詳見 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup)。
 
 ## 安裝和配置
@@ -27,7 +27,7 @@ hermes memory setup openviking
 2. 若出現配置來源選項，選擇 **Create new OpenViking profile**。也可以複用已儲存的
    `ovcli.conf`。
 3. 選擇 **OpenViking Managed Service**，再選擇 **Volcengine** 或 **BytePlus**。
-4. BytePlus 使用者先輸入 HTTPS 服務地址，再輸入 API Key。Volcengine 使用者只需
+4. BytePlus 使用者輸入 API Key。Volcengine 使用者只需
    輸入 API Key，嚮導會提供服務地址。
 5. 選擇儲存位置。**Keep in Hermes only** 儲存到 Hermes 的 `.env`。
    **Mirror to OpenViking store** 儲存到本地 `ovcli.conf.<name>` 並關聯到 Hermes。

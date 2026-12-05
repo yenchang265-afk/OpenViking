@@ -15,7 +15,7 @@ from openviking.service.resource_service import ResourceService
 from openviking.service.task_store import PersistentTaskStore
 from openviking.service.task_tracker import TaskStatus, TaskTracker
 from openviking.utils.skill_processor import SkillProcessingPreparation, SkillProcessor
-from openviking_cli.exceptions import InvalidArgumentError
+from openviking_cli.exceptions import InvalidArgumentError, UnimplementedError
 from openviking_cli.session.user_id import UserIdentifier
 from tests.test_task_tracker import _FakeAgfs
 
@@ -150,6 +150,11 @@ async def test_skill_with_source_files_runs_inline(tracker, tmp_path: Path):
 async def test_prepared_skill_with_pending_privacy_runs_extraction():
     viking_fs = MagicMock()
     viking_fs.exists = AsyncMock(return_value=False)
+    viking_fs._ensure_access = AsyncMock()
+    # Fork vector backends do not support Item declarations.
+    viking_fs._get_vector_store.return_value.catalog_execute = AsyncMock(
+        side_effect=UnimplementedError("Item Search")
+    )
     viking_fs._async_agfs.pathlock_acquire_tree = AsyncMock(return_value={"lease_ref": "t"})
     viking_fs._async_agfs.pathlock_release = AsyncMock()
     processor = SkillProcessor(vikingdb=None)

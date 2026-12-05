@@ -73,6 +73,8 @@ class AddResourceMsg:
     hold_for_approval: bool = False
     # The caller's own to/parent/create_parent, frozen for the approval commit.
     approval_target: Optional[Dict[str, Any]] = None
+    as_item: bool = False
+    item_attrs: Optional[Dict[str, str]] = None
 
     def __post_init__(self) -> None:
         inferred = (
@@ -249,6 +251,8 @@ class AddResourceMsg:
             acl=data.get("acl"),
             tags=(list(data["tags"]) if isinstance(data.get("tags"), list) else None),
             tag_mode=str(data.get("tag_mode") or "replace"),
+            as_item=data.get("as_item", False),
+            item_attrs=data.get("item_attrs"),
             internal_task=bool(data.get("internal_task", False)),
             hold_for_approval=bool(data.get("hold_for_approval", False)),
             approval_target=(

@@ -90,6 +90,7 @@ Studio 無法為你載入閘道器時，會用一張設定卡片代替閘道器�
 | 404 `no_matching_upstream` | 金鑰繫結的已啟用上游中，沒有一個使用客戶端呼叫的 API 並提供所請求的模型。檢查上游的協議、模型和別名、是否啟用，以及金鑰綁定了哪些上游。 |
 | 400 `peer_invalid` | 請求的 Peer 不是合法的 Peer ID，例如含有 `/` 或空格。見[按 Peer 區分記憶](03-connect-clients.md#peer)。 |
 | 400 `context_override_invalid`、403 `context_override_not_allowed` | `X-OpenViking-Context` 不是合法的配置覆蓋，或者金鑰的上下文配置不接受覆蓋。`detail` 會說明是哪一種。 |
+| 503 `secret_seal_failed`、400 `secret_seal_invalid_request`、502 `secret_unseal_failed` | 金鑰的上下文配置打開了**封存金鑰**，而封存無法完成。503：OpenViking 版本過舊或不可達，或者封存呼叫失敗。400：請求本身無法封存（文本過大、請求體經過壓縮或無法解析、工具呼叫無法啟封），`detail` 寫明是哪一種。502：回覆中的工具呼叫無法啟封。未封存的內容沒有發給模型。排除原因，或者關閉**封存金鑰**，見[無法封存時](14-seal-secrets.md#when-sealing-cannot-be-done)。 |
 | 403 `upstream_url_not_allowed` | `X-OpenViking-Upstream-URL` 與金鑰繫結的任何上游的 Base URL 都不相同。見[按請求指定上游](07-upstreams.md#upstream-url-header)。 |
 | 401 `upstream_key_missing` | 上游要求每個客戶端在 `X-OpenViking-Upstream-Key` 中自帶 API Key，或者由閘道器保管 API Key 的上游沒有填寫。見[憑證](07-upstreams.md#credentials)。 |
 | 403 `coding_plan_disabled` | 上游被標記為 [Coding Plan 金鑰](07-upstreams.md#coding-plan-keys)。改用模型 API Key，或者有意勾選**允許通過閘道器使用這個套餐**。 |
@@ -110,7 +111,9 @@ Studio 無法為你載入閘道器時，會用一張設定卡片代替閘道器�
 
 ## 上游返回錯誤 {#the-upstream-returned-an-error}
 
-上游錯誤是服務商自己返回的錯誤。它在**請求日誌**標籤頁中的那一行，HTTP 狀態碼為 400 及以上，又沒有閘道器異常，詳情裡寫著**上游返回了 HTTP …，客戶端收到了這個錯誤。**閘道器把服務商的錯誤原樣交給了客戶端。
+上游錯誤是服務商自己返回的錯誤。閘道器把它交給客戶端時，**請求日誌**標籤頁中那一行的 HTTP 狀態碼為 400 及以上，詳情裡寫著**上游返回了 HTTP …，客戶端收到了這個錯誤。**服務商的錯誤原樣返回客戶端。
+
+開啟[故障轉移](07-upstreams.md#failover)後，客戶端響應開始前符合條件的故障可以讓請求轉到另一個上游。這一行標為**已轉移**，狀態列顯示最終響應；展開後可看到每次離開的上游和原因。如果仍然失敗，檢查最後一個上游的開關、目標儲存的 API Key 和 Coding Plan 設定，以及故障是否符合觸發條件。超時從不轉移，已經開始的響應也不能切換上游。
 
 常見原因有 API Key 填錯或過期、服務商不認識這個模型名、觸發限流或額度用完、對話超出了模型的上下文視窗，或者服務商故障。在[上游](07-upstreams.md#test-and-delete)上點**測試**，再和客戶端收到的錯誤對照。上下文長度相關的錯誤見[長對話超出上下文長度](#long-conversations-hit-the-context-limit)。
 
@@ -170,7 +173,7 @@ OpenViking 異常期間，請求照常發給模型，只是不帶記憶，結束
 | 同一條使用者訊息出現兩次，或者有兩個版本的回答 | 客戶端重新生成或編輯了回答、自己壓縮了歷史，閘道器從這一輪最新的使用者訊息開始繼續寫入同一個會話；之前寫入的版本保留。一次寫入的響應丟失時，下一輪也會把這些訊息再寫一次。 | 正常行為，見[對話什麼時候儲存](01-how-it-works.md#when-conversations-are-saved)。 |
 | 會話裡只有部分對話 | 有人用了**重新同步對話…**（`manual_reset`），或者閘道器丟失了這段對話的儲存進度時，下一輪結束時完整歷史寫入新的 `gateway-…` 會話，之前的輪次留在舊會話裡。對話也可能在更早版本的閘道器中換過會話（例如原因為 `history_changed`）。 | 到舊會話裡找，見[儲存狀態](10-overview-and-requests.md#saving-status)。 |
 | 完全看不到 `gateway-…` 會話 | 你檢視時用的 OpenViking 使用者，不是閘道器金鑰背後的那個使用者。 | 換成那個使用者檢視。 |
-| 會話出現了，記憶還沒有 | OpenViking 在提交之後才在後臺提取記憶。預設由閘道器提交：待提交內容達到**提交閾值**的一輪結束時立即提交；否則要等最後一輪結束後的**空閒提交時間**（預設 600 秒），閘道器在這期間重啟只會讓這次提交晚一兩分鐘。一直沒有提交時，可能是提交失敗，閘道器日誌中會有 `could not commit` 警告及原因，閘道器每分鐘再試一次，被 OpenViking 以 401、403、404 拒絕的不再重試；也可能是儲存時用的金鑰在空閒提交執行之前被吊銷或過期，提交時找不到這份金鑰記錄，就不再執行。開啟 `openviking_auto_commit` 時由 OpenViking 提交，空閒提交只在 Server 開啟 `memory.session_auto_commit.enabled` 時發生，最早也要 300 秒；Server 使用本地掃描（`local` 後端）時，最多再晚一個 `check_interval_seconds`（預設 600 秒）。 | 等提交和提取完成。提交失敗時，修復日誌中的原因；金鑰被吊銷或過期時，這段對話的下一輪結束後會重新計時。開啟 `openviking_auto_commit` 時，在 Server 的 `ov.conf` 中設定 `memory.session_auto_commit.enabled: true` 並重啟 Server。見[儲存對話](08-context-profiles.md#save-conversations)。 |
+| 會話出現了，記憶還沒有 | OpenViking 在提交之後才在後臺提取記憶。預設由閘道器提交：待提交內容達到**提交閾值**的一輪結束時立即提交；否則要等最後一輪結束後的**空閒提交時間**（預設 1800 秒），閘道器在這期間重啟只會讓這次提交晚一兩分鐘。一直沒有提交時，可能是提交失敗，閘道器日誌中會有 `could not commit` 警告及原因，閘道器每分鐘再試一次，被 OpenViking 以 401、403、404 拒絕的不再重試；也可能是儲存時用的金鑰在空閒提交執行之前被吊銷或過期，提交時找不到這份金鑰記錄，就不再執行。開啟 `openviking_auto_commit` 時由 OpenViking 提交，空閒提交只在 Server 開啟 `memory.session_auto_commit.enabled` 時發生，最早也要 300 秒；Server 使用本地掃描（`local` 後端）時，最多再晚一個 `check_interval_seconds`（預設 600 秒）。 | 等提交和提取完成。提交失敗時，修復日誌中的原因；金鑰被吊銷或過期時，這段對話的下一輪結束後會重新計時。開啟 `openviking_auto_commit` 時，在 Server 的 `ov.conf` 中設定 `memory.session_auto_commit.enabled: true` 並重啟 Server。見[儲存對話](08-context-profiles.md#save-conversations)。 |
 
 ## 首次呼叫快取命中率下降 {#the-first-call-cache-hit-rate-dropped}
 
@@ -179,7 +182,7 @@ OpenViking 異常期間，請求照常發給模型，只是不帶記憶，結束
 | 看到的情況 | 原因 | 處理 |
 | --- | --- | --- |
 | **記憶記錄缺失**（`missing_injection_record`） | 閘道器儲存丟失、從舊備份恢復，或者記錄已過期，之前補充的記憶無法放回。 | 無需處理，進行中的對話在一次未命中之後就會恢復。 |
-| **上游已切換**（`upstream_changed`） | 對話原來的上游被停用、沒有繫結到客戶端當前用的金鑰、與請求的 `X-OpenViking-Upstream-URL` 不符，或者不再提供這個模型，於是對話轉到了另一個上游。 | 重新啟用這個上游，或者讓客戶端改用包含它的金鑰，見[路由](07-upstreams.md#routing)。 |
+| **上游已切換**（`upstream_changed`） | 原上游被停用、未綁定當前金鑰、與 `X-OpenViking-Upstream-URL` 不符，或不再提供這個模型；也可能是上游故障後觸發[故障轉移](07-upstreams.md#failover)，這次請求改用了其他上游。 | 恢復原上游或金鑰繫結。發生故障轉移時，檢視請求詳情中的**已轉移**資訊並修復原上游；後續輪次仍先嚐試它，因此失敗和快取未命中可能反覆出現。 |
 | **快取引數有變化**（`ark_cache_parameters_changed`） | 在火山方舟或 BytePlus 方舟上，客戶端在同一段對話裡改變了模型、思考模式、取樣引數、系統提示詞或工具。 | 在同一段對話裡保持這些引數不變。 |
 | 沒有標出異常 | 客戶端本身可能每輪都在改動之前的訊息或系統提示詞，例如插入當前時間，閘道器無法修正。每次壓縮、模型每次開啟新的上下文視窗，也都會造成一次未命中，這是預期內的。 | 檢查客戶端的系統提示詞裡有沒有每次都變的內容。 |
 | **有 … 段長對話連續沒有命中提示詞快取**，或者命中率一直是 0%，而服務商或中轉服務後臺的快取記錄有命中 | 上游沒有把快取用量傳回閘道器，例如中轉服務轉換協議時丟掉了快取欄位。閘道器讀取 `cache_read_input_tokens`、`prompt_tokens_details.cached_tokens`、`input_tokens_details.cached_tokens`、`prompt_cache_hit_tokens` 等常見欄位。 | 讓中轉服務把快取用量原樣傳回。 |
@@ -198,14 +201,15 @@ OpenViking 異常期間，請求照常發給模型，只是不帶記憶，結束
 | 原因 | 說明和處理 |
 | --- | --- |
 | `summary_incomplete` | 摘要回復沒有正常結束，通常是碰到了長度上限。調大**摘要長度上限**。 |
-| `summary_http_<status>` | 摘要請求被拒絕，可能來自上游，也可能是閘道器在傳送前就攔下了（沒有上游 API Key，或 Coding Plan 檢查不通過）。檢查上游的 API Key、模型和 Coding Plan 設定。狀態碼為 400 時，閘道器已經去掉額外的輸出餘量重試過一次。 |
+| `summary_http_<status>` | 已嘗試符合條件的[故障轉移](07-upstreams.md#failover)後，摘要請求仍被拒絕，可能來自上游，也可能是閘道器在傳送前就攔下了（沒有上游 API Key，或 Coding Plan 檢查不通過）。檢查上游的 API Key、模型和 Coding Plan 設定。狀態碼為 400 時，閘道器已經去掉額外的輸出餘量重試過一次。 |
 | `summary_unavailable` | 上游無法訪問、超時（`upstream_timeout_seconds`），或者返回的不是 JSON。 |
 | `summary_tool_call`、`summary_empty` | 模型呼叫了工具，或者沒有返回文本，而不是寫出摘要。 |
 | `cut_not_found` | 客戶端最新的訊息和閘道器存下的歷史對不上，閘道器無法確定截斷點。通常是暫時的。 |
 | `summary_failed` | 意外的內部錯誤。在閘道器日誌裡查詢 "OpenViking Gateway summary failed"。 |
 | `still_over_threshold` | 摘要已經寫好並保留，但用量仍達到**壓縮時機**：系統提示詞、工具和摘要本身就佔滿了大部分視窗。調小**摘要長度上限**，或者檢查模型的上下文視窗設定。 |
+| `backoff` | 這段對話不到 60 秒前壓縮失敗過，這次請求跳過了壓縮。原因見之前那次請求。 |
 
-除 `still_over_threshold` 外，其他原因下這次請求都傳送了完整歷史。無論哪種原因，閘道器都會等 60 秒再嘗試壓縮這段對話。
+除 `still_over_threshold` 外，其他原因下這次請求都傳送了完整歷史。無論哪種原因，閘道器都會等 60 秒再嘗試壓縮這段對話。這些請求在請求列表中都顯示為降級（`compaction_failed`）。
 
 ## 檔案匯入或下載失敗 {#file-imports-or-downloads-fail}
 
@@ -228,7 +232,7 @@ OpenViking 異常期間，請求照常發給模型，只是不帶記憶，結束
 | 記憶不可用（`memory_store_failure`） | 閘道器無法讀寫自己的儲存，或者該使用者的閘道器資料剛被刪除。請求不帶記憶發給了模型；Claude 對話中之前的思考內容被去掉。 | 檢查磁碟空間、許可權和閘道器日誌。剛[刪除過該使用者的閘道器資料](09-gateway-keys.md#delete-a-users-gateway-data)時出現屬於正常。 |
 | 準備超時（`prepare_timeout`） | 補充記憶的時間超過了 `prepare_timeout_seconds`，例如 OpenViking 或狀態儲存響應慢。請求不帶記憶發給了模型；Claude 對話中之前的思考內容被去掉。 | 檢查 OpenViking 和狀態儲存。Studio 按程式碼顯示這個問題。 |
 | 原樣轉發（`unsafe_json`） | 請求中有無法精確重新編碼的數字或重複的鍵，閘道器逐位元組原樣轉發，沒有補充記憶。 | 通常只與某個客戶端有關，閘道器這邊無需調整。 |
-| 上游已切換（`upstream_changed`） | 對話原來的上游無法再服務，轉到了另一個上游，造成一次快取未命中，之前的 Claude 思考內容也被去掉。 | 重新啟用這個上游，或者讓客戶端改用包含它的金鑰；也可以接受這次切換。 |
+| 上游已切換（`upstream_changed`） | 原上游無法再服務這個對話，或上游故障觸發了[故障轉移](07-upstreams.md#failover)。這次切換造成一次快取未命中，並去掉之前的 Claude 思考內容。 | 恢復原上游或金鑰繫結，或接受切換。故障轉移保留原會話繫結，後續輪次仍會嘗試原上游，直到它恢復或被停用。 |
 | 記憶記錄缺失（`missing_injection_record`） | Claude 對話中，之前補充的記憶已經沒有記錄，之前的思考內容被去掉一次。 | 儲存丟失後，或者在很久以前的對話裡出現，都在預期之內。反覆出現時，開始新對話。 |
 | 檢測到 OpenViking 外掛（`plugin_present`） | 檢測到 OpenViking 外掛，這段對話不再使用閘道器記憶。 | 使用外掛時出現屬於正常。同一個客戶端在外掛和閘道器之間二選一。 |
 | 快取引數有變化（`ark_cache_parameters_changed`） | 在火山方舟或 BytePlus 方舟上，影響快取的引數與對話的第一個請求不同，提示詞快取很可能沒有命中。 | 在同一段對話裡保持模型、思考模式、取樣引數、系統提示詞和工具不變。 |
@@ -236,6 +240,7 @@ OpenViking 異常期間，請求照常發給模型，只是不帶記憶，結束
 | OpenViking 工具呼叫失敗（`hidden_tool_loop_failed`） | 模型使用 OpenViking 工具時未能完成回答，客戶端收到錯誤。 | 見[失敗處理](04-openviking-tools.md#failure-handling)。 |
 | 模型未返回回答（`hidden_reply_without_anchor`） | 模型在這次請求中使用了 OpenViking 工具，但沒有返回可用於繼續對話的內容。客戶端仍收到了回覆，但下一輪無法沿用這次工具呼叫的結果。 | 重試本次提問，或開始一段新對話。 |
 | 回覆未儲存（`capture_parse_failure`） | 流式回覆無法解析，這次請求沒有儲存這一輪，客戶端不受影響。 | 無需處理。客戶端在下一輪發回這條回覆時，它隨下一輪一起儲存。 |
+| 壓縮失敗（`compaction_failed`） | 對話已到壓縮時機，但壓縮失敗，或因最近一次失敗而跳過，通常傳送了完整歷史。 | 見[長對話超出上下文長度](#long-conversations-hit-the-context-limit)。 |
 | 金鑰未校驗（`revocation_check_unavailable`） | OpenViking 無法確認這把閘道器金鑰，請求在沒有檢查是否已吊銷的情況下照常處理。 | 檢查 OpenViking 是否可達、執行是否正常。 |
 
 ## Redis 不可用 {#redis-unavailable}
