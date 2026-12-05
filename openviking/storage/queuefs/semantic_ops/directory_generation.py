@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Mapping
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from openviking.concurrency import bounded_map
 from openviking.observability.log_safety import safe_uri_for_log
@@ -23,7 +23,8 @@ logger = get_logger(__name__)
 
 _OVERVIEW_TEMPLATES = Environment(
     loader=FileSystemLoader(BUILTIN_SEMANTIC_TEMPLATES_DIR),
-    autoescape=False,
+    # Markdown templates: escaping stays off for every file and string template.
+    autoescape=select_autoescape(enabled_extensions=(), default_for_string=False),
     auto_reload=False,
     undefined=StrictUndefined,
 )

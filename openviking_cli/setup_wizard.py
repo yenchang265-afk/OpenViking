@@ -1084,7 +1084,8 @@ def _vlm_option_index_for(current: dict[str, Any]) -> int:
     if provider == "litellm" and model.startswith("ollama/"):
         return _WIZARD_VLM_OLLAMA_CHOICE
     if provider == "openai":
-        return 1 if "api.openai.com" in api_base else _WIZARD_VLM_CUSTOM_CHOICE
+        host = urlsplit(api_base if "://" in api_base else f"//{api_base}").hostname
+        return 1 if host == "api.openai.com" else _WIZARD_VLM_CUSTOM_CHOICE
     return 1
 
 
@@ -1601,9 +1602,7 @@ def _wizard_two_step() -> tuple[dict[str, Any] | None | object, bool | None]:
         reuse_key = None
         if isinstance(dense, dict) and dense.get("api_key"):
             reuse_key = (dense["provider"], dense["api_key"])
-        vlm_config, vlm_ollama = _prompt_cloud_vlm(
-            reuse_key=reuse_key, allow_back=True
-        )
+        vlm_config, vlm_ollama = _prompt_cloud_vlm(reuse_key=reuse_key, allow_back=True)
         if vlm_config is _GO_BACK:
             continue  # back to Step 1
         if vlm_config is None:
