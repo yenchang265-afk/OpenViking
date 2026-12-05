@@ -343,6 +343,9 @@ def test_agfs_s3_tiered_storage_settings_are_forwarded_to_ragfs_plugin_config():
             "enabled": True,
             "backend": "mysql",
             "small_threshold_bytes": 2 * 1024 * 1024,
+            "inline_names": [".abstract.md", ".overview.md"],
+            "inline_names_max_bytes": 64 * 1024,
+            "inline_existing": True,
             "import_existing": True,
             "gc_interval_secs": 600,
             "gc_min_age_secs": 120,
@@ -361,6 +364,9 @@ def test_agfs_s3_tiered_storage_settings_are_forwarded_to_ragfs_plugin_config():
     assert plugin_config["tiered_gc_interval_secs"] == 600
     assert plugin_config["tiered_gc_min_age_secs"] == 120
     assert plugin_config["tiered_small_threshold_bytes"] == 2 * 1024 * 1024
+    assert plugin_config["tiered_inline_names"] == [".abstract.md", ".overview.md"]
+    assert plugin_config["tiered_inline_names_max_bytes"] == 64 * 1024
+    assert plugin_config["tiered_inline_existing"] is True
     assert plugin_config["tiered_backend"] == "mysql"
     assert plugin_config["tiered_dsn_env"] == "OV_MYSQL_DSN"
     assert plugin_config["tiered_table"] == "tenant_a_entries"
@@ -383,11 +389,29 @@ def test_agfs_s3_tiered_storage_settings_are_forwarded_to_ragfs_plugin_config():
         # Engine settings belong in the backend's sub-block.
         {"enabled": True, "dsn_env": "X"},
         {"enabled": True, "mysql": {"dns_env": "X"}},
+        {"enabled": True, "inline_names": ["a/b"]},
+        {"enabled": True, "inline_names": [""]},
+        {"enabled": True, "inline_names_max_bytes": 0},
+        {"enabled": True, "inline_names_max_bytes": 8 * 1024 * 1024 + 1},
     ],
 )
 def test_agfs_tiered_storage_rejects_invalid_values(tiered):
     with pytest.raises(ValueError):
         AGFSConfig(path="/tmp/ov-test", backend="s3", s3=_s3_config(), tiered=tiered)
+
+
+def test_agfs_tiered_inline_names_use_ragfs_defaults_unless_set():
+    def params(tiered):
+        config = AGFSConfig(path="/tmp/ov-test", backend="s3", s3=_s3_config(), tiered=tiered)
+        return _generate_plugin_config(config, Path("/tmp/ov-test"))["s3fs"]["config"]
+
+    unset = params({"enabled": True})
+    off = params({"enabled": True, "inline_names": []})
+
+    assert "tiered_inline_names" not in unset
+    assert "tiered_inline_names_max_bytes" not in unset
+    assert "tiered_inline_existing" not in unset
+    assert off["tiered_inline_names"] == []  # an empty list turns it off
 
 
 def test_agfs_tiered_storage_requires_the_s3_backend():

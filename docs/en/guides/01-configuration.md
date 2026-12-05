@@ -1940,10 +1940,10 @@ Supports S3 storage in VirtualHostStyle mode, such as TOS.
 
 Object stores pay a fixed cost per object. In MinIO, every object writes metadata on each drive of its erasure set, so many tiny objects cause inode pressure, slow listings and long heal times. Operators often ask for a minimum object size such as 1 MiB. Users, though, upload small files all the time (code, glossaries, domain notes), and OpenViking itself writes small `.abstract.md`, `.overview.md`, `.meta.json` and `.relations.json` files in every directory.
 
-With `storage.agfs.tiered.enabled`, RAGFS keeps every file smaller than `small_threshold_bytes` **and the path index** in a SQL tier store, and writes only larger files to S3. Users can still upload files of any size, and the bucket never receives an object smaller than the threshold. `tiered` sits next to `s3` under `storage.agfs`, because it is a layer over the S3 backend rather than an S3 setting. It requires `storage.agfs.backend: "s3"`.
+With `storage.agfs.tiered.enabled`, RAGFS keeps every file smaller than `small_threshold_bytes` **and the path index** in a SQL tier store, and writes only larger files to S3. Users can still upload files of any size, and the bucket never receives an object smaller than the threshold. The summaries and metadata files that OpenViking writes into every directory, session and archive (`inline_names`) also stay in the tier store when they are larger than the threshold, up to `inline_names_max_bytes`. With a low threshold they would otherwise become two or more objects per directory. A file written as an S3 blob before it was named in `inline_names` moves into the tier store the next time it is rewritten, or at once with `inline_existing`. `tiered` sits next to `s3` under `storage.agfs`, because it is a layer over the S3 backend rather than an S3 setting. It requires `storage.agfs.backend: "s3"`.
 
 ```
-CachedFileSystem (Redis, optional) → TieredFileSystem → { MySQL: index + files < 1 MiB | S3: files ≥ 1 MiB }
+CachedFileSystem (Redis, optional) → TieredFileSystem → { MySQL: index + files < 1 MiB + inline_names files | S3: other files ≥ 1 MiB }
 ```
 
 `storage.agfs.tiered`:
@@ -1953,6 +1953,9 @@ CachedFileSystem (Redis, optional) → TieredFileSystem → { MySQL: index + fil
 | `enabled` | bool | Turn tiering on for the S3 mount | `false` |
 | `backend` | str | Tier store engine. Only `mysql` today (MySQL 8+ or MariaDB 10.6+, same protocol and SQL) | `"mysql"` |
 | `small_threshold_bytes` | int | Files smaller than this stay in the tier store (max 8 MiB) | unset (1 MiB) |
+| `inline_names` | list[str] | File names that stay in the tier store at any size up to `inline_names_max_bytes`, whatever the threshold. `[]` turns it off | unset (`.abstract.md`, `.overview.md`, `.relations.json`, `.meta.json`) |
+| `inline_names_max_bytes` | int | Size cap for `inline_names`; larger files go to S3 (max 8 MiB) | unset (256 KiB) |
+| `inline_existing` | bool | After startup, move files written as S3 blobs before their name was in `inline_names` into the tier store, in the background (failures are logged and the file stays a blob). Walks the whole index; turn it off once done | `false` |
 | `import_existing` | bool | At startup, index objects the bucket held before tiering (see below) | `false` |
 | `gc_interval_secs` | int | How often unreferenced S3 blobs left by crashes are collected; `0` disables. A blob is deleted only when two consecutive runs both find it unreferenced | unset (3600) |
 | `gc_min_age_secs` | int | Only delete unreferenced blobs older than this (≥ 60) | unset (3600) |

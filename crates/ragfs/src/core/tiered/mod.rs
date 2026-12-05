@@ -14,6 +14,9 @@
 //! | `tiered_enabled` | `false` | wrap the mount |
 //! | `tiered_backend` | `mysql` | small-file store engine (only `mysql`: MySQL 8+ or MariaDB) |
 //! | `tiered_small_threshold_bytes` | 1 MiB | files below this stay inline |
+//! | `tiered_inline_names` | `.abstract.md`, `.overview.md`, `.relations.json`, `.meta.json` | file names kept inline at any size up to the cap below; `[]` turns it off |
+//! | `tiered_inline_names_max_bytes` | 256 KiB | size cap for `tiered_inline_names` |
+//! | `tiered_inline_existing` | `false` | after mount, move blob files matching `tiered_inline_names` into the store in the background |
 //! | `tiered_dsn` | unset | resolved shared connection supplied by the application binding |
 //! | `tiered_dsn_env` | `RAGFS_TIERED_DSN` | env var holding `mysql://user:pass@host:3306/db` |
 //! | `tiered_table` | `agfs_entries` | index table name |
@@ -49,6 +52,16 @@ const MIB: i64 = 1024 * 1024;
 pub const DEFAULT_SMALL_THRESHOLD_BYTES: u64 = MIB as u64;
 /// Largest inline threshold; keeps rows well under MySQL's `max_allowed_packet`.
 pub const MAX_SMALL_THRESHOLD_BYTES: u64 = 8 * MIB as u64;
+/// Small files the platform writes next to content in every directory, session
+/// and archive, kept inline by default.
+pub const DEFAULT_INLINE_NAMES: [&str; 4] = [
+    ".abstract.md",
+    ".overview.md",
+    ".relations.json",
+    ".meta.json",
+];
+/// Default size cap for files kept inline by name.
+pub const DEFAULT_INLINE_NAMES_MAX_BYTES: u64 = 256 * 1024;
 /// Default env var holding the store DSN.
 pub const DEFAULT_DSN_ENV: &str = "RAGFS_TIERED_DSN";
 /// Default index table name.
@@ -102,6 +115,12 @@ pub struct TieredSettings {
     pub backend: TieredBackend,
     /// Files smaller than this many bytes stay inline.
     pub small_threshold_bytes: u64,
+    /// File names kept inline at any size up to `inline_names_max_bytes`.
+    pub inline_names: Vec<String>,
+    /// Size cap for `inline_names`.
+    pub inline_names_max_bytes: u64,
+    /// Move blob files matching `inline_names` into the store at mount.
+    pub inline_existing: bool,
     /// Resolved shared connection supplied by the application binding.
     pub dsn: Option<TieredDsn>,
     /// Legacy env var used when no resolved shared connection was supplied.
@@ -169,9 +188,27 @@ impl TieredSettings {
             )));
         }
         let backend = TieredBackend::parse(&string_param(params, "tiered_backend", "mysql")?)?;
+        let inline_names = if params.contains_key("tiered_inline_names") {
+            name_list_param(params, "tiered_inline_names")?
+        } else {
+            DEFAULT_INLINE_NAMES
+                .iter()
+                .map(|name| name.to_string())
+                .collect()
+        };
+        let inline_names_max_bytes = int_param(
+            params,
+            "tiered_inline_names_max_bytes",
+            DEFAULT_INLINE_NAMES_MAX_BYTES as i64,
+            1,
+            MAX_SMALL_THRESHOLD_BYTES as i64,
+        )? as u64;
         Ok(Some(Self {
             backend,
             small_threshold_bytes: threshold as u64,
+            inline_names,
+            inline_names_max_bytes,
+            inline_existing: bool_param(params, "tiered_inline_existing")?,
             dsn,
             dsn_env,
             table,
@@ -203,6 +240,10 @@ fn name_list_param(params: &HashMap<String, ConfigValue>, key: &str) -> Result<V
     let Some(value) = params.get(key) else {
         return Ok(Vec::new());
     };
+    // The Python binding sends an empty list as JSON: it has no element type.
+    if matches!(value, ConfigValue::Json(serde_json::Value::Array(items)) if items.is_empty()) {
+        return Ok(Vec::new());
+    }
     let names = value
         .as_string_list()
         .ok_or_else(|| Error::config(format!("{} must be a list of strings", key)))?;
@@ -311,6 +352,7 @@ pub async fn maybe_wrap(
     // MountableFS rejects tiering on multi-write (backups) mounts before this point.
     let store = connect_store(&settings).await?;
     let tiered = TieredFileSystem::new(store, Arc::from(raw), settings.small_threshold_bytes)
+        .with_inline_names(settings.inline_names, settings.inline_names_max_bytes)
         .with_import_exclude(settings.import_exclude);
     if tiered.has_blobs_without_index().await? {
         let dsn_source = if settings.dsn.is_some() {
@@ -335,6 +377,10 @@ pub async fn maybe_wrap(
              set tiered_import_existing=true once to index them",
             config.mount_path
         )));
+    }
+    if settings.inline_existing {
+        info!(mount = %config.mount_path, "tiered: moving named blob files inline in the background");
+        tiered.spawn_inline_named_blobs();
     }
     if let Some(interval) = settings.gc_interval {
         tiered.spawn_orphan_gc(interval, settings.gc_min_age);

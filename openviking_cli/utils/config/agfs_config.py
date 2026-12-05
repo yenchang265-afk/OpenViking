@@ -90,6 +90,22 @@ class TieredStorageConfig(BaseModel):
         "Unset uses the ragfs default (1 MiB).",
     )
 
+    inline_names: Optional[List[str]] = Field(
+        default=None,
+        description="File names kept in the tier store at any size up to "
+        "inline_names_max_bytes, such as the .abstract.md / .overview.md summaries every "
+        "directory carries. Unset uses the ragfs default (.abstract.md, .overview.md, "
+        ".relations.json, .meta.json); an empty list turns it off.",
+    )
+
+    inline_names_max_bytes: Optional[int] = Field(
+        default=None,
+        gt=0,
+        le=8 * 1024 * 1024,
+        description="Size cap for inline_names; larger files go to S3. "
+        "Unset uses the ragfs default (256 KiB).",
+    )
+
     gc_interval_secs: Optional[int] = Field(
         default=None,
         ge=0,
@@ -113,10 +129,26 @@ class TieredStorageConfig(BaseModel):
         "re-run; turn it off once migration is done, since every startup lists the whole bucket.",
     )
 
+    inline_existing: bool = Field(
+        default=False,
+        description="After startup, move files written as S3 blobs before their name was in "
+        "inline_names into the tier store, in the background. Walks the whole index; turn it "
+        "off once done.",
+    )
+
     mysql: TieredMySQLConfig = Field(
         default_factory=TieredMySQLConfig,
         description="Settings for backend 'mysql'.",
     )
+
+    @model_validator(mode="after")
+    def _check_inline_names(self) -> "TieredStorageConfig":
+        for name in self.inline_names or ():
+            if not name or "/" in name:
+                raise ValueError(
+                    f"storage.agfs.tiered.inline_names entries must be file names, got {name!r}"
+                )
+        return self
 
 
 class S3Config(BaseModel):

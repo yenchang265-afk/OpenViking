@@ -1878,10 +1878,10 @@ Python 的 `cache_runtime()` 僅能取得由這些消費者建立的 Runtime；
 
 物件儲存對每個物件都有固定成本。MinIO 的每個物件都會在其 erasure set 的每顆磁碟寫入中繼資料，大量小物件會造成 inode 壓力、列表變慢、修復（heal）時間變長，因此維運團隊常要求物件至少 1 MiB。但使用者經常上傳小檔（程式碼、詞彙表、領域筆記），OpenViking 本身也會在每個目錄寫入很小的 `.abstract.md`、`.overview.md`、`.meta.json`、`.relations.json`。
 
-啟用 `storage.agfs.tiered.enabled` 後，RAGFS 會把所有小於 `small_threshold_bytes` 的檔案**以及路徑索引**存進 SQL 分層儲存，只有較大的檔案才寫入 S3。使用者仍可上傳任意大小的檔案，而 bucket 永遠不會收到小於門檻的物件。`tiered` 與 `s3` 同層，放在 `storage.agfs` 底下，因為它是疊在 S3 後端之上的一層，而不是 S3 的設定；它需要 `storage.agfs.backend: "s3"`。
+啟用 `storage.agfs.tiered.enabled` 後，RAGFS 會把所有小於 `small_threshold_bytes` 的檔案**以及路徑索引**存進 SQL 分層儲存，只有較大的檔案才寫入 S3。使用者仍可上傳任意大小的檔案，而 bucket 永遠不會收到小於門檻的物件。OpenViking 在每個目錄、session 與 archive 寫入的摘要與中繼資料檔（`inline_names`）即使大於門檻，只要不超過 `inline_names_max_bytes` 也會留在分層儲存；否則門檻設得很低時，每個目錄會多出兩個以上的物件。在加入 `inline_names` 之前就以 S3 blob 寫入的檔案，會在下次重寫時移進分層儲存，或透過 `inline_existing` 立即搬移。`tiered` 與 `s3` 同層，放在 `storage.agfs` 底下，因為它是疊在 S3 後端之上的一層，而不是 S3 的設定；它需要 `storage.agfs.backend: "s3"`。
 
 ```
-CachedFileSystem（Redis，可選）→ TieredFileSystem → { MySQL：索引 + 小於 1 MiB 的檔案 | S3：≥ 1 MiB 的檔案 }
+CachedFileSystem（Redis，可選）→ TieredFileSystem → { MySQL：索引 + 小於 1 MiB 的檔案 + inline_names 檔案 | S3：其餘 ≥ 1 MiB 的檔案 }
 ```
 
 `storage.agfs.tiered`：
@@ -1891,6 +1891,9 @@ CachedFileSystem（Redis，可選）→ TieredFileSystem → { MySQL：索引 + 
 | `enabled` | bool | 為 S3 掛載啟用分層 | `false` |
 | `backend` | str | 分層儲存引擎。目前只有 `mysql`（MySQL 8+ 或 MariaDB 10.6+，協定與 SQL 相同） | `"mysql"` |
 | `small_threshold_bytes` | int | 小於此大小的檔案留在分層儲存（上限 8 MiB） | 未設定（1 MiB） |
+| `inline_names` | list[str] | 不論門檻，只要不超過 `inline_names_max_bytes` 就留在分層儲存的檔名。`[]` 表示關閉 | 未設定（`.abstract.md`、`.overview.md`、`.relations.json`、`.meta.json`） |
+| `inline_names_max_bytes` | int | `inline_names` 的大小上限；超過的檔案寫入 S3（上限 8 MiB） | 未設定（256 KiB） |
+| `inline_existing` | bool | 啟動後在背景把加入 `inline_names` 之前就以 S3 blob 寫入的檔案移進分層儲存（失敗會記錄在 log，檔案維持為 blob）。會走過整個索引，完成後請關閉 | `false` |
 | `import_existing` | bool | 啟動時為分層前就存在於 bucket 的物件建立索引（見下文） | `false` |
 | `gc_interval_secs` | int | 定期清理當機留下、沒被引用的 S3 blob 的間隔；`0` 表示關閉。blob 必須連續兩次清理都沒被引用才會刪除 | 未設定（3600） |
 | `gc_min_age_secs` | int | 只刪除沒被引用且早於此時間的 blob（≥ 60） | 未設定（3600） |
