@@ -1287,3 +1287,280 @@ async fn mount_fails_loudly_when_dsn_env_is_unset() {
         "no silent untiered fallback"
     );
 }
+
+// -- inline names --------------------------------------------------------------
+
+const INLINE_MAX: u64 = THRESHOLD * 4;
+
+fn setup_inline_names() -> (TieredFileSystem, Arc<MemoryTierStore>, Arc<MemFileSystem>) {
+    let (fs, store, blobs) = setup();
+    let fs = fs.with_inline_names(
+        vec![".abstract.md".into(), ".overview.md".into()],
+        INLINE_MAX,
+    );
+    (fs, store, blobs)
+}
+
+#[tokio::test]
+async fn named_files_stay_inline_above_the_threshold_up_to_their_cap() {
+    let (fs, store, blobs) = setup_inline_names();
+    let capped = vec![b's'; INLINE_MAX as usize];
+    let too_big = vec![b's'; INLINE_MAX as usize + 1];
+
+    fs.write("/docs/.abstract.md", &large(), 0, WriteFlag::Create)
+        .await
+        .unwrap();
+    fs.write("/docs/.overview.md", &capped, 0, WriteFlag::Create)
+        .await
+        .unwrap();
+    fs.write("/docs/other.md", &large(), 0, WriteFlag::Create)
+        .await
+        .unwrap();
+    fs.write("/big/.overview.md", &too_big, 0, WriteFlag::Create)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        location(&store, "/docs/.abstract.md").await,
+        Location::Inline
+    );
+    assert_eq!(
+        location(&store, "/docs/.overview.md").await,
+        Location::Inline
+    );
+    assert!(matches!(
+        location(&store, "/docs/other.md").await,
+        Location::Blob(_)
+    ));
+    assert!(matches!(
+        location(&store, "/big/.overview.md").await,
+        Location::Blob(_)
+    ));
+    assert_eq!(blob_keys(&blobs).await.len(), 2);
+    assert_eq!(fs.read("/docs/.abstract.md", 0, 0).await.unwrap(), large());
+    assert_eq!(
+        fs.stat("/docs/.overview.md").await.unwrap().size,
+        INLINE_MAX
+    );
+}
+
+#[tokio::test]
+async fn rewriting_a_named_blob_file_moves_it_inline_and_frees_the_blob() {
+    // Written before the setting existed: a blob.
+    let (plain, store, blobs) = setup();
+    plain
+        .write("/docs/.abstract.md", &large(), 0, WriteFlag::Create)
+        .await
+        .unwrap();
+    assert_eq!(blob_keys(&blobs).await.len(), 1);
+    let fs = TieredFileSystem::new(store.clone(), blobs.clone(), THRESHOLD)
+        .with_inline_names(vec![".abstract.md".into()], INLINE_MAX);
+
+    fs.write("/docs/.abstract.md", &large(), 0, WriteFlag::Truncate)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        location(&store, "/docs/.abstract.md").await,
+        Location::Inline
+    );
+    assert!(blob_keys(&blobs).await.is_empty());
+}
+
+#[tokio::test]
+async fn named_files_stay_inline_through_every_write_path() {
+    let (fs, store, _blobs) = setup_inline_names();
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("summary.md");
+    tokio::fs::write(&local, large()).await.unwrap();
+
+    fs.write_from_path("/a/.abstract.md", &local, WriteFlag::Create)
+        .await
+        .unwrap();
+    fs.write("/b/.overview.md", &small(), 0, WriteFlag::Create)
+        .await
+        .unwrap();
+    assert!(fs
+        .compare_and_write("/b/.overview.md", &small(), &large())
+        .await
+        .unwrap());
+
+    assert_eq!(location(&store, "/a/.abstract.md").await, Location::Inline);
+    assert_eq!(location(&store, "/b/.overview.md").await, Location::Inline);
+    assert_eq!(fs.read("/b/.overview.md", 0, 0).await.unwrap(), large());
+}
+
+#[tokio::test]
+async fn import_keeps_named_files_inline() {
+    let (fs, store, blobs) = setup_inline_names();
+    blobs.mkdir("/docs", 0o755).await.unwrap();
+    blobs
+        .write("/docs/.abstract.md", &large(), 0, WriteFlag::Create)
+        .await
+        .unwrap();
+
+    let stats = fs.import_untiered().await.unwrap();
+
+    assert_eq!(stats.inlined, 1);
+    assert_eq!(
+        location(&store, "/docs/.abstract.md").await,
+        Location::Inline
+    );
+    assert!(blob_keys(&blobs).await.is_empty());
+}
+
+#[test]
+fn settings_parse_inline_names() {
+    let on = params(&[("tiered_enabled", ConfigValue::Bool(true))]);
+    let defaults = TieredSettings::from_params(&on).unwrap().unwrap();
+    assert_eq!(
+        defaults.inline_names,
+        vec![
+            ".abstract.md",
+            ".overview.md",
+            ".relations.json",
+            ".meta.json"
+        ]
+    );
+    assert_eq!(
+        defaults.inline_names_max_bytes,
+        DEFAULT_INLINE_NAMES_MAX_BYTES
+    );
+
+    let custom = params(&[
+        ("tiered_enabled", ConfigValue::Bool(true)),
+        ("tiered_inline_names", ConfigValue::StringList(Vec::new())),
+        ("tiered_inline_names_max_bytes", ConfigValue::Int(4096)),
+    ]);
+    let custom = TieredSettings::from_params(&custom).unwrap().unwrap();
+    assert!(custom.inline_names.is_empty(), "an empty list turns it off");
+    assert_eq!(custom.inline_names_max_bytes, 4096);
+    // The Python binding sends an empty list as JSON.
+    let from_python = params(&[
+        ("tiered_enabled", ConfigValue::Bool(true)),
+        (
+            "tiered_inline_names",
+            ConfigValue::Json(serde_json::json!([])),
+        ),
+    ]);
+    let from_python = TieredSettings::from_params(&from_python).unwrap().unwrap();
+    assert!(from_python.inline_names.is_empty());
+
+    for (key, value) in [
+        (
+            "tiered_inline_names",
+            ConfigValue::StringList(vec!["a/b".into()]),
+        ),
+        (
+            "tiered_inline_names",
+            ConfigValue::String(".abstract.md".into()),
+        ),
+        ("tiered_inline_names_max_bytes", ConfigValue::Int(0)),
+        (
+            "tiered_inline_names_max_bytes",
+            ConfigValue::Int(MAX_SMALL_THRESHOLD_BYTES as i64 + 1),
+        ),
+    ] {
+        let mut map = params(&[("tiered_enabled", ConfigValue::Bool(true))]);
+        map.insert(key.to_string(), value);
+        assert!(TieredSettings::from_params(&map).is_err(), "{key}");
+    }
+}
+
+#[tokio::test]
+async fn existing_named_blobs_move_inline_on_request() {
+    let (plain, store, blobs) = setup();
+    for path in ["/a/.abstract.md", "/a/b/.overview.md", "/a/data.bin"] {
+        plain
+            .write(path, &large(), 0, WriteFlag::Create)
+            .await
+            .unwrap();
+    }
+    let too_big = vec![b's'; INLINE_MAX as usize + 1];
+    plain
+        .write("/a/c/.abstract.md", &too_big, 0, WriteFlag::Create)
+        .await
+        .unwrap();
+    assert_eq!(blob_keys(&blobs).await.len(), 4);
+    let written = store
+        .get("/a/.abstract.md")
+        .await
+        .unwrap()
+        .unwrap()
+        .mod_time;
+    let fs = TieredFileSystem::new(store.clone(), blobs.clone(), THRESHOLD).with_inline_names(
+        vec![".abstract.md".into(), ".overview.md".into()],
+        INLINE_MAX,
+    );
+
+    assert_eq!(fs.inline_named_blobs().await.unwrap(), 2);
+    assert_eq!(fs.inline_named_blobs().await.unwrap(), 0, "idempotent");
+
+    assert_eq!(location(&store, "/a/.abstract.md").await, Location::Inline);
+    assert_eq!(
+        location(&store, "/a/b/.overview.md").await,
+        Location::Inline
+    );
+    assert!(matches!(
+        location(&store, "/a/data.bin").await,
+        Location::Blob(_)
+    ));
+    assert!(matches!(
+        location(&store, "/a/c/.abstract.md").await,
+        Location::Blob(_)
+    ));
+    assert_eq!(blob_keys(&blobs).await.len(), 2);
+    assert_eq!(fs.read("/a/b/.overview.md", 0, 0).await.unwrap(), large());
+    let moved = store.get("/a/.abstract.md").await.unwrap().unwrap();
+    assert_eq!(moved.mod_time, written, "content did not change");
+}
+
+#[tokio::test]
+async fn named_files_written_from_a_path_with_a_trailing_slash_stay_inline() {
+    let (fs, store, _blobs) = setup_inline_names();
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("summary.md");
+    tokio::fs::write(&local, large()).await.unwrap();
+
+    fs.write_from_path("/a/.abstract.md/", &local, WriteFlag::Create)
+        .await
+        .unwrap();
+
+    assert_eq!(location(&store, "/a/.abstract.md").await, Location::Inline);
+}
+
+#[tokio::test]
+async fn moving_named_blobs_inline_in_the_background_finishes() {
+    let (plain, store, blobs) = setup();
+    plain
+        .write("/a/.abstract.md", &large(), 0, WriteFlag::Create)
+        .await
+        .unwrap();
+    let fs = TieredFileSystem::new(store.clone(), blobs.clone(), THRESHOLD)
+        .with_inline_names(vec![".abstract.md".into()], INLINE_MAX);
+
+    fs.spawn_inline_named_blobs().await.unwrap();
+
+    assert_eq!(location(&store, "/a/.abstract.md").await, Location::Inline);
+}
+
+#[test]
+fn settings_parse_inline_existing() {
+    let on = params(&[("tiered_enabled", ConfigValue::Bool(true))]);
+    assert!(
+        !TieredSettings::from_params(&on)
+            .unwrap()
+            .unwrap()
+            .inline_existing
+    );
+    let migrate = params(&[
+        ("tiered_enabled", ConfigValue::Bool(true)),
+        ("tiered_inline_existing", ConfigValue::Bool(true)),
+    ]);
+    assert!(
+        TieredSettings::from_params(&migrate)
+            .unwrap()
+            .unwrap()
+            .inline_existing
+    );
+}

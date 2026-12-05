@@ -50,11 +50,14 @@ pub struct ImportStats {
 type GcSuspects = std::sync::Mutex<HashSet<String>>;
 
 /// A `FileSystem` that keeps small files in a [`TierStore`] and large files in
-/// a blob backend.
+/// a blob backend. Clones share the store, the backend and the GC state.
+#[derive(Clone)]
 pub struct TieredFileSystem {
     store: Arc<dyn TierStore>,
     blobs: Arc<dyn FileSystem>,
     threshold: u64,
+    inline_names: HashSet<String>,
+    inline_names_max_bytes: u64,
     import_exclude: Vec<String>,
     gc_suspects: Arc<GcSuspects>,
 }
@@ -66,8 +69,109 @@ impl TieredFileSystem {
             store,
             blobs,
             threshold,
+            inline_names: HashSet::new(),
+            inline_names_max_bytes: 0,
             import_exclude: Vec::new(),
             gc_suspects: Arc::new(GcSuspects::default()),
+        }
+    }
+
+    /// Also keep files with one of these names (such as the per-directory
+    /// `.abstract.md` / `.overview.md` summaries) inline while they hold at most
+    /// `max_bytes`, whatever the size threshold. Every directory carries them,
+    /// so as blobs they would dominate the object count.
+    pub fn with_inline_names(mut self, names: Vec<String>, max_bytes: u64) -> Self {
+        self.inline_names = names.into_iter().collect();
+        self.inline_names_max_bytes = max_bytes;
+        self
+    }
+
+    /// Whether a file of `size` bytes at `path` belongs in the store.
+    fn keeps_inline(&self, path: &str, size: u64) -> bool {
+        if size < self.threshold {
+            return true;
+        }
+        size <= self.inline_names_max_bytes
+            && path
+                .rsplit('/')
+                .next()
+                .is_some_and(|name| self.inline_names.contains(name))
+    }
+
+    /// Move files that were written as blobs before their name was in the
+    /// inline names (and fit its cap) into the store; returns how many moved.
+    ///
+    /// Walks the whole index, so run it once after changing the names (see
+    /// [`Self::spawn_inline_named_blobs`]). A file only moves while its row
+    /// still points at the blob that was read, so a concurrent writer wins; the
+    /// modification time is kept, since the content does not change. A file
+    /// that fails is logged and left as a blob.
+    pub async fn inline_named_blobs(&self) -> Result<usize> {
+        if self.inline_names.is_empty() {
+            return Ok(0);
+        }
+        let mut moved = 0;
+        let mut dirs = vec!["/".to_string()];
+        while let Some(dir) = dirs.pop() {
+            for entry in self.store.list_children(&dir).await? {
+                if entry.is_dir() {
+                    dirs.push(entry.path);
+                } else if entry.blob_key().is_some() && self.keeps_inline(&entry.path, entry.size) {
+                    match self.move_blob_inline(&entry).await {
+                        Ok(true) => moved += 1,
+                        Ok(false) => {}
+                        Err(error) => {
+                            warn!(path = %entry.path, %error, "tiered: could not move file inline")
+                        }
+                    }
+                }
+            }
+        }
+        Ok(moved)
+    }
+
+    /// Run [`Self::inline_named_blobs`] in the background, so mounting does not wait.
+    pub fn spawn_inline_named_blobs(&self) -> JoinHandle<()> {
+        let fs = self.clone();
+        tokio::spawn(async move {
+            let started = Instant::now();
+            match fs.inline_named_blobs().await {
+                Ok(moved) => info!(
+                    moved,
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    "tiered: moved named blob files inline"
+                ),
+                Err(error) => warn!(%error, "tiered: moving named blob files inline failed"),
+            }
+        })
+    }
+
+    /// Store one blob file's bytes inline, unless its row changed meanwhile.
+    async fn move_blob_inline(&self, entry: &TierEntry) -> Result<bool> {
+        let Some(key) = entry.blob_key() else {
+            return Ok(false);
+        };
+        let data = match self.blobs.read(key, 0, 0).await {
+            Ok(data) => data,
+            // Released by a concurrent overwrite or delete.
+            Err(Error::NotFound(_)) => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        let inline = TierEntry {
+            location: Location::Inline,
+            size: data.len() as u64,
+            ..entry.clone()
+        };
+        match self
+            .store
+            .compare_and_put(Expected::Blob(key), inline, Some(&data))
+            .await?
+        {
+            Some(previous) => {
+                self.release_blob(Some(&previous)).await;
+                Ok(true)
+            }
+            None => Ok(false),
         }
     }
 
@@ -267,7 +371,7 @@ impl TieredFileSystem {
             return Ok(());
         }
         let mode = if info.mode == 0 { 0o644 } else { info.mode };
-        if info.size < self.threshold {
+        if self.keeps_inline(path, info.size) {
             let data = match self.blobs.read(path, 0, 0).await {
                 Ok(data) => data,
                 // Inlined and removed by a concurrent import.
@@ -445,7 +549,7 @@ impl TieredFileSystem {
         put_mode: PutMode,
     ) -> Result<()> {
         let size = content.len() as u64;
-        if size < self.threshold {
+        if self.keeps_inline(path, size) {
             let entry = Self::file_entry(path, size, mode, Location::Inline);
             let previous = self.store.put_file(entry, Some(content), put_mode).await?;
             self.release_blob(previous.as_ref()).await;
@@ -755,12 +859,13 @@ impl FileSystem for TieredFileSystem {
     }
 
     async fn write_from_path(&self, path: &str, src: &Path, flags: WriteFlag) -> Result<u64> {
+        let path = &Self::normalize(path)?;
         let size = tokio::fs::metadata(src).await?.len();
         let streamable = matches!(
             flags,
             WriteFlag::Create | WriteFlag::CreateNew | WriteFlag::Truncate
         );
-        if size < self.threshold || !streamable {
+        if self.keeps_inline(path, size) || !streamable {
             let data = tokio::fs::read(src).await?;
             return self.write(path, &data, 0, flags).await;
         }
@@ -813,7 +918,7 @@ impl FileSystem for TieredFileSystem {
             return Ok(false);
         };
         let size = new_data.len() as u64;
-        let (new_entry, inline, new_key) = if size < self.threshold {
+        let (new_entry, inline, new_key) = if self.keeps_inline(&path, size) {
             let entry = Self::file_entry(&path, size, entry.mode, Location::Inline);
             (entry, Some(new_data), None)
         } else {

@@ -703,6 +703,8 @@ def _serialize_s3_plugin_params(s3_config: Any) -> Dict[str, Any]:
 # Engine-independent `storage.agfs.tiered` keys.
 _TIERED_KEYS = (
     "small_threshold_bytes",
+    "inline_names",
+    "inline_names_max_bytes",
     "gc_interval_secs",
     "gc_min_age_secs",
 )
@@ -738,6 +740,8 @@ def _serialize_tiered_params(tiered: Any) -> Dict[str, Any]:
             params[f"tiered_{key}"] = value
     if _get_config_value(tiered, "import_existing", False):
         params["tiered_import_existing"] = True
+    if _get_config_value(tiered, "inline_existing", False):
+        params["tiered_inline_existing"] = True
     return params
 
 
