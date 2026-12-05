@@ -510,11 +510,13 @@ class MemoryKernel:
         adapter = tool_protocol(request.protocol)
         if tools:
             # Assemble restores no reasoning here, and thinking resent as text stays text.
-            restores = not (
-                request.disabled or request.strip_replayed_thinking or request.thinking_as_text
-            )
             reason = tool_block_reason(
-                request.original, request.protocol, request.upstream, restores
+                request.original,
+                request.protocol,
+                request.upstream,
+                restores_reasoning=not (
+                    request.disabled or request.strip_replayed_thinking or request.thinking_as_text
+                ),
             )
             # Upstreams reject duplicate tool names, so an exact clash always skips.
             names = {t["function"]["name"] for t in tools}

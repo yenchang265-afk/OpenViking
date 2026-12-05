@@ -100,6 +100,8 @@ def open_stores(config: GatewayConfig, encryptor, stats=None):
     """Construct storage ports, the request-record file sink if any, and their cleanup."""
     close = contextlib.AsyncExitStack()
     settings = config.storage
+    # Set only when a Redis provider is configured; used under the same condition.
+    redis_store = backend = None
     if "redis" in (settings.kernel, settings.management):
         try:
             from . import redis_store

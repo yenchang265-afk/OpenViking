@@ -1,8 +1,20 @@
 name: OpenViking CodeQL config
 
-# py/unsafe-cyclic-import reports imports under `if TYPE_CHECKING:` as cycles.
-# Those imports never execute, and a module-level import graph of openviking/
-# that skips them has no cycles, so the query only produces false positives here.
+# Test and example code is not shipped in the server package. Its findings are
+# test idioms (asserts with side effects, fixture credentials) and upstream
+# example plugins, which repeat on every upstream sync.
+paths-ignore:
+  - tests/**
+  - "**/tests/**"
+  - examples/**
+
 query-filters:
+  # py/unsafe-cyclic-import reports imports under `if TYPE_CHECKING:` as cycles.
+  # Those imports never execute, and a module-level import graph of openviking/
+  # that skips them has no cycles, so the query only produces false positives here.
   - exclude:
       id: py/unsafe-cyclic-import
+  # Vector adapters deliberately call CollectionAdapter.__init__ directly to skip
+  # an intermediate backend's connection setup (e.g. pgvector over OpenGauss).
+  - exclude:
+      id: py/missing-call-to-init

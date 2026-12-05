@@ -1195,6 +1195,11 @@ def _prompt_cloud_vlm(
 
         break
 
+    # Every branch below assigns these or returns early.
+    vlm_provider: str | None = None
+    vlm_model: str | None = None
+    vlm_api_base: str | None = None
+    vlm_api_key: str | None = None
     if vlm_mode <= len(CLOUD_PROVIDERS):  # same order as CLOUD_PROVIDERS
         vlm_choice = CLOUD_PROVIDERS[vlm_mode - 1]
         print(f"\n  {_bold(f'{vlm_choice.label} VLM configuration')}")
