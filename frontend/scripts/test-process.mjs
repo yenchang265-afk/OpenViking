@@ -101,6 +101,8 @@ export function runFrontendTests(cwd, output, targets) {
     cwd,
     env: { ...process.env, NODE_ENV: 'test', OV_UI_TEST_HOOKS: output },
     // Full-suite runs need room for slower hosted runners; keep the watchdog.
-    timeout: 600_000,
+    // The ~2,000-test suite takes 430-500 s on a typical runner, and slow
+    // runners have crossed 600 s, so allow 15 minutes.
+    timeout: 900_000,
   }).completed;
 }
