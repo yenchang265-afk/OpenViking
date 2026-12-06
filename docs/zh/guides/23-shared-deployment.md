@@ -85,13 +85,18 @@ host／user／password／database／TLS 覆寫會被拒絕，以避免憑證混�
 ### MySQL 速率限制
 
 託管的 MySQL 執行個體通常會限制每秒交易數（TPS）和每秒語句數（RPS）。若要讓
-OpenViking 的負載維持在上限內，請在 `connections.mysql_rate_limit` 填入執行個體的上限：
+OpenViking 的負載維持在上限內，請在 `connections.mysql` 內的 `rate_limit` 填入執行個體的上限：
 
 ```json
 {
   "connections": {
-    "mysql": { "host": "mysql", "user": "openviking", "password": "...", "database": "openviking" },
-    "mysql_rate_limit": { "tps": 240, "rps": 3300, "replicas": 2 }
+    "mysql": {
+      "host": "mysql",
+      "user": "openviking",
+      "password": "...",
+      "database": "openviking",
+      "rate_limit": { "tps": 240, "rps": 3300, "replicas": 2 }
+    }
   }
 }
 ```

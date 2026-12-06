@@ -27,38 +27,6 @@ class MySQLTLSConfig(BaseModel):
         return self
 
 
-class MySQLConnectionConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
-
-    host: str = Field(default="127.0.0.1", min_length=1)
-    port: int = Field(default=3306, ge=1, le=65535)
-    user: str = Field(min_length=1)
-    password: str = Field(repr=False)
-    database: str = Field(min_length=1)
-    ssl: bool | MySQLTLSConfig | None = None
-
-    def params(self) -> dict[str, Any]:
-        return self.model_dump(exclude_none=True)
-
-    def tiered_dsn(self) -> str:
-        """Encode the same endpoint, credentials and TLS policy for native SQLx."""
-        host = self.host
-        if ":" in host and not host.startswith("["):
-            host = f"[{host}]"
-        query = {"ssl-mode": "DISABLED"}
-        if self.ssl is True:
-            query["ssl-mode"] = "VERIFY_IDENTITY"
-        elif isinstance(self.ssl, MySQLTLSConfig):
-            query["ssl-mode"] = "VERIFY_IDENTITY" if self.ssl.check_hostname else "VERIFY_CA"
-            for name in ("ca", "cert", "key"):
-                if value := getattr(self.ssl, name):
-                    query[f"ssl-{name}"] = value
-        return (
-            f"mysql://{quote(self.user, safe='')}:{quote(self.password, safe='')}"
-            f"@{host}:{self.port}/{quote(self.database, safe='')}?{urlencode(query)}"
-        )
-
-
 class MySQLRateLimitConfig(BaseModel):
     """Keep OpenViking's MySQL load within the instance's TPS/RPS limits.
 
@@ -87,6 +55,41 @@ class MySQLRateLimitConfig(BaseModel):
         if self.background_reserve < self.task_reserve:
             raise ValueError("background_reserve must be >= task_reserve")
         return self
+
+
+class MySQLConnectionConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    host: str = Field(default="127.0.0.1", min_length=1)
+    port: int = Field(default=3306, ge=1, le=65535)
+    user: str = Field(min_length=1)
+    password: str = Field(repr=False)
+    database: str = Field(min_length=1)
+    ssl: bool | MySQLTLSConfig | None = None
+    # Load policy for the instance, not a connection parameter: never copied
+    # into the per-store connections that inherit from this block.
+    rate_limit: MySQLRateLimitConfig | None = None
+
+    def params(self) -> dict[str, Any]:
+        return self.model_dump(exclude_none=True, exclude={"rate_limit"})
+
+    def tiered_dsn(self) -> str:
+        """Encode the same endpoint, credentials and TLS policy for native SQLx."""
+        host = self.host
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        query = {"ssl-mode": "DISABLED"}
+        if self.ssl is True:
+            query["ssl-mode"] = "VERIFY_IDENTITY"
+        elif isinstance(self.ssl, MySQLTLSConfig):
+            query["ssl-mode"] = "VERIFY_IDENTITY" if self.ssl.check_hostname else "VERIFY_CA"
+            for name in ("ca", "cert", "key"):
+                if value := getattr(self.ssl, name):
+                    query[f"ssl-{name}"] = value
+        return (
+            f"mysql://{quote(self.user, safe='')}:{quote(self.password, safe='')}"
+            f"@{host}:{self.port}/{quote(self.database, safe='')}?{urlencode(query)}"
+        )
 
 
 class ConnectionConfig(BaseModel):
@@ -147,7 +150,6 @@ class ConnectionsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     mysql: MySQLConnectionConfig | None = Field(default=None, repr=False)
-    mysql_rate_limit: MySQLRateLimitConfig | None = None
     redis: RedisConnectionConfig | None = Field(default=None, repr=False)
     s3: S3ConnectionConfig | None = Field(default=None, repr=False)
     elasticsearch: ElasticsearchConnectionConfig | None = Field(default=None, repr=False)

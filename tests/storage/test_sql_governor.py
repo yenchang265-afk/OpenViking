@@ -171,15 +171,24 @@ def test_limits_from_config_splits_the_instance_budget():
 
 
 def test_config_validation():
-    connections = ConnectionsConfig.model_validate({"mysql_rate_limit": {"tps": 240, "rps": 3300}})
-    assert connections.mysql_rate_limit is not None
-    assert connections.mysql_rate_limit.replicas == 1
+    mysql = {"user": "ov", "password": "secret", "database": "ov"}
+    connections = ConnectionsConfig.model_validate(
+        {"mysql": {**mysql, "rate_limit": {"tps": 240, "rps": 3300}}}
+    )
+    assert connections.mysql is not None and connections.mysql.rate_limit is not None
+    assert connections.mysql.rate_limit.replicas == 1
+    # The limit is instance policy, not a connection parameter stores inherit.
+    assert "rate_limit" not in connections.mysql.params()
     with pytest.raises(ValidationError):
         MySQLRateLimitConfig(tps=240, rps=3300, task_reserve=0.5, background_reserve=0.2)
     with pytest.raises(ValidationError):
         MySQLRateLimitConfig(tps=0, rps=3300)
     with pytest.raises(ValidationError):
-        ConnectionsConfig.model_validate({"mysql_rate_limit": {"tps": 1, "rps": 1, "x": 1}})
+        ConnectionsConfig.model_validate(
+            {"mysql": {**mysql, "rate_limit": {"tps": 1, "rps": 1, "x": 1}}}
+        )
+    with pytest.raises(ValidationError):
+        ConnectionsConfig.model_validate({"mysql_rate_limit": {"tps": 240, "rps": 3300}})
 
 
 class _Registry:

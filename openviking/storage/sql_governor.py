@@ -10,7 +10,7 @@ Every relational store engine is instrumented through SQLAlchemy engine events:
   receives them as statements, but never waited on or refused
 
 Counters are always kept (they feed the metrics collector). Limiting is off
-unless ``connections.mysql_rate_limit`` is configured, and only applies to
+unless ``connections.mysql.rate_limit`` is configured, and only applies to
 MySQL engines. The budget is the instance limit times ``headroom`` divided by
 ``replicas``: each process enforces its share without coordination.
 
@@ -264,7 +264,7 @@ def _sleep(seconds: float) -> None:
 
 
 def limits_from_config(config: Any) -> Optional[GovernorLimits]:
-    """Translate ``connections.mysql_rate_limit`` into per-process limits."""
+    """Translate ``connections.mysql.rate_limit`` into per-process limits."""
     if config is None or not getattr(config, "enabled", False):
         return None
     share = config.headroom / config.replicas
@@ -302,7 +302,8 @@ def _configured_limits() -> Optional[GovernorLimits]:
         connections = getattr(get_openviking_config(), "connections", None)
     except Exception:  # noqa: BLE001 - no config means accounting only
         return None
-    limits = limits_from_config(getattr(connections, "mysql_rate_limit", None))
+    mysql = getattr(connections, "mysql", None)
+    limits = limits_from_config(getattr(mysql, "rate_limit", None))
     if limits is not None:
         logger.info(
             "MySQL rate limit enabled: %.1f TPS / %.1f RPS for this process",

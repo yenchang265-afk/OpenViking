@@ -130,13 +130,18 @@ hostname in both Python and native storage; custom CA/client certificates use
 
 Managed MySQL instances often cap transactions per second (TPS) and statements
 per second (RPS). To keep OpenViking within those caps, set
-`connections.mysql_rate_limit` to the instance limits:
+`rate_limit` inside `connections.mysql` to the instance limits:
 
 ```json
 {
   "connections": {
-    "mysql": { "host": "mysql", "user": "openviking", "password": "...", "database": "openviking" },
-    "mysql_rate_limit": { "tps": 240, "rps": 3300, "replicas": 2 }
+    "mysql": {
+      "host": "mysql",
+      "user": "openviking",
+      "password": "...",
+      "database": "openviking",
+      "rate_limit": { "tps": 240, "rps": 3300, "replicas": 2 }
+    }
   }
 }
 ```
