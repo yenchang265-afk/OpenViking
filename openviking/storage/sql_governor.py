@@ -149,7 +149,10 @@ class SQLGovernor:
 
     def install(self, engine: AsyncEngine, *, store: str, limited: Optional[bool] = None) -> None:
         """Instrument one store engine; limits apply to MySQL engines unless ``limited`` says."""
-        sync_engine = engine.sync_engine
+        sync_engine = getattr(engine, "sync_engine", None)
+        if sync_engine is None:
+            # Not a SQLAlchemy async engine (e.g. a test double): nothing to hook.
+            return
         if getattr(sync_engine, "_openviking_governor_store", None) is not None:
             return
         sync_engine._openviking_governor_store = store  # type: ignore[attr-defined]

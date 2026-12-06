@@ -82,6 +82,12 @@ async def test_install_is_idempotent(engine):
     assert governor.snapshot().stores["task"]["statements"] == 1
 
 
+def test_install_ignores_objects_that_are_not_engines():
+    governor = SQLGovernor()
+    governor.install(object(), store="watch")
+    assert governor.snapshot().stores == {}
+
+
 async def test_limits_only_apply_to_mysql_by_default(engine):
     governor = SQLGovernor(_limits(tps=1.0, auth_wait=0.0))
     governor.install(engine, store="account")  # sqlite: accounting only
