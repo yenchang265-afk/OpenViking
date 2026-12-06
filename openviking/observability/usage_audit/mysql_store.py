@@ -37,6 +37,7 @@ from openviking.storage.mysql_runtime import (
     mysql_runtime_store,
     wait_mysql_cleanup,
 )
+from openviking.storage.sql_governor import install_sql_governor
 from openviking_cli.utils.config.config_utils import normalize_service_name
 
 from .projection import project_events, safe_int
@@ -141,6 +142,7 @@ class MySQLUsageAuditStore:
         self._mysql_lease = True
         try:
             self._engine = create_async_engine(self._url, **self._options)
+            install_sql_governor(self._engine, store="usage_audit")
             async with self._engine.connect() as connection:
                 for table in (buckets, audit):
                     await connection.execute(select(table).limit(0))

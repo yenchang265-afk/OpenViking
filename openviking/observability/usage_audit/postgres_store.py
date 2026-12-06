@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from openviking.observability.events import ObservabilityEvent
 from openviking.storage.postgres_config import postgres_connection_options
+from openviking.storage.sql_governor import install_sql_governor
 from openviking.storage.sql_runtime import (
     get_shared_sql_runtime,
     sql_runtime_store,
@@ -120,6 +121,7 @@ class PostgresUsageAuditStore:
         engine = None
         try:
             engine = create_async_engine(self._url, **self._engine_options)
+            install_sql_governor(engine, store="usage_audit")
             async with engine.connect() as conn:
                 version = await conn.scalar(
                     select(self._tables["_schema_meta"].c.value).where(

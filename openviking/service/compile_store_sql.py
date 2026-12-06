@@ -28,6 +28,7 @@ from openviking.service.compile_targets import (
     validate_compile_name,
     validate_task_id,
 )
+from openviking.storage.sql_governor import install_sql_governor
 from openviking.storage.sql_runtime import (
     get_shared_sql_runtime,
     sql_runtime_store,
@@ -221,6 +222,7 @@ class SQLCompileStore:
 
         try:
             engine = create_async_engine(self._url, **self._engine_options)
+            install_sql_governor(engine, store="compile")
             await self._prepare_schema(engine)
             sessions = async_sessionmaker(engine, class_=SQLAsyncSession, expire_on_commit=False)
             async with sessions() as session:

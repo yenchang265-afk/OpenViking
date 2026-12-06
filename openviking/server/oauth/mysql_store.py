@@ -34,6 +34,7 @@ from openviking.storage.mysql_runtime import (
     mysql_runtime_store,
     wait_mysql_cleanup,
 )
+from openviking.storage.sql_governor import install_sql_governor
 from openviking_cli.utils.config.config_utils import normalize_service_name
 
 metadata = MetaData()
@@ -75,6 +76,7 @@ class MySQLOAuthStore:
         self._mysql_lease = True
         try:
             self._engine = create_async_engine(self._url, **self._options)
+            install_sql_governor(self._engine, store="oauth")
             async with self._engine.connect() as connection:
                 await connection.execute(select(records).limit(0))
         except BaseException:

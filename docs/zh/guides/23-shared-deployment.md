@@ -82,6 +82,51 @@ host／user／password／database／TLS 覆寫會被拒絕，以避免憑證混�
 憑證及主機名稱。自訂 CA／用戶端憑證可使用
 `ssl: {"ca": "/path/ca.pem", "cert": "/path/client.pem", "key": "/path/client.key"}`。
 
+### MySQL 速率限制
+
+託管的 MySQL 執行個體通常會限制每秒交易數（TPS）和每秒語句數（RPS）。若要讓
+OpenViking 的負載維持在上限內，請在 `connections.mysql` 內的 `rate_limit` 填入執行個體的上限：
+
+```json
+{
+  "connections": {
+    "mysql": {
+      "host": "mysql",
+      "user": "openviking",
+      "password": "...",
+      "database": "openviking",
+      "rate_limit": { "tps": 240, "rps": 3300, "replicas": 2 }
+    }
+  }
+}
+```
+
+每個伺服器程序各自執行 `上限 × headroom ÷ replicas` 的額度，彼此不協調，因此
+`replicas` 要設為共用這個執行個體的程序數。以上例和預設 `headroom` 0.8 計算，兩個副本
+各允許 96 TPS 和 1320 RPS。交易在開始時計算，所以唯讀交易（以 ROLLBACK 結束）也會計入；
+COMMIT 和 ROLLBACK 也算作語句。
+
+各 Store 依優先級分組，優先級低的先讓出額度：
+
+| 類別 | Store | 額度不足時 |
+|---|---|---|
+| auth | 帳戶、OAuth | 可用全部額度；最多等待 `auth_max_wait_seconds`（0.5），之後回傳 503 |
+| task | 任務、compile、watch | 保留 `task_reserve`（10%）給 auth；最多等待 `task_max_wait_seconds`（10，`null` 表示不限） |
+| background | 使用量／稽核 | 保留 `background_reserve`（30%）；需要多久就等多久 |
+
+其他欄位：`burst_seconds`（預設 1.0）決定每個桶的容量（`速率 × burst_seconds`）；
+`enabled: false` 會關閉限制但保留設定。沒有這個區塊時不做任何限流。
+
+不論是否啟用限制，所有關聯式 Store 都會在 Prometheus 指標中回報負載，並以 `store` 標記：
+
+- `openviking_sql_transactions_total`、`openviking_sql_statements_total`、
+  `openviking_sql_commits_total`、`openviking_sql_rollbacks_total`；
+- `openviking_sql_throttled_total`、`openviking_sql_throttled_seconds_total`、
+  `openviking_sql_rejected_total`；
+- gauge `openviking_sql_rate_limit{kind="tps"|"rps"}`：這個程序分到的額度（未啟用時為 0）。
+
+建議先用這些指標估算負載，再啟用限制。
+
 範例啟用依大小分層的 AGFS：小於 1 MiB 的檔案及路徑索引存於 MySQL，較大檔案存於 S3。
 Git 也預設使用分層 AGFS 後端。分層 AGFS 第一次掛載時會建立索引表。
 資料表名稱為選填，預設為 `agfs_entries`，Git 則為 `agfs_git_entries`；

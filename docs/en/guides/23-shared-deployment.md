@@ -126,6 +126,57 @@ settings must match on every replica. `ssl: true` verifies the certificate and
 hostname in both Python and native storage; custom CA/client certificates use
 `ssl: {"ca": "/path/ca.pem", "cert": "/path/client.pem", "key": "/path/client.key"}`.
 
+### MySQL rate limit
+
+Managed MySQL instances often cap transactions per second (TPS) and statements
+per second (RPS). To keep OpenViking within those caps, set
+`rate_limit` inside `connections.mysql` to the instance limits:
+
+```json
+{
+  "connections": {
+    "mysql": {
+      "host": "mysql",
+      "user": "openviking",
+      "password": "...",
+      "database": "openviking",
+      "rate_limit": { "tps": 240, "rps": 3300, "replicas": 2 }
+    }
+  }
+}
+```
+
+Each server process enforces `limit × headroom ÷ replicas` without coordinating
+with the others, so set `replicas` to the number of processes sharing the
+instance. With the example above and the default `headroom` of 0.8, each of the
+two replicas allows 96 TPS and 1320 RPS. A transaction is counted when it
+begins, so read-only transactions (which end in ROLLBACK) count too; COMMIT and
+ROLLBACK are also counted as statements.
+
+Stores are grouped by priority, and lower classes yield first:
+
+| Class | Stores | Behaviour when the budget is short |
+|---|---|---|
+| auth | account, OAuth | May use the whole budget; waits up to `auth_max_wait_seconds` (0.5), then fails with 503 |
+| task | task, compile, watch | Leaves `task_reserve` (10%) for auth; waits up to `task_max_wait_seconds` (10, `null` = no limit) |
+| background | usage/audit | Leaves `background_reserve` (30%); waits as long as needed |
+
+Other fields: `burst_seconds` (default 1.0) sizes each bucket as
+`rate × burst_seconds`, and `enabled: false` turns limiting off while keeping the
+block. Without the block nothing is throttled.
+
+Whether or not limiting is on, every relational store reports its load in the
+Prometheus metrics, labelled by `store`:
+
+- `openviking_sql_transactions_total`, `openviking_sql_statements_total`,
+  `openviking_sql_commits_total` and `openviking_sql_rollbacks_total`;
+- `openviking_sql_throttled_total`, `openviking_sql_throttled_seconds_total` and
+  `openviking_sql_rejected_total`;
+- the gauge `openviking_sql_rate_limit{kind="tps"|"rps"}`, which shows this
+  process's share (0 when limiting is off).
+
+Use these metrics to size the limits before enabling them.
+
 The example enables size-tiered AGFS storage: files smaller than 1 MiB and the
 path index live in MySQL; larger files live in S3. Git storage defaults to the tiered
 AGFS backend too. Tiered AGFS creates its index tables on first mount. Table names are optional: the

@@ -27,6 +27,36 @@ class MySQLTLSConfig(BaseModel):
         return self
 
 
+class MySQLRateLimitConfig(BaseModel):
+    """Keep OpenViking's MySQL load within the instance's TPS/RPS limits.
+
+    ``tps`` and ``rps`` are the limits of the whole MySQL instance. Each process
+    enforces ``limit * headroom / replicas`` without coordinating with others,
+    so set ``replicas`` to the number of server processes sharing the instance.
+    A transaction is counted when it begins, so read-only transactions (which
+    end in ROLLBACK) count as well.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = True
+    tps: float = Field(gt=0, description="Instance transactions-per-second limit")
+    rps: float = Field(gt=0, description="Instance statements-per-second limit")
+    replicas: int = Field(default=1, ge=1, description="Processes sharing the instance")
+    headroom: float = Field(default=0.8, gt=0, le=1, description="Fraction of the limit to use")
+    burst_seconds: float = Field(default=1.0, gt=0, le=60)
+    auth_max_wait_seconds: float = Field(default=0.5, ge=0)
+    task_max_wait_seconds: float | None = Field(default=10.0, ge=0)
+    task_reserve: float = Field(default=0.1, ge=0, lt=1)
+    background_reserve: float = Field(default=0.3, ge=0, lt=1)
+
+    @model_validator(mode="after")
+    def order_reserves(self):
+        if self.background_reserve < self.task_reserve:
+            raise ValueError("background_reserve must be >= task_reserve")
+        return self
+
+
 class MySQLConnectionConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -36,9 +66,12 @@ class MySQLConnectionConfig(BaseModel):
     password: str = Field(repr=False)
     database: str = Field(min_length=1)
     ssl: bool | MySQLTLSConfig | None = None
+    # Load policy for the instance, not a connection parameter: never copied
+    # into the per-store connections that inherit from this block.
+    rate_limit: MySQLRateLimitConfig | None = None
 
     def params(self) -> dict[str, Any]:
-        return self.model_dump(exclude_none=True)
+        return self.model_dump(exclude_none=True, exclude={"rate_limit"})
 
     def tiered_dsn(self) -> str:
         """Encode the same endpoint, credentials and TLS policy for native SQLx."""
