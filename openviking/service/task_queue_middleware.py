@@ -12,9 +12,12 @@ from openviking.service.task_store import (
 )
 from openviking.service.task_tracker_concurrency import KeyedAsyncLockPool, run_to_completion
 from openviking.service.task_work_index import (
+    DeferredWorkRegistrations,
     TaskWorkRejected,
+    bind_deferred_work_registrations,
     bind_task_context,
     extract_task_metadata,
+    get_deferred_work_registrations,
     prepare_task_payload,
     record_enqueued_work,
 )
@@ -28,10 +31,13 @@ from openviking.storage.queuefs.queue_middleware import (
     ProcessNext,
     QueueMiddleware,
 )
+from openviking_cli.utils.logger import get_logger
 
 if TYPE_CHECKING:
     from openviking.service.task_tracker import TaskTracker
     from openviking.service.task_work_index import QueueTaskMetadata
+
+logger = get_logger(__name__)
 
 
 class TaskWorkQueueMiddleware(QueueMiddleware):
@@ -58,7 +64,68 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
 
         key = (metadata.account_id, metadata.user_id, metadata.task_id, metadata.work_id)
         async with self._enqueue_locks.acquire(key):
+            deferred = get_deferred_work_registrations()
+            if deferred is not None and deferred.accepts(metadata):
+                return await self._enqueue_deferred(ctx, call_next, metadata, deferred)
             return await self._enqueue_registered(ctx, call_next, metadata)
+
+    async def _enqueue_deferred(
+        self,
+        ctx: EnqueueContext,
+        call_next: EnqueueNext,
+        metadata: "QueueTaskMetadata",
+        deferred: DeferredWorkRegistrations,
+    ) -> str:
+        """Enqueue a child of the running parent Work; register it in the parent's batch.
+
+        The parent keeps the Task open until it settles, and it flushes the batch
+        before that, so the child's row only has to exist by then. A consumer
+        that dequeues the child first recreates the row in ``start_work``.
+        """
+        owner = {"account_id": metadata.account_id, "user_id": metadata.user_id}
+        try:
+            message_id = await call_next(ctx)
+        except BaseException as exc:
+            if ctx.committed:
+                await self._defer_registration(deferred, metadata, ctx.queue)
+            elif not isinstance(exc, asyncio.CancelledError):
+                # Record the failed enqueue like the eager path does.
+                failure_message = str(exc) or type(exc).__name__
+
+                async def record_failure() -> None:
+                    registration = await self._tracker.register_work(
+                        metadata.task_id, metadata.work_id, ctx.queue, **owner
+                    )
+                    if registration is WorkRegistration.CREATED:
+                        await self._tracker.mark_work_failed(
+                            metadata.task_id, metadata.work_id, failure_message, **owner
+                        )
+                        record_enqueued_work(ctx.queue, metadata.work_id)
+
+                await run_to_completion(record_failure)
+            raise
+        if ctx.committed:
+            await self._defer_registration(deferred, metadata, ctx.queue)
+        return message_id
+
+    async def _defer_registration(
+        self,
+        deferred: DeferredWorkRegistrations,
+        metadata: "QueueTaskMetadata",
+        queue_name: str,
+    ) -> None:
+        if not deferred.add(queue_name, metadata.work_id):
+            # The parent already settled; nothing will flush this child later.
+            await run_to_completion(
+                lambda: self._tracker.register_work(
+                    metadata.task_id,
+                    metadata.work_id,
+                    queue_name,
+                    account_id=metadata.account_id,
+                    user_id=metadata.user_id,
+                )
+            )
+        record_enqueued_work(queue_name, metadata.work_id)
 
     async def _enqueue_registered(
         self,
@@ -171,30 +238,47 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
             await self._tracker.register_running_task(
                 metadata.task_id, work_id=metadata.work_id, **owner
             )
-            with bind_task_context(
-                metadata.task_id,
-                metadata.account_id,
-                metadata.user_id,
-                enqueued_work=enqueued_work,
-                work_id=metadata.work_id,
-                task_type=metadata.task_type,
-                mode=metadata.mode,
+            # Children this handler enqueues are registered in one batch; the
+            # batch is written before this Work's outcome so the Task cannot
+            # close while a child lacks its row.
+            deferred = (
+                DeferredWorkRegistrations(metadata.task_id, metadata.account_id, metadata.user_id)
+                if self._tracker.batches_work_registration
+                else None
+            )
+            with (
+                bind_task_context(
+                    metadata.task_id,
+                    metadata.account_id,
+                    metadata.user_id,
+                    enqueued_work=enqueued_work,
+                    work_id=metadata.work_id,
+                    task_type=metadata.task_type,
+                    mode=metadata.mode,
+                ),
+                bind_deferred_work_registrations(deferred),
             ):
                 try:
-                    result = await call_next(ctx)
-                except asyncio.CancelledError:
-                    if not await self._tracker.is_cancelling(metadata.task_id, **owner):
+                    try:
+                        result = await call_next(ctx)
+                    except asyncio.CancelledError:
+                        if not await self._tracker.is_cancelling(metadata.task_id, **owner):
+                            raise
+                        result = ProcessResult.cancelled()
+                    except Exception as exc:
+                        handler_raised = True
+                        await self._flush_deferred(suppress=True)
+                        await self._tracker.record_work_error(
+                            metadata.task_id,
+                            metadata.work_id,
+                            str(exc) or type(exc).__name__,
+                            **owner,
+                        )
                         raise
-                    result = ProcessResult.cancelled()
-                except Exception as exc:
-                    handler_raised = True
-                    await self._tracker.record_work_error(
-                        metadata.task_id,
-                        metadata.work_id,
-                        str(exc) or type(exc).__name__,
-                        **owner,
-                    )
+                except BaseException:
+                    await self._flush_deferred(suppress=True)
                     raise
+                await self._flush_deferred(suppress=False)
             await self._persist_result(metadata, result)
             return result
         except BaseException:
@@ -210,6 +294,21 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
         finally:
             if registering:
                 await self._tracker.unregister_running_task(metadata.task_id)
+
+    async def _flush_deferred(self, *, suppress: bool) -> None:
+        """Close the handler's batch and write it; idempotent once closed.
+
+        On an error path the original exception wins: a failed flush leaves the
+        children rowless, and ``start_work`` recreates rows when they deliver.
+        """
+        try:
+            await run_to_completion(
+                lambda: self._tracker.flush_deferred_work_registrations(close=True)
+            )
+        except Exception:
+            if not suppress:
+                raise
+            logger.warning("[TaskQueue] Failed to flush deferred Work registrations", exc_info=True)
 
     async def _persist_result(
         self,

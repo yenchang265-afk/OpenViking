@@ -53,6 +53,7 @@ from openviking.service.task_store import (
     TaskDeletionBlocker,
     TaskStatsSnapshot,
     TaskWorkStore,
+    WorkCompletion,
     _can_withdraw_task,
     _deep_merge,
     _task_state_rejection,
@@ -112,6 +113,10 @@ def _applied_finalization(
             else None
         )
     )
+
+
+# Bound the IN list of one existing-Work lookup in add_works.
+_ADD_WORKS_CHUNK = 500
 
 
 @sql_runtime_store
@@ -1503,6 +1508,87 @@ class SQLTaskWorkStore(TaskWorkStore):
             )
             return StoreOperationResult.applied()
 
+    async def add_works(
+        self, task_id: str, works: list[WorkRecord], *, account_id: str, user_id: str
+    ) -> list[StoreOperationResult]:
+        """Register many Work rows of one Task in a single transaction.
+
+        Same checks as ``add_work``, but the Task row is locked once and all
+        missing rows are inserted together, so N registrations cost one commit.
+        Results follow ``works`` order.
+        """
+        self._require_owner(account_id, user_id)
+        if not works:
+            return []
+        if any(work.task_id != task_id for work in works):
+            raise ValueError("add_works requires Work rows of a single Task")
+        Work = self._models.Work
+        Task = self._models.Task
+        async with self._transaction() as session:
+            row = (
+                await session.execute(
+                    select(Task.status)
+                    .where(*self._task_query(Task, task_id, account_id, user_id))
+                    .with_for_update()
+                )
+            ).one_or_none()
+            if row is None:
+                return [_not_found_result() for _ in works]
+            if (
+                row.status in {item.value for item in TERMINAL_TASK_STATUSES}
+                or row.status == TaskStatus.CANCELLING.value
+            ):
+                rejection = StoreOperationResult.rejected(
+                    StoreOperationCode.ALREADY_TERMINAL
+                    if row.status in {item.value for item in TERMINAL_TASK_STATUSES}
+                    else StoreOperationCode.INVALID_STATE,
+                    f"Task {task_id} is {row.status}; rejected work",
+                )
+                return [rejection for _ in works]
+            work_ids = [work.work_id for work in works]
+            existing: set[str] = set()
+            for offset in range(0, len(work_ids), _ADD_WORKS_CHUNK):
+                chunk = work_ids[offset : offset + _ADD_WORKS_CHUNK]
+                existing.update(
+                    (
+                        await session.scalars(
+                            select(Work.work_id)
+                            .where(
+                                *self._work_query(Work, task_id, None, None, None),
+                                Work.work_id.in_(chunk),
+                            )
+                            .with_for_update()
+                        )
+                    ).all()
+                )
+            results: list[StoreOperationResult] = []
+            for work in works:
+                if work.work_id in existing:
+                    results.append(StoreOperationResult.noop(StoreOperationCode.DUPLICATE))
+                    continue
+                existing.add(work.work_id)
+                session.add(
+                    Work(
+                        service_name=self._service_name,
+                        task_id=work.task_id,
+                        work_id=work.work_id,
+                        account_id=account_id,
+                        user_id=user_id,
+                        queue_name=work.queue_name,
+                        state=work.state.value,
+                        requeue_count=work.requeue_count,
+                        error=work.error,
+                        errors=_json_copy(work.errors),
+                        context_count=work.context_count,
+                        enqueued_at=work.enqueued_at,
+                        started_at=work.started_at,
+                        finished_at=work.finished_at,
+                        updated_at=work.updated_at,
+                    )
+                )
+                results.append(StoreOperationResult.applied())
+            return results
+
     async def reconcile_delivery(
         self, work: WorkRecord, *, account_id: str, user_id: str
     ) -> StoreOperationResult:
@@ -1814,6 +1900,116 @@ class SQLTaskWorkStore(TaskWorkStore):
                 user_id=user_id,
             )
             return _applied_finalization(finalized)
+
+    async def finish_works(
+        self,
+        task_id: str,
+        completions: list[WorkCompletion],
+        *,
+        account_id: str,
+        user_id: str,
+    ) -> list[StoreOperationResult]:
+        """Apply many terminal Work outcomes of one Task in a single transaction.
+
+        Per item this matches ``finish_work``; the Task row is locked and Task
+        closure is checked once for the whole batch. Only the last applied item
+        carries a Task terminal transition, so it is reported once. Results
+        follow ``completions`` order.
+        """
+        if not completions:
+            return []
+        for completion in completions:
+            if completion.state not in (WorkState.DONE, WorkState.FAILED, WorkState.CANCELLED):
+                raise ValueError(f"Non-terminal Work state: {completion.state}")
+        Work = self._models.Work
+        Task = self._models.Task
+        terminal_states = {
+            WorkState.DONE.value,
+            WorkState.FAILED.value,
+            WorkState.CANCELLED.value,
+        }
+        async with self._transaction() as session:
+            if not await self._lock_task(session, task_id, account_id=account_id, user_id=user_id):
+                return [
+                    StoreOperationResult.noop(
+                        StoreOperationCode.WORK_NOT_OPEN,
+                        f"Work {completion.work_id} is unavailable",
+                    )
+                    for completion in completions
+                ]
+            task_status = await session.scalar(
+                select(Task.status).where(*self._task_query(Task, task_id, account_id, user_id))
+            )
+            work_ids = list(dict.fromkeys(completion.work_id for completion in completions))
+            current: dict[str, Any] = {}
+            for offset in range(0, len(work_ids), _ADD_WORKS_CHUNK):
+                chunk = work_ids[offset : offset + _ADD_WORKS_CHUNK]
+                rows = await session.execute(
+                    select(Work.work_id, Work.state, Work.error, Work.context_count)
+                    .where(
+                        *self._work_query(Work, task_id, None, account_id, user_id),
+                        Work.work_id.in_(chunk),
+                    )
+                    .order_by(Work.work_id)
+                    .with_for_update()
+                )
+                for row in rows:
+                    current[row.work_id] = {
+                        "state": row.state,
+                        "error": row.error,
+                        "context_count": row.context_count,
+                    }
+            results: list[StoreOperationResult] = []
+            applied_any = False
+            for completion in completions:
+                work = current.get(completion.work_id)
+                if work is None or work["state"] in terminal_states:
+                    results.append(
+                        StoreOperationResult.noop(
+                            StoreOperationCode.WORK_NOT_OPEN,
+                            f"Work {completion.work_id} is unavailable",
+                        )
+                    )
+                    continue
+                now = time.time()
+                values: dict[str, Any] = {
+                    "state": (
+                        WorkState.CANCELLED.value
+                        if task_status == TaskStatus.CANCELLING.value
+                        else completion.state.value
+                    ),
+                    "finished_at": now,
+                    "updated_at": now,
+                }
+                if completion.error:
+                    values["error"] = sanitize_error(completion.error)
+                if completion.state == WorkState.FAILED:
+                    details = serialize_work_errors(completion.errors)
+                    error = values.get("error", work["error"])
+                    values["errors"] = details or ([error] if error else [])
+                if completion.context_count_delta > 0:
+                    values["context_count"] = work["context_count"] + completion.context_count_delta
+                await session.execute(
+                    update(Work)
+                    .where(
+                        *self._work_query(Work, task_id, completion.work_id, account_id, user_id)
+                    )
+                    .values(**values)
+                )
+                work.update(values)
+                applied_any = True
+                results.append(StoreOperationResult.applied())
+            if not applied_any:
+                return results
+            finalized = await self._finalize_if_closed(
+                session,
+                task_id,
+                account_id=account_id,
+                user_id=user_id,
+            )
+            last = max(i for i, result in enumerate(results) if result.is_applied)
+            results[last] = _applied_finalization(finalized)
+            return results
 
     async def requeue_work(
         self,

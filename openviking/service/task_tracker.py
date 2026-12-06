@@ -60,10 +60,12 @@ from openviking.service.task_store import (
     TaskAlreadyActive,
     TaskCreationResult,
     TaskWorkStore,
+    WorkCompletion,
     WorkRegistration,
 )
 from openviking.service.task_tracker_concurrency import run_to_completion
-from openviking.service.task_work_index import TaskWorkIndex
+from openviking.service.task_work_completion import WorkCompletionBatcher
+from openviking.service.task_work_index import TaskWorkIndex, get_deferred_work_registrations
 from openviking_cli.exceptions import (
     DeadlineExceededError,
     FailedPreconditionError,
@@ -340,6 +342,9 @@ class TaskTracker:
 
     def __init__(self, store: TaskWorkStore) -> None:
         self._store = store
+        finish_works = getattr(store, "finish_works", None)
+        # Stores that write many outcomes per transaction get group commit.
+        self._completions = WorkCompletionBatcher(finish_works) if callable(finish_works) else None
         self._cleanup_task: Optional[asyncio.Task[Any]] = None
         # Bound after Compile storage initialization; shares the cleanup clock and batch size.
         self.compile_history_cleanup: Optional[Callable[..., Awaitable[int]]] = None
@@ -1180,6 +1185,85 @@ class TaskTracker:
 
         return await register()
 
+    @property
+    def batches_work_registration(self) -> bool:
+        """Whether the Store can register many Work rows in one transaction."""
+        return callable(getattr(self._store, "add_works", None))
+
+    async def register_works(
+        self,
+        task_id: str,
+        works: List[tuple[str, str]],
+        *,
+        account_id: str,
+        user_id: str,
+    ) -> List[WorkRegistration]:
+        """Register ``(queue_name, work_id)`` pairs of one Task, batched when possible."""
+        self._validate_owner(account_id, user_id)
+        add_works = getattr(self._store, "add_works", None)
+        if not callable(add_works):
+            return [
+                await self.register_work(
+                    task_id, work_id, queue_name, account_id=account_id, user_id=user_id
+                )
+                for queue_name, work_id in works
+            ]
+        records = [
+            WorkRecord(
+                work_id=work_id,
+                task_id=task_id,
+                queue_name=queue_name,
+                account_id=account_id,
+                user_id=user_id,
+            )
+            for queue_name, work_id in works
+        ]
+        registrations = []
+        for result in await add_works(task_id, records, account_id=account_id, user_id=user_id):
+            if result.is_applied:
+                registrations.append(WorkRegistration.CREATED)
+            elif result.accepted and result.code is StoreOperationCode.DUPLICATE:
+                registrations.append(WorkRegistration.EXISTING)
+            else:
+                registrations.append(WorkRegistration.REJECTED)
+        return registrations
+
+    async def flush_deferred_work_registrations(self, *, close: bool = False) -> None:
+        """Write the current handler's deferred child Work rows.
+
+        Readers call this before looking up child Work so a deferred row is
+        never reported missing; ``close`` is the parent's final flush, after
+        which further enqueues register immediately.
+        """
+        deferred = get_deferred_work_registrations()
+        if deferred is None:
+            return
+        items = deferred.drain(close=close)
+        if items:
+            try:
+                registrations = await run_to_completion(
+                    lambda: self.register_works(
+                        deferred.task_id,
+                        items,
+                        account_id=deferred.account_id,
+                        user_id=deferred.user_id,
+                    )
+                )
+            finally:
+                deferred.settle(len(items))
+            rejected = sum(r is WorkRegistration.REJECTED for r in registrations)
+            if rejected:
+                # The children are already queued; start_work rejects them on
+                # delivery like any Work of a closing Task.
+                logger.info(
+                    "[TaskTracker] Task %s rejected %d deferred Work registration(s)",
+                    deferred.task_id,
+                    rejected,
+                )
+        # Another coroutine may have drained rows it has not committed yet.
+        while deferred.in_flight > 0:
+            await asyncio.sleep(0.005)
+
     async def discard_work(
         self, task_id: str, work_id: str, *, account_id: str, user_id: str
     ) -> None:
@@ -1211,6 +1295,7 @@ class TaskTracker:
     async def get_work_state(
         self, task_id: str, work_id: str, *, account_id: str, user_id: str
     ) -> Optional[WorkState]:
+        await self.flush_deferred_work_registrations()
         work = await self._store.get_work(task_id, work_id, account_id=account_id, user_id=user_id)
         return work.state if work is not None else None
 
@@ -1299,18 +1384,33 @@ class TaskTracker:
         account_id: str,
         user_id: str,
     ) -> None:
-        mutation = await run_to_completion(
-            lambda: self._store.finish_work(
-                task_id,
-                work_id,
-                state,
+        completions = self._completions
+        if completions is not None:
+            completion = WorkCompletion(
+                work_id=work_id,
+                state=state,
                 error=error,
-                errors=errors,
+                errors=tuple(errors) if errors is not None else None,
                 context_count_delta=context_count_delta,
-                account_id=account_id,
-                user_id=user_id,
             )
-        )
+            mutation = await run_to_completion(
+                lambda: completions.submit(
+                    task_id, completion, account_id=account_id, user_id=user_id
+                )
+            )
+        else:
+            mutation = await run_to_completion(
+                lambda: self._store.finish_work(
+                    task_id,
+                    work_id,
+                    state,
+                    error=error,
+                    errors=errors,
+                    context_count_delta=context_count_delta,
+                    account_id=account_id,
+                    user_id=user_id,
+                )
+            )
         await self._emit_terminal(task_id, account_id, user_id, mutation)
 
     async def record_work_error(
@@ -1369,6 +1469,7 @@ class TaskTracker:
         timeout: Optional[float] = None,
         stop_waiting: Optional[Callable[[], bool]] = None,
     ) -> None:
+        await self.flush_deferred_work_registrations()
         wanted = set(work_ids)
         if not wanted:
             return
@@ -1411,6 +1512,7 @@ class TaskTracker:
         While deliveries are pending, per-queue Work progress is published to the
         Task's meta (throttled) so clients can render a live progress bar.
         """
+        await self.flush_deferred_work_registrations()
         last_progress: Optional[Dict[str, Dict[str, int]]] = None
         next_progress_at = time.monotonic()
         with _consume_wait_budget(task_id, timeout) as remaining:
@@ -1449,6 +1551,7 @@ class TaskTracker:
         user_id: Optional[str] = None,
     ) -> Dict[str, Dict[str, int]]:
         """Return settled vs. known Work per queue; totals grow as Work is discovered."""
+        await self.flush_deferred_work_registrations()
         progress: Dict[str, Dict[str, int]] = {}
         works = await self._store.list_works(task_id, account_id=account_id, user_id=user_id)
         for work in works:
@@ -1503,6 +1606,7 @@ class TaskTracker:
         account_id: str,
         user_id: str,
     ) -> bool:
+        await self.flush_deferred_work_registrations()
         auth = await self.get_task_auth(task_id, account_id=account_id, user_id=user_id)
         return work_id in set(auth.get("enqueue_complete_work_ids") or ())
 
@@ -1514,6 +1618,7 @@ class TaskTracker:
         account_id: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> Dict[str, Dict[str, object]]:
+        await self.flush_deferred_work_registrations()
         summary = await self.get_work_summary(
             task_id,
             work_ids=work_ids,
@@ -1547,6 +1652,7 @@ class TaskTracker:
         account_id: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> WorkSummary:
+        await self.flush_deferred_work_registrations()
         return await self._store.summarize_works(
             task_id,
             work_ids=work_ids,
@@ -1573,6 +1679,7 @@ class TaskTracker:
         account_id: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> Dict[str, Dict[str, float]]:
+        await self.flush_deferred_work_registrations()
         summary = await self.get_work_summary(
             task_id,
             work_ids=None,
@@ -1588,6 +1695,7 @@ class TaskTracker:
         account_id: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> int:
+        await self.flush_deferred_work_registrations()
         summary = await self.get_work_summary(
             task_id,
             work_ids=None,
@@ -1628,6 +1736,7 @@ class TaskTracker:
         exclude_inline: bool = False,
     ) -> bool:
         """Check open Work for a Task, or for one account when task_id is omitted."""
+        await self.flush_deferred_work_registrations()
         return await self._store.has_open_work(
             task_id,
             exclude_work_id=exclude_work_id,

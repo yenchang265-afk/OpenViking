@@ -126,6 +126,17 @@ class StoreOperationResult:
 
 
 @dataclass(frozen=True)
+class WorkCompletion:
+    """One terminal Work outcome; ``finish_works`` applies many in one transaction."""
+
+    work_id: str
+    state: WorkState
+    error: Optional[str] = None
+    errors: Optional[Collection[Any]] = None
+    context_count_delta: int = 0
+
+
+@dataclass(frozen=True)
 class TaskCreationResult:
     """The stored Task and whether this call inserted it."""
 
