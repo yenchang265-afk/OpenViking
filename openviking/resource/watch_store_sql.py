@@ -74,6 +74,7 @@ from openviking.resource.watch_types import (
     WatchState,
     WatchTask,
 )
+from openviking.storage.sql_governor import install_sql_governor
 from openviking.storage.sql_runtime import (
     get_shared_sql_runtime,
     sql_runtime_store,
@@ -367,6 +368,7 @@ class SQLWatchStore(WatchStore):
         engine = None
         try:
             engine = create_async_engine(self._url, **self._engine_options)
+            install_sql_governor(engine, store="watch")
             await self._prepare_engine(engine)
             sessions = async_sessionmaker(engine, class_=SQLAsyncSession, expire_on_commit=False)
             async with sessions() as session:

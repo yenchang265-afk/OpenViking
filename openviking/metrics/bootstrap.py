@@ -41,6 +41,7 @@ from openviking.metrics.collectors import (
     RagfsMetricCollector,
     RetrievalBackendProbeCollector,
     ServiceProbeCollector,
+    SQLGovernorCollector,
     StorageProbeCollector,
     TaskTrackerCollector,
     VikingDBCollector,
@@ -85,6 +86,7 @@ def create_default_collector_manager(*, app=None, service=None, config=None) -> 
     manager = CollectorManager()
     manager.register(QueueCollector(data_source=QueuePipelineStateDataSource()))
     manager.register(TaskTrackerCollector(data_source=TaskStateDataSource()))
+    manager.register(SQLGovernorCollector())
     feedback_bot_data_path = _resolve_feedback_bot_data_path(config)
     if feedback_bot_data_path is not None:
         manager.register(FeedbackCollector(bot_data_path=feedback_bot_data_path))

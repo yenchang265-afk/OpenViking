@@ -63,6 +63,7 @@ from openviking.service.task_store_sql_schema import (
     make_task_store_models,
     validate_table_prefix,
 )
+from openviking.storage.sql_governor import install_sql_governor
 from openviking.storage.sql_runtime import (
     SQLRuntime,
     get_shared_sql_runtime,
@@ -178,6 +179,7 @@ class SQLTaskWorkStore(TaskWorkStore):
 
         try:
             engine = create_async_engine(self._url, **self._engine_options)
+            install_sql_governor(engine, store="task")
             self._configure_engine(engine)
             await self._initialize_schema(engine)
             sessions: async_sessionmaker[AsyncSession] = async_sessionmaker(

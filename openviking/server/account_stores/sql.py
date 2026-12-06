@@ -55,6 +55,7 @@ from openviking.server.identity import (
     ACCOUNT_USER_CREATION_ROLES,
     Role,
 )
+from openviking.storage.sql_governor import install_sql_governor
 from openviking.storage.sql_runtime import (
     SQLRuntime,
     get_shared_sql_runtime,
@@ -364,6 +365,7 @@ class SQLAccountStore(AccountStore):
 
         try:
             engine = create_async_engine(self._url, **self._engine_options)
+            install_sql_governor(engine, store="account")
             sessions: async_sessionmaker[AsyncSession] = async_sessionmaker(
                 engine, class_=SQLAsyncSession, expire_on_commit=False
             )

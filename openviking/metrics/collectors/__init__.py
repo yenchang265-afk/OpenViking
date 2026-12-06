@@ -28,6 +28,7 @@ from .rerank import RerankCollector
 from .retrieval import RetrievalCollector
 from .retrieval_backend_probe import RetrievalBackendProbeCollector
 from .service_probe import ServiceProbeCollector
+from .sql_governor import SQLGovernorCollector
 from .storage_probe import StorageProbeCollector
 from .task_tracker import TaskTrackerCollector
 from .vikingdb import VikingDBCollector
@@ -54,6 +55,7 @@ __all__ = [
     "VikingDBCollector",
     "VikingDBOperationCollector",
     "ObserverHealthCollector",
+    "SQLGovernorCollector",
     "TaskTrackerCollector",
     "ModelUsageCollector",
     "ObserverStateCollector",
