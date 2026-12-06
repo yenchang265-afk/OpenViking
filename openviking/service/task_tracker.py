@@ -60,9 +60,11 @@ from openviking.service.task_store import (
     TaskAlreadyActive,
     TaskCreationResult,
     TaskWorkStore,
+    WorkCompletion,
     WorkRegistration,
 )
 from openviking.service.task_tracker_concurrency import run_to_completion
+from openviking.service.task_work_completion import WorkCompletionBatcher
 from openviking.service.task_work_index import TaskWorkIndex, get_deferred_work_registrations
 from openviking_cli.exceptions import (
     DeadlineExceededError,
@@ -340,6 +342,9 @@ class TaskTracker:
 
     def __init__(self, store: TaskWorkStore) -> None:
         self._store = store
+        finish_works = getattr(store, "finish_works", None)
+        # Stores that write many outcomes per transaction get group commit.
+        self._completions = WorkCompletionBatcher(finish_works) if callable(finish_works) else None
         self._cleanup_task: Optional[asyncio.Task[Any]] = None
         # Bound after Compile storage initialization; shares the cleanup clock and batch size.
         self.compile_history_cleanup: Optional[Callable[..., Awaitable[int]]] = None
@@ -1379,18 +1384,33 @@ class TaskTracker:
         account_id: str,
         user_id: str,
     ) -> None:
-        mutation = await run_to_completion(
-            lambda: self._store.finish_work(
-                task_id,
-                work_id,
-                state,
+        completions = self._completions
+        if completions is not None:
+            completion = WorkCompletion(
+                work_id=work_id,
+                state=state,
                 error=error,
-                errors=errors,
+                errors=tuple(errors) if errors is not None else None,
                 context_count_delta=context_count_delta,
-                account_id=account_id,
-                user_id=user_id,
             )
-        )
+            mutation = await run_to_completion(
+                lambda: completions.submit(
+                    task_id, completion, account_id=account_id, user_id=user_id
+                )
+            )
+        else:
+            mutation = await run_to_completion(
+                lambda: self._store.finish_work(
+                    task_id,
+                    work_id,
+                    state,
+                    error=error,
+                    errors=errors,
+                    context_count_delta=context_count_delta,
+                    account_id=account_id,
+                    user_id=user_id,
+                )
+            )
         await self._emit_terminal(task_id, account_id, user_id, mutation)
 
     async def record_work_error(
