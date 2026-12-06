@@ -82,12 +82,15 @@ class WorkCompletionBatcher:
                     return
             try:
                 outcomes = await self._write(task_id, batch, account_id, user_id)
-            except BaseException as exc:
+            except asyncio.CancelledError as exc:
+                # The loop is shutting down: fail this batch and everything queued.
                 for _completion, future in batch:
                     _settle(future, error=exc)
-                if isinstance(exc, asyncio.CancelledError):
-                    self._fail_pending(key, group, exc)
-                    raise
+                self._fail_pending(key, group, exc)
+                raise
+            except Exception as exc:
+                for _completion, future in batch:
+                    _settle(future, error=exc)
                 continue
             for (_completion, future), outcome in zip(batch, outcomes, strict=True):
                 if isinstance(outcome, BaseException):
