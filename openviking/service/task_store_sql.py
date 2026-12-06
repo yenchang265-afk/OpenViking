@@ -114,6 +114,10 @@ def _applied_finalization(
     )
 
 
+# Bound the IN list of one existing-Work lookup in add_works.
+_ADD_WORKS_CHUNK = 500
+
+
 @sql_runtime_store
 class SQLTaskWorkStore(TaskWorkStore):
     """Durable Task/Work storage with transaction-owned state transitions."""
@@ -1502,6 +1506,87 @@ class SQLTaskWorkStore(TaskWorkStore):
                 )
             )
             return StoreOperationResult.applied()
+
+    async def add_works(
+        self, task_id: str, works: list[WorkRecord], *, account_id: str, user_id: str
+    ) -> list[StoreOperationResult]:
+        """Register many Work rows of one Task in a single transaction.
+
+        Same checks as ``add_work``, but the Task row is locked once and all
+        missing rows are inserted together, so N registrations cost one commit.
+        Results follow ``works`` order.
+        """
+        self._require_owner(account_id, user_id)
+        if not works:
+            return []
+        if any(work.task_id != task_id for work in works):
+            raise ValueError("add_works requires Work rows of a single Task")
+        Work = self._models.Work
+        Task = self._models.Task
+        async with self._transaction() as session:
+            row = (
+                await session.execute(
+                    select(Task.status)
+                    .where(*self._task_query(Task, task_id, account_id, user_id))
+                    .with_for_update()
+                )
+            ).one_or_none()
+            if row is None:
+                return [_not_found_result() for _ in works]
+            if (
+                row.status in {item.value for item in TERMINAL_TASK_STATUSES}
+                or row.status == TaskStatus.CANCELLING.value
+            ):
+                rejection = StoreOperationResult.rejected(
+                    StoreOperationCode.ALREADY_TERMINAL
+                    if row.status in {item.value for item in TERMINAL_TASK_STATUSES}
+                    else StoreOperationCode.INVALID_STATE,
+                    f"Task {task_id} is {row.status}; rejected work",
+                )
+                return [rejection for _ in works]
+            work_ids = [work.work_id for work in works]
+            existing: set[str] = set()
+            for offset in range(0, len(work_ids), _ADD_WORKS_CHUNK):
+                chunk = work_ids[offset : offset + _ADD_WORKS_CHUNK]
+                existing.update(
+                    (
+                        await session.scalars(
+                            select(Work.work_id)
+                            .where(
+                                *self._work_query(Work, task_id, None, None, None),
+                                Work.work_id.in_(chunk),
+                            )
+                            .with_for_update()
+                        )
+                    ).all()
+                )
+            results: list[StoreOperationResult] = []
+            for work in works:
+                if work.work_id in existing:
+                    results.append(StoreOperationResult.noop(StoreOperationCode.DUPLICATE))
+                    continue
+                existing.add(work.work_id)
+                session.add(
+                    Work(
+                        service_name=self._service_name,
+                        task_id=work.task_id,
+                        work_id=work.work_id,
+                        account_id=account_id,
+                        user_id=user_id,
+                        queue_name=work.queue_name,
+                        state=work.state.value,
+                        requeue_count=work.requeue_count,
+                        error=work.error,
+                        errors=_json_copy(work.errors),
+                        context_count=work.context_count,
+                        enqueued_at=work.enqueued_at,
+                        started_at=work.started_at,
+                        finished_at=work.finished_at,
+                        updated_at=work.updated_at,
+                    )
+                )
+                results.append(StoreOperationResult.applied())
+            return results
 
     async def reconcile_delivery(
         self, work: WorkRecord, *, account_id: str, user_id: str

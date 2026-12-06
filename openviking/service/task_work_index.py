@@ -98,6 +98,82 @@ def get_task_context() -> Optional[TaskExecutionContext]:
     return _current_task_context.get()
 
 
+class DeferredWorkRegistrations:
+    """Child Work registrations a running parent Work writes in one batch.
+
+    While a parent Work runs, its Task cannot finalize, so children enqueued
+    by its handler only need durable Work rows before the parent settles or
+    anything reads them. A consumer that dequeues a child earlier recreates
+    its row through ``start_work``; the later batch insert then sees a
+    duplicate. Thread-safe; ``in_flight`` lets a reader wait out a flush that
+    another coroutine already drained.
+    """
+
+    def __init__(self, task_id: str, account_id: str, user_id: str) -> None:
+        self.task_id = task_id
+        self.account_id = account_id
+        self.user_id = user_id
+        self._lock = threading.Lock()
+        self._pending: list[tuple[str, str]] = []
+        self._in_flight = 0
+        self._closed = False
+
+    def accepts(self, metadata: "QueueTaskMetadata") -> bool:
+        with self._lock:
+            return (
+                not self._closed
+                and metadata.task_id == self.task_id
+                and metadata.account_id == self.account_id
+                and metadata.user_id == self.user_id
+            )
+
+    def add(self, queue_name: str, work_id: str) -> bool:
+        """Buffer one committed child; False once closed (register it now)."""
+        with self._lock:
+            if self._closed:
+                return False
+            self._pending.append((queue_name, work_id))
+            return True
+
+    def drain(self, *, close: bool = False) -> list[tuple[str, str]]:
+        with self._lock:
+            items, self._pending = self._pending, []
+            self._in_flight += len(items)
+            if close:
+                self._closed = True
+            return items
+
+    def settle(self, count: int) -> None:
+        with self._lock:
+            self._in_flight -= count
+
+    @property
+    def in_flight(self) -> int:
+        with self._lock:
+            return self._in_flight
+
+
+_deferred_work_registrations: ContextVar[Optional[DeferredWorkRegistrations]] = ContextVar(
+    "openviking_deferred_work_registrations",
+    default=None,
+)
+
+
+@contextmanager
+def bind_deferred_work_registrations(
+    deferred: Optional[DeferredWorkRegistrations],
+) -> Generator[None, None, None]:
+    token = _deferred_work_registrations.set(deferred)
+    try:
+        yield
+    finally:
+        _deferred_work_registrations.reset(token)
+
+
+def get_deferred_work_registrations() -> Optional[DeferredWorkRegistrations]:
+    return _deferred_work_registrations.get()
+
+
 def record_enqueued_work(queue_name: str, work_id: str) -> None:
     """Record a committed child enqueue for the currently executing handler."""
     current = _current_task_context.get()
