@@ -1921,8 +1921,12 @@ class _OpsMixin:
                     },
                 )
         try:
-            read_size = -1 if max_bytes is None else max_bytes + 1
-            raw = self._handle_agfs_read(await self._async_agfs.read(path, size=read_size))
+            content = (
+                await self._async_agfs.read(path)
+                if max_bytes is None
+                else await self._async_agfs.read(path, size=max_bytes + 1)
+            )
+            raw = self._handle_agfs_read(content)
             if max_bytes is not None and len(raw) > max_bytes:
                 raise ResourceExhaustedError(
                     "File exceeds the configured read size limit",
