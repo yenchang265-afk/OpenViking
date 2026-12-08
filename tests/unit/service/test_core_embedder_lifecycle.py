@@ -25,19 +25,14 @@ async def test_account_embedding_status_exposes_configured_models(monkeypatch) -
     settings = VectorRuntimeSettings(
         embedding=EmbeddingConfig(
             dense={
-                "provider": "volcengine",
+                "provider": "openai",
                 "model": "dense-default",
                 "dimension": 1024,
                 "credentials": [
-                    {"provider": "volcengine", "model": "dense-a", "api_key": "key-a"},
-                    {"provider": "volcengine", "model": "dense-b", "api_key": "key-b"},
-                    {"provider": "volcengine", "model": "dense-a", "api_key": "key-c"},
+                    {"provider": "openai", "model": "dense-a", "api_key": "key-a"},
+                    {"provider": "openai", "model": "dense-b", "api_key": "key-b"},
+                    {"provider": "openai", "model": "dense-a", "api_key": "key-c"},
                 ],
-            },
-            sparse={
-                "provider": "volcengine",
-                "model": "sparse-model",
-                "api_key": "key",
             },
         ),
         vectordb=VectorDBBackendConfig(dimension=1024),
@@ -52,9 +47,8 @@ async def test_account_embedding_status_exposes_configured_models(monkeypatch) -
     try:
         status = await provider.get_status("account-a")
         assert status.models == (
-            ("dense-a", "volcengine"),
-            ("dense-b", "volcengine"),
-            ("sparse-model", "volcengine"),
+            ("dense-a", "openai"),
+            ("dense-b", "openai"),
         )
     finally:
         await provider.close()

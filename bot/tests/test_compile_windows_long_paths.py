@@ -1,6 +1,10 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
-"""Exercise Compile long-path hardening with live and synthetic host paths."""
+"""Exercise sandbox long-path hardening with live and synthetic host paths.
+
+The fork runs Compile in-server, so upstream's vikingbot.compile shard and
+resume cases are not ported (see UPSTREAM_SYNC.md).
+"""
 
 import builtins
 import errno
@@ -11,8 +15,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from vikingbot.compile.models import COMPILE_DRAFT_ROOT
-from vikingbot.compile.pipeline_io import PipelineResume, TaskFiles
 from vikingbot.config.schema import Config, SessionKey
 from vikingbot.sandbox import winpath
 from vikingbot.sandbox.backends.direct import DirectBackend
@@ -102,73 +104,6 @@ def _backend(tmp_path: Path) -> DirectBackend:
     backend = DirectBackend(Config().sandbox, key, tmp_path)
     backend._running = True
     return backend
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("folder", "key"),
-    [
-        pytest.param("sources", "a" * 24, id="live-source-24hex"),
-        pytest.param("cache", "b" * 64, id="synthetic-worst-case-64hex"),
-    ],
-)
-async def test_task_files_publishes_shard_beyond_max_path(tmp_path, monkeypatch, folder, key):
-    workspace = _deep_workspace(tmp_path)
-    files = TaskFiles(_backend(workspace))
-    value = {"text": "source text", "context": "source context"}
-    expected = f"__compile_staging__/pipeline/{folder}/{key}.json"
-    assert len(str(workspace / expected)) + len("." + "0" * 32 + ".tmp") >= MAX_PATH
-
-    with monkeypatch.context() as patch:
-        _simulate_windows_path_limit(patch)
-        reference = await files.put(f"{folder}/{key}", value)
-        stored = await files.get(f"{folder}/{key}")
-        entries = await files.sandbox.list_dir(f"__compile_staging__/pipeline/{folder}")
-
-    assert reference == expected
-    assert stored == value
-    assert entries == [(f"{key}.json", False)]
-
-
-@pytest.mark.asyncio
-async def test_pipeline_resume_restores_long_draft_name(tmp_path, monkeypatch):
-    root = _deep_workspace(tmp_path)
-    attempt_id = "c" * 32
-    name = f"notes-{'d' * 100}.md"
-    relative = f"{COMPILE_DRAFT_ROOT}/{attempt_id}/output/{name}"
-    retained = root / "cmp_previous" / relative
-    assert len(str(retained)) >= MAX_PATH
-    os.makedirs(winpath.extended_path(retained.parent), exist_ok=True)
-    body = "# Retained draft\n"
-    with open(winpath.extended_path(retained), "w", encoding="utf-8") as stream:
-        stream.write(body)
-
-    fields = {"source_refs": ["source-1"], "inputs": []}
-    instructions = "Summarize source"
-    identity = {"task_id": "cmp_previous", "attempt_id": attempt_id, "stage": "draft"}
-    resume = PipelineResume(
-        root,
-        {},
-        [
-            {**identity, **fields, "kind": "assignment", "content": instructions},
-            {**identity, "kind": "draft_result", "content": "Draft summary", "outputs": [name]},
-        ],
-    )
-    active = root / "cmp_active"
-    active.mkdir()
-    backend = _backend(active)
-    runtime = SimpleNamespace(files=TaskFiles(backend), recovery_evidence=set())
-
-    with monkeypatch.context() as patch:
-        _simulate_windows_path_limit(patch)
-        documents = await resume.drafts(runtime, "draft", instructions, fields)
-        assert documents is not None
-        copied = await backend.read_file(relative)
-
-    assert [(document.path, document.workspace_path) for document in documents] == [
-        (name, relative)
-    ]
-    assert copied == body
 
 
 @pytest.mark.asyncio

@@ -272,7 +272,7 @@ async def test_session_grep_uses_native_agfs(monkeypatch):
         ctx=None,
     )
 
-    assert result == native_result
+    assert result == {**native_result, "search_mode": "filesystem"}
     native_grep.assert_awaited_once_with(
         uri="viking://user/alice/sessions/session-1",
         pattern="needle",
@@ -668,6 +668,7 @@ async def test_grep_delegates_to_agfs_with_expected_filters(monkeypatch, fs):
         "match_count": 0,
         "files_scanned": 0,
         "limit_reached": False,
+        "search_mode": "filesystem",
     }
     assert calls == [
         {
@@ -768,6 +769,7 @@ async def test_grep_maps_agfs_matches_to_viking_uris(monkeypatch, fs):
         "match_count": 2,
         "files_scanned": 7,
         "limit_reached": False,
+        "search_mode": "filesystem",
     }
 
 
