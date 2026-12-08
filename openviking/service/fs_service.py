@@ -1776,6 +1776,8 @@ class FSService:
                         uri, ctx, user_settings=user_settings, acl_checked=acl_checked
                     )
                 except Exception:
+                    # Best-effort: unreadable URIs are left out of the result so
+                    # callers fall back to search hits without inline content.
                     pass
 
         await asyncio.gather(*(_read(uri) for uri in unique_uris))

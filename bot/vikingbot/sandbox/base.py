@@ -170,6 +170,8 @@ class SandboxBackend(ABC):
             try:
                 os.unlink(local_destination)
             except FileNotFoundError:
+                # The partial export may never have been created; the original
+                # error is re-raised below either way.
                 pass
             raise
         return total
