@@ -150,6 +150,7 @@ ov overview viking://resources/docs/
 
 - 完整讀取即時上下文（`raw=false`、`offset=0`、`limit=-1`）時，返回節點定義和正文指引，並在 `## Live Result` 下追加工具執行結果；分頁讀取不執行工具。
 - `read()` 只接受檔案 URI。傳入已存在的目錄時返回 `INVALID_ARGUMENT`（HTTP `400`）。HTTP 響應的 `details` 包含 `expected: "file"`、`actual: "directory"` 和目標 `resource` URI，客戶端可據此改用目錄列表介面，無需解析錯誤訊息。
+- `read()`（含 `raw=true`）會按常見二進位制拓展名攔截二進位制檔案（圖片、音影片、PDF、Office 文件、壓縮包、執行檔等），返回 `INVALID_ARGUMENT`（HTTP `400`）與 `details: {"resource": "<uri>", "expected": "text", "actual": "binary"}`，並提示改用 `GET /api/v1/content/download` 或 `ov get` 下載原檔案。文本格式（如 `.svg` 和 `.ts`）不受影響。
 - 除 Viking URI 外，還可以傳入 `stat()` 返回的 32 字元十六進位制檔案 `id`。服務端通過向量索引查詢對應 URI 並執行相同的許可權校驗。由於索引是非同步生成的，新返回的 ID 可能暫時無法解析；對應向量記錄被刪除後，按 ID 查詢也會失敗。這兩種情況下，服務端都會返回 `NOT_FOUND`，並提示資料可能尚未索引或已經刪除。
 - 公開 URI 引數接受 `resources`、`user` 和 `agent` 作用域。訪問 session 檔案時，使用 `viking://user/{user_id}/sessions/{session_id}/messages.jsonl`，或表示當前使用者的 `viking://~/sessions/{session_id}/messages.jsonl`。舊的 `viking://session/...` 以及 `temp`、`queue` 等內部作用域會返回 `INVALID_URI`。
 - 敏感資訊的處理：預設讀取（`raw=false`）保留已有佔位符，並按 `privacy.mode` 對殘留的已登記明文脫敏；普通檔案僅在 `auto_strict` 下自動脫敏。當 `raw=true` 時，跳過自動脫敏，並在 `privacy.restore=true` 時自動還原 Skill、Session 中的佔位符（隻影響返回內容，不修改儲存檔案），詳見[隱私配置](../concepts/13-privacy.md)。

@@ -915,6 +915,7 @@ curl -X POST http://localhost:1933/api/v1/search/search \
 | include_tags | bool | 否 | `false` | 不過濾時也在每條命中中返回檢索標籤 |
 | before_context | int | 否 | 0 | 每條匹配行之前返回的上下文行數；僅 HTTP API 和 CLI 支援 |
 | after_context | int | 否 | 0 | 每條匹配行之後返回的上下文行數；僅 HTTP API 和 CLI 支援 |
+| strict | bool | 否 | `false` | 跳過全文候選召回，搜尋檔案系統原文。HTTP API、Python SDK、CLI 和 MCP grep 工具支援；仍受返回數量、目錄深度和訪問許可權限制 |
 
 環視、反向引用等超出支援範圍的寫法屬於無效正則。
 
@@ -927,6 +928,12 @@ curl -X POST http://localhost:1933/api/v1/search/search \
 原生檔案系統 grep 在 ACL 許可權過濾前應用 `node_limit`，並返回布林欄位 `limit_reached`。該欄位為 true 時，即使 `matches` 少於 `node_limit` 條或為空，結果仍可能不完整。該標記不保證還存在更多可見匹配；可提高 `node_limit` 或縮小範圍、調整模式後重試。返回的匹配及其數量仍經過許可權過濾。其他 grep 實現及舊版服務可能省略該欄位；欄位缺失不代表結果完整。
 
 grep 使用 BM25 召回檔案再執行正則匹配時，候選返回數量達到本次請求的上限會返回 `candidate_limit_reached: true`。即使 `matches` 為空，仍可能有檔案未進入正則掃描。可縮小 URI 範圍或直接讀取有希望的檔案核驗證據。
+
+使用索引候選檢索的結果返回 `result.notice`，包括空結果和候選未達到上限的情況。檔案系統檢索及索引出錯後回退到檔案系統的結果省略這句提示：
+
+> This search used index-based candidate retrieval, so results may be incomplete. For strict search, call grep again with the same parameters and set strict=true.
+
+MCP grep 工具和 CLI 表格輸出把這句提示放在結果文本開頭，CLI JSON 輸出保留 notice 欄位。重試時，在相同 HTTP 請求中增加 `"strict": true`，使用 Python `client.grep(uri, pattern, strict=True)`，在相同 CLI 命令中增加 `--strict`，或在 MCP 工具引數中增加 `"strict": true`。嚴格檢索保留原來的搜尋範圍、過濾條件、大小寫選項及上限；達到返回數量上限時，仍可能存在更多匹配。
 
 #### 3. 使用示例
 
@@ -1000,6 +1007,9 @@ fmt.Println(result["count"])
 ```bash
 # 基礎搜尋
 ov grep "authentication" --uri viking://resources
+
+# 嚴格檢索：跳過索引候選召回
+ov grep "authentication" --uri viking://resources --strict
 
 # 在兩個範圍內搜尋
 ov grep "authentication" --uri viking://resources/docs --uri viking://resources/sdk

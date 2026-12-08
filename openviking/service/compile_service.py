@@ -108,7 +108,13 @@ class CompileInputs(BaseModel):
     to: str = Field(min_length=1)
     skill: str = Field(min_length=1)
     instruction: str | None = None
-    args: dict[str, Any] | None = None
+    args: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Runtime arguments. owner_user_id is accepted only for GLOBAL callers; "
+            "ordinary users must omit it."
+        ),
+    )
 
     @property
     def is_memory_mode(self) -> bool:
@@ -171,7 +177,10 @@ class CompileRequest(BaseModel):
     instruction: str | None = None
     args: dict[str, Any] | None = Field(
         default=None,
-        description="Named runs use only owner_user_id; other args are ignored.",
+        description=(
+            "Named runs use only owner_user_id; other args are ignored. "
+            "owner_user_id is accepted only for GLOBAL callers."
+        ),
     )
 
     @property
@@ -239,6 +248,14 @@ class CompileConfigUpdate(CompileCreateRequest):
         max_length=MAX_IDENTIFIER_LENGTH,
         description="User credited with this update. Defaults to the requesting user.",
     )
+
+
+def _require_global_owner(args: Mapping[str, Any] | None, ctx: RequestContext) -> None:
+    """Only GLOBAL callers may set args.owner_user_id."""
+    if (args or {}).get("owner_user_id") is not None and ctx.role != Role.GLOBAL:
+        raise PermissionDeniedError(
+            "args.owner_user_id is only accepted when the user role is global"
+        )
 
 
 class CompileService:
@@ -453,6 +470,7 @@ class CompileService:
         self, request: CompileCreateRequest, ctx: RequestContext
     ) -> dict[str, str]:
         """Save configuration and enqueue target tagging without executing Compile or snapshots."""
+        _require_global_owner(request.args, ctx)
         lifecycle = self._require_lifecycle()
         compile_name = validate_compile_name(request.compile_name)
         owner_user_id = (request.args or {}).get("owner_user_id", ctx.user.user_id)
@@ -493,6 +511,7 @@ class CompileService:
         In-process tasks run as ``ctx``; ``connection`` is accepted for callers that still
         forward one and is not used.
         """
+        _require_global_owner(request.args, ctx)
         if trigger not in {"manual", "scheduled"}:
             raise InvalidArgumentError("Invalid Compile trigger")
         if request.is_memory_mode:
@@ -520,7 +539,12 @@ class CompileService:
                     idempotency_key=idempotency_key,
                 )
         compile_name = request.compile_name
-        owner_user_id = (request.args or {}).get("owner_user_id", ctx.user.user_id)
+        # A locked configuration owns its runs; the executor only supplies execution credentials.
+        owner_user_id = (
+            locked_record["execution_context"]["owner_user_id"]
+            if locked_record is not None
+            else (request.args or {}).get("owner_user_id", ctx.user.user_id)
+        )
         if compile_name and locked_record is None:
             lifecycle = self._require_lifecycle()
             if (
@@ -744,6 +768,7 @@ class CompileService:
         """Replace mutable settings; only the owner or the saved executor may update it."""
         from copy import deepcopy
 
+        _require_global_owner(body.args, ctx)
         owner_user_id = (body.args or {}).get("owner_user_id", ctx.user.user_id)
         configuration = await self._configuration(
             body.compile_name,

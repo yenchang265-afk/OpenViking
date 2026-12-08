@@ -28,8 +28,8 @@ OpenViking 可以作為多種 Agent 執行時的上下文後端（記憶、資�
 
 | 你在用… | 選這個 |
 |---------|---------|
-| **OpenClaw** | [OpenClaw 外掛](./03-openclaw.md) — 上下文引擎外掛，接管壓縮 |
-| **Hermes Agent** | [Hermes Agent](./05-hermes.md) — memory provider 外掛，舊版本使用內建提供方 |
+| **OpenClaw** | [OpenClaw 外掛](./03-openclaw.md) — 共享 flow 上下文，歷史和壓縮由 OpenClaw 原生管理 |
+| **Hermes Agent** | [Hermes Agent](./05-hermes.md) — 共享 flow provider，提供 HTTP MCP 工具和 Quick Local |
 | **LangChain / LangGraph** | [LangChain 和 LangGraph](./07-langchain-langgraph.md) — retriever、tools、context backend、store 和 middleware |
 | **VikingBot** | [VikingBot 安裝與配置](../guides/17-vikingbot.md) — OpenViking 自帶的 Agent，提供 `openviking_rule_search` 規則搜尋工具（Beta） |
 | **AstrBot / Open WebUI / …** | [社群外掛](./08-community-plugins.md) — 社群維護的整合和更多示例 |
@@ -47,7 +47,7 @@ OpenViking 可以作為多種 Agent 執行時的上下文後端（記憶、資�
 
 ## 整合是怎麼工作的
 
-上面第一組宿主共用一套外掛流程：召回、開場上下文、捕獲、提交、離線重試和 `viking://` 防護都寫在這套流程裡，每個宿主只負責把自己的事件接上去。所以它們的行為基本一致，一個新宿主接入後也自動具備這些能力。只有宿主本身做不到的地方才會不同，例如有的宿主沒有會話結束事件；這些差異集中列在[宿主差異](./16-capability-reference.md#host-differences)裡。
+上述編碼宿主、OpenClaw、Hermes 和 [magpie](./16-capability-reference.md#magpie) 共用一套外掛流程，處理召回、開場上下文、採集、提交和離線重試。每個宿主接入自己的事件，並在工具 hook 支援時使用共享的 `viking://` 防護。安裝、身份、工具和可用生命週期事件仍因宿主而異，見[宿主差異](./16-capability-reference.md#host-differences)。
 
 ## 橫向對比各整合能力
 

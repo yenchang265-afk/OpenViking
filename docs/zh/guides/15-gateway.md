@@ -86,9 +86,9 @@ OpenViking 也能以外掛形式接入 Agent，例如 Claude Code、Codex、Curs
 | 召回 | 每條新的使用者訊息召回一次，結果附加在這條訊息末尾；檢索預設最多等 2 秒。預設檢索記憶、資源和技能。 | 在 Agent 的提問事件裡進行。多數外掛會帶上會話 ID，讓服務端結合對話擴充查詢；自動召回不含資源。 |
 | 儲存 | 每一輪結束時儲存這一輪，連同客戶端自己的工具呼叫和結果。子 Agent 請求和雜項請求不儲存。 | 跟隨 Agent 的事件，通常在每輪結束時。子 Agent 各不相同：Claude Code、OpenCode 和 DSH 存成單獨的會話，Codex 併入主會話，Hermes 不儲存。 |
 | OpenViking 工具 | 由閘道器在回覆過程中執行，不支援工具或 MCP 的客戶端也能用。預設開放全部工具。呼叫[不經過客戶端的許可權確認](../gateway/04-openviking-tools.md#risks-and-controls)，每次呼叫顯示一行提示。 | 由 Agent 當作自己的工具執行，呼叫和結果出現在對話記錄裡，遵循 Agent 的工具許可權設定。 |
-| 提示詞快取 | 在後續請求裡把每個記憶塊逐位元組原樣放回，快取字首保持不變。**概覽**頁顯示快取命中率。 | 因外掛而異。基於 hook 的外掛把記憶塊交給 Agent，由 Agent 儲存在自己的歷史裡；pi 和 OpenCode v2 也會讓之前的召回保持不變；OpenClaw 每輪在系統提示詞裡重建召回內容。 |
-| 長對話 | 接近模型上下文視窗時由閘道器壓縮，任何客戶端都適用，包括從不壓縮的應用。[實驗性的 Agent 自管上下文視窗](../gateway/05-long-conversations.md#experimental-agent-managed-context-windows)讓模型自己決定何時開啟新視窗。 | 由 Agent 自己壓縮，多數外掛會先提交已捕獲的內容。pi 和 OpenClaw 可以用 OpenViking 的摘要替換 Agent 的摘要。 |
-| 按專案區分記憶 | 看不到工作目錄。要按專案隔離，就給每個專案一個繫結不同 OpenViking 使用者的閘道器金鑰。 | 基於共享外掛程式碼的外掛會自動給記憶標上當前程式碼倉庫。 |
+| 提示詞快取 | 在後續請求裡把每個記憶塊逐位元組原樣放回，快取字首保持不變。**概覽**頁顯示快取命中率。 | 因外掛而異。基於 hook 的外掛把記憶塊交給 Agent，由 Agent 儲存在自己的歷史裡；pi 和 OpenCode v2 也會讓之前的召回保持不變；OpenClaw 在 `before_prompt_build` 附加上下文，重建本輪提示詞時複用。 |
+| 長對話 | 接近模型上下文視窗時由閘道器壓縮，任何客戶端都適用，包括從不壓縮的應用。[實驗性的 Agent 自管上下文視窗](../gateway/05-long-conversations.md#experimental-agent-managed-context-windows)讓模型自己決定何時開啟新視窗。 | 由 Agent 自己壓縮，多數外掛會先提交已捕獲的內容。pi 可選擇用 OpenViking 摘要替換 Agent 摘要；OpenClaw 使用宿主原生壓縮。 |
+| 按專案區分記憶 | 看不到工作目錄。要按專案隔離，就給每個專案一個繫結不同 OpenViking 使用者的閘道器金鑰。 | 編碼宿主外掛按當前倉庫標記上下文。OpenClaw 和 Hermes 使用對話身份；magpie 可使用客戶端目錄。 |
 | 可見性 | 補充的記憶在客戶端裡看不到，除非上下文配置開啟了[召回摘要](../gateway/08-context-profiles.md#recall-summary)。Studio 的請求日誌記錄條數和儲存狀態，不記錄內容。 | Claude Code 的狀態列和 `/openviking-memory:ov` 命令顯示召回條數和補充內容的來源；pi 的狀態列顯示連線狀態。其他外掛沒有自己的狀態顯示。 |
 | 部署與運維 | 一個服務，嵌入 OpenViking Server 或獨立執行。使用者只改 Base URL 和金鑰；上游、上下文配置和金鑰都在 Studio 裡管理。 | 每臺機器分別安裝和升級，各自配置 OpenViking 憑證。 |
 | 團隊使用 | 管理員給每人簽發一個閘道器金鑰，可以單獨吊銷。閘道器保管服務商 API Key 時，使用者看不到它。 | 每人用自己的 OpenViking API 金鑰安裝外掛。行為設定可以寫進程式碼倉庫的 `.openviking/config.json`，按倉庫共享。 |
@@ -121,14 +121,20 @@ OpenViking 也能以外掛形式接入 Agent，例如 Claude Code、Codex、Curs
 
 ### 兩者同時使用時 {#when-both-are-in-use}
 
-請求中出現 OpenViking 外掛的跡象時，閘道器會讓路：不再為這段[對話](#key-terms)補充記憶、儲存對話或提供 OpenViking 工具，只做轉發，避免同一份內容被補充兩次、儲存兩次。判斷依據有兩類：
+請求中出現 OpenViking 外掛的跡象時，閘道器會讓路：在該段[對話](#key-terms)停止補充上下文、儲存輪次和提供 OpenViking 工具，只做轉發。它識別以下訊號：
 
-- 外掛插入的記憶塊：`<openviking-context>`（基於共享外掛程式碼的外掛，例如 Claude Code、Codex、OpenCode、pi 和 DSH）、`<relevant-memories>`（OpenClaw）、`<memory-context>`（Hermes）或 `<relevant-memory>`；
-- `X-OpenViking-Plugin` 請求頭。外掛和應用的作者可以傳送它，明確告訴閘道器不要補充記憶。
+- 外掛上下文塊，例如共享 flow 宿主使用的 `<openviking-context>`，包括當前 OpenClaw 和 Hermes；舊的 `<relevant-memories>`、`<memory-context>` 和 `<relevant-memory>` 也會識別；
+- `X-OpenViking-Plugin` 請求頭，外掛或應用作者可以顯式傳送。
 
-這個判斷對整段對話有效，其他對話不受影響；想重新用上閘道器記憶，需要不帶外掛開始新對話。Studio 的請求日誌會把這些請求標為**檢測到 OpenViking 外掛**。實際效果是記憶由外掛負責，閘道器只做轉發；客戶端仍然需要閘道器金鑰，以及配有服務商 API Key 的上游。
+判斷對整段對話有效。重新使用閘道器上下文時，應不帶外掛開始新對話。Studio 請求日誌標記為**檢測到 OpenViking 外掛**；客戶端仍需閘道器金鑰，以及配有服務商 API Key 的上游。
 
-只接了 OpenViking MCP 工具、沒裝外掛的客戶端不算：閘道器照常補充記憶和儲存對話，只是不再提供自己的 OpenViking 工具，免得模型看到兩套同名工具。這時在**請求日誌**標籤頁的請求詳情裡，**OpenViking 工具**一項顯示**未提供：客戶端已接入 OpenViking 工具**，見[什麼時候不提供工具](../gateway/04-openviking-tools.md#when-tools-are-not-offered)。
+僅接入 OpenViking MCP 工具不觸發整段避讓。閘道器繼續召回和儲存，只停止提供自身工具，避免重複。在**請求日誌**標籤頁，**OpenViking 工具**顯示**未提供：客戶端已接入 OpenViking 工具**；見[什麼時候不提供工具](../gateway/04-openviking-tools.md#when-tools-are-not-offered)。
+
+[magpie 外掛](../agent-integrations/16-capability-reference.md#magpie) 同樣區分原生外掛與僅 MCP 客戶端：原生外掛上下文塊或配置的 `nativeAgents` 名單會讓 magpie 在整段會話停止召回和採集，僅工具名不會。Magpie 不向外掛提供請求頭，因此無法使用 `X-OpenViking-Plugin`；它會排除自身注入的塊和程式碼引用中的標籤。
+
+Magpie 的工具列表在外掛載入時固定，無法按 agent 自動隱藏。某個 agent 同時有原生 OpenViking 外掛或 MCP 連線時，應在 **Magpie Library** 為它關閉 magpie 的重複工具。僅 MCP 客戶端仍可使用 magpie 的召回和採集。
+
+閘道器和 magpie 都有識別空窗：原生外掛尚未注入第一個上下文塊時，例如新使用者 profile 和召回都為空，兩邊可能採集最初的同一輪對話。顯式閘道器請求頭或 magpie 的 `nativeAgents` 設定可以避免依賴第一個上下文塊。
 
 ## 下一步去哪 {#next-steps}
 

@@ -65,10 +65,33 @@ export OV_POSTGRES_DSN='host=127.0.0.1 port=5432 dbname=openviking user=ov passw
 | `index_type` | `flat` | 精確 dense 檢索，或原生 `hnsw` ANN |
 | `connection_pool_min_size` | `1` | 每個 adapter 的最小連線數 |
 | `connection_pool_max_size` | `10` | 每個 adapter 的最大連線數，不能小於最小值 |
+| `connection_pool_write_size` | `0` | 從最大總連線數中預留給寫池的連線數；`0` 保持共享池 |
 | `m` | `16` | HNSW 每層連線數，範圍 2–100 |
 | `ef_construction` | `64` | HNSW 構建候選列表，範圍 4–1000，至少是 `m` 的兩倍 |
 | `ef_search` | `100` | HNSW 檢索候選列表，範圍 1–1000 |
 | `candidate_limit` | `1000` | sparse/hybrid 或時間衰減排序中每路候選預算，範圍 1–10000 |
+
+併發檢索耗盡連線池時，可通過以下配置預留寫入容量：
+
+```json
+{
+  "connection_pool_min_size": 2,
+  "connection_pool_max_size": 10,
+  "connection_pool_write_size": 2
+}
+```
+
+每個 adapter 使用相同 DSN 建立最多 8 個連線的讀池和最多 2 個連線的寫池。
+檢索、fetch 和聚合走讀池；資料寫入、建表和後設資料初始化走寫池。巢狀呼叫
+繼續使用當前事務的連線，commit 和 rollback 也保持在同一連線上。兩個池
+都保留現有的 10 秒連線容量等待超時。
+
+寫池預留數必須小於最大總連線數。最小連線數是合計預算，按比例分配且
+每池至少一個，因此分池時配置的最小值為 1 會實際變為 2。兩個池不能
+相互借用空閒容量，多 adapter、多程序的連線預算分別計算。分池隔離的是
+連線等待；PostgreSQL CPU、I/O、資料庫鎖和 collection 鎖仍然共享，因此
+不能消除所有讀寫競爭，也不會直接加速過濾 SQL。已有配置預設繼續使用
+共享池，無需遷移；修改連線池配置後需重建 adapter，通常通過重啟服務生效。
 
 Dense 使用全精度 `vector` 型別，支援 1–16000 維；該型別的原生 HNSW
 最多支援 **2000 維**。4096 維模型需使用 `index_type="flat"`，不會自動截斷
@@ -132,6 +155,23 @@ Sparse term 以 JSONB 和倒排表儲存。Sparse-only 只召回有正向 term o
 `native` 不探測增強能力。資料庫升級為位元組擴充或修改檢索實現後，
 需要重新建立 adapter 及其 Collection，通常通過重啟或滾動重啟服務完成。
 連線池補建或替換連線、重新載入 Collection 不會重新整理實現選擇和能力探測結果。
+
+增強 cosine HNSW 的 stored marker 最佳化使用 generated `_ov_vector_nonzero` 列，以及支援表示式校驗
+的 bd-pgvector 二進位制（MR !8）。載入、檢查、查詢或刪除存量集合均不會建列。
+先升級擴充套件，再在維護視窗顯式呼叫索引建立入口遷移：
+
+```python
+collection = adapter.get_collection()
+collection.create_index("default", collection.get_index_meta_data("default"))
+```
+
+若配置的索引名不是 `"default"`，請使用實際名稱。此操作複用相容的物理 HNSW 索引；
+新建集合也會建立該列。在業務表或索引 DDL 前，臨時空表上的 cosine HNSW 探針確認
+擴充套件會拒絕錯誤的 stored 表示式；僅檢查 envelope version 1 無法區分舊二進位制。
+探針需要資料庫 `TEMP` 許可權，並會完整回滾。遷移需要表所有權、schema `USAGE`
+和擴充套件函式 `EXECUTE` 許可權。新增 stored 列會回填存量資料、重寫表並阻塞寫入，
+併發建列由集合鎖序列化。重複操作會校驗已有列，不再重寫。
+普通擴充套件對尚未遷移的集合保留原有的逐次 norm 計算；遷移後才複用 stored 值。
 
 目前新能力支援 PostgreSQL 17、最多 2000 維的全精度 HNSW 向量。
 Dense、hybrid 和 time-decay 共用候選 hook，sparse-only 沿用倒排路徑。

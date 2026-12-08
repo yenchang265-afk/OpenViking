@@ -566,19 +566,14 @@ OpenViking 倉庫裡已經提供了可直接匯入的 dashboard JSON：
 
 ## 可選事件上報
 
-在 `ov.conf` 中開啟 `server.observability.reporting.enabled` 和
-`server.observability.reporting.telemetry.enabled`。本地 JSONL 的路徑由
-`reporting.file_log.path` 指定。`reporting.kafka` 非空時只傳送到 Kafka，即使同時配置了
-`file_log`。Kafka 配置缺失或為 `{}` 時，使用已配置的 `file_log`。兩種輸出都缺失時，
-上報器記錄配置錯誤並保持關閉。使用 Kafka 需要安裝 `openviking[reporting]`，並填寫地址、
-topic 和所需的認證資訊。事件上報預設關閉。
+在 `ov.conf` 中將 `server.observability.reporting.enabled` 設定為 `true`，並通過
+`server.observability.reporting.file_log.path` 指定 JSONL 檔案路徑。事件上報預設關閉。
+開啟時如果無法初始化日誌檔案，記錄錯誤並跳過 Dashboard 事件上報。
 
-上報器使用記憶體佇列。`telemetry.queue_capacity` 必須為正整數，預設 `1024`。包括空間和
-成員變更在內的事件先入隊，JSONL 由後臺執行緒寫入和輪轉。Kafka 上報器先向生產者提交一批
-事件，再逐條等待確認。生產者入隊失敗會重試，ACK 失敗或超時會計為投遞失敗。
-佇列滿、寫入失敗或程序退出時可能丟失事件。上報器記錄投遞失敗和丟棄數量，重新整理和關閉時
-會報告已知的未完成投遞。業務呼叫可繼續執行。此上報器適用於允許少量丟失的分析統計，
-停止服務時應預留優雅退出時間，等待佇列處理完成。
+包括空間和成員變更在內的事件先進入記憶體佇列，再由後臺執行緒寫入和輪轉。
+`server.observability.reporting.telemetry.queue_capacity` 預設是 `1024`。
+上報器記錄寫入失敗和丟棄數量，業務呼叫可繼續執行。停止服務時可預留優雅退出時間，
+等待佇列處理完成。
 
 `space_change` 和 `membership_change` 的 `change_type=deleted` 對應首次儲存刪除標記。
 後臺清理及其重試沿用該標記，刪除事件只生成一次。VLM 返回結果但缺少用量時，
@@ -588,13 +583,9 @@ topic 和所需的認證資訊。事件上報預設關閉。
 
 部署可在 `reporting.telemetry.deployment` 中設定 `account_id`、`resource_id` 和 `region`。
 `OV_METRICS_ACCOUNT_ID`、`OV_RESOURCE_ID` 和 `OV_REGION` 仍可用作後備值。
-原始資料空間和成員保留為 `ov_account_id`、`ov_user_id`。僅當部署能夠確定模型憑據
-歸屬時，設定 `OV_MODEL_COST_BEARER=customer` 或 `ov`；未設定時保持 `unknown`。
-混用不同歸屬的憑據時，可信部署配置應在每個 VLM／Embedding 憑據上分別設定
-`cost_bearer`（`ov`、`customer` 或 `unknown`）。實際選中的憑據將此後設資料帶入成功及失敗
-呼叫事件，候選憑據切換時分別歸屬。明確的 `unknown` 不會被端點規則或整庫預設值改寫；
-只有未攜帶憑據後設資料的歷史呼叫才依次使用 `telemetry.model_cost_bearers` 精確規則和
-部署預設值，衝突規則保持 `unknown`。上報不包含原文、提示詞或 API Key。
+原始資料空間和成員保留為 `ov_account_id`、`ov_user_id`。實際選中的 VLM／Embedding 憑據
+將 `cost_bearer`（`ov`、`customer` 或 `unknown`）帶入成功及失敗呼叫事件。候選憑據切換時
+使用當次憑據的歸屬，缺少歸屬時記錄 `unknown`。上報不包含原文、提示詞或 API Key。
 
 共享記憶批處理根據本批輸入請求確定上報歸屬，不使用長期存活的定時協程繼承的舊請求。
 多個提交共用的模型呼叫只上報一次，通過 `source_task_ids` 保留已知來源任務；無法確定
@@ -607,36 +598,32 @@ topic 和所需的認證資訊。事件上報預設關閉。
 並傳遞到實際 VLM／Embedding 客戶端。模型配置章節仍只允許 ROOT 修改，空間管理員
 和普通成員不能通過配置介面指定費用歸屬。
 
-以下是 `ov.conf` 中 `server.observability.reporting` 的 Kafka 配置示例。
+`ov.conf` 示例
 
 ```json
 {
-  "enabled": true,
-  "kafka": {
-    "bootstrap_servers": "broker.example:9092",
-    "topic": "metric-log"
-  },
-  "telemetry": {
-    "enabled": true
+  "server": {
+    "observability": {
+      "reporting": {
+        "enabled": true,
+        "file_log": {"path": "/var/log/metric_logs/dashboard.jsonl"},
+        "telemetry": {
+          "queue_capacity": 1024,
+          "deployment": {
+            "account_id": "cloud-account",
+            "resource_id": "library",
+            "region": "cn-beijing"
+          }
+        }
+      }
+    }
   }
 }
 ```
 
-寫入本地檔案時，將示例中的 `kafka` 物件替換為以下 `file_log` 物件。
-
-```json
-{
-  "file_log": {
-    "path": "/var/log/metric_logs/metric.log",
-    "directory_mode": "0700",
-    "file_mode": "0600",
-    "rotation_interval_hours": 1,
-    "backup_count": 168
-  }
-}
-```
-
-每行記錄一個 JSON 事件。讓日誌採集器讀取當前檔案及輪轉檔案，修改配置後重啟 OpenViking。
+每行包含一個 JSON 事件。將日誌採集器指向當前檔案和輪轉副本。
+`server.observability.reporting.file_log` 可設定輪轉間隔、備份數量和檔案許可權。
+修改配置後需重啟 OpenViking。
 
 在 POSIX 系統上，新建日誌目錄（包括缺失的中間目錄）預設使用 `0700`，日誌檔案預設
 使用 `0600`。檔案在首次建立時就限制許可權，輪轉新建及其他 worker 重新開啟檔案時沿用
@@ -644,7 +631,7 @@ topic 和所需的認證資訊。事件上報預設關閉。
 新建目錄的許可權可能被部署方 umask 進一步收緊。
 
 預設僅服務使用者及具有相應許可權的採集器可讀。如果採集器使用獨立使用者，部署方可以預先
-建立服務與採集器共享的專用日誌組及目錄，並將 `directory_mode` 顯式配置為 `"0750"`、
+建立服務與採集器共享的專用日誌組及目錄，並在 `server.observability.reporting.file_log` 中將 `directory_mode` 設定為 `"0750"`、
 `file_mode` 配置為 `"0640"`；通過目錄的 setgid 確保輪轉新檔案繼承該專用組。檔案只允許
 `0600`、`0640`，目錄只允許 `0700`、`0750`，禁止向其他本機使用者開放讀取許可權。
 已有父目錄不會被自動 chmod，以免改變共享目錄；升級時需由部署方檢查已有目錄和歷史

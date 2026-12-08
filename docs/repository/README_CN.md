@@ -109,19 +109,21 @@ viking://resources/my_project/
 
 ## 評測結果
 
-OpenViking 0.3.22 的評測覆蓋長對話使用者記憶（LoCoMo）和多輪智慧體任務（tau2-bench）。完整結果和實驗設定（含知識庫問答）見[評測報告](https://blog.openviking.ai/post/openviking-benchmark-results/)，復現指令碼在 [./benchmark](../../benchmark)。
+[DolphinBench](https://dolphinbench.ai/leaderboard/) 是辦公場景的 Agent 記憶評測。3 個模擬使用者各有約 50 萬 token 帶日期的聊天、郵件和文件歷史，600 道題每道都要 Agent 用記住的東西，在郵件、日曆、文件、聊天等模擬應用裡把事辦對：發給誰、約哪天、寫什麼。判分只看 Agent 實際呼叫的應用操作；每道題都經過認證，帶上相關歷史能通過、不帶就做不對。
 
-自己執行評測，請從 [RAG 與 Memory 評測指南](../../benchmark/README_zh.md)開始：以 VikingBot 為日常記憶評測主入口，另列官網 LoCoMo 復現、mem0 prompt 對照和 RAG 評測，避免用 RAG 流程評測記憶。
-
-記憶評測使用 [Doubao 2.0 Pro](https://console.volcengine.com/ark/region:cn-beijing/model/detail?Id=doubao-seed-2-0-pro) 作為 VLM，使用 [Doubao-embedding-vision-251215](https://console.volcengine.com/ark/region:cn-beijing/model/detail?Id=doubao-embedding-vision) 作為 Embedding 模型。
+下面每組執行都用同一個 Agent（Hermes Agent 0.21.0）、同一個模型（GPT 5.6 Luna）和官方評分程式，只換記憶層。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../images/benchmark-dark.svg">
-  <img alt="Benchmark results. LoCoMo accuracy: OpenClaw 24.20% native vs 82.08% with OpenViking; Hermes 33.38% vs 82.86%; Claude Code 57.21% vs 80.32%. tau2-bench task success: Retail 70.94% vs 77.81%; Airline 54.38% vs 66.25%." src="../images/benchmark-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="../images/dolphinbench-dark.svg">
+  <img alt="DolphinBench, Hermes Agent 0.21.0 + GPT 5.6 Luna, tasks passed out of 600: OpenViking 475 (79.2%, median 33.6 s); Mem0 (open source) 424 (37.7 s); Hindsight 417 (55.3 s); Honcho 411 (44.7 s); Hermes built-in memory 394 (44.4 s); Supermemory 355 (52.7 s)." src="../images/dolphinbench-light.svg">
 </picture>
 
-- **使用者記憶（LoCoMo）**：接入 OpenViking 後，三種 Agent 整合的準確率都到 80–83%，原生記憶只有 24–57%；同時輸入 token 減少 34.3%–91.0%，查詢時延降低 58.45%–66.10%。
-- **智慧體經驗（tau2-bench）**：經驗記憶讓任務成功率在 Retail 提升 6.87pp、Airline 提升 11.87pp（對比同一 LLM 無記憶）。
+- OpenViking 做對 **475 / 600 道（79.2%）**，比 Hermes 自帶記憶（394 道，65.7%）多 81 道。
+- 每題耗時中位數 **33.6 秒**，是這組裡最短的。
+
+其他方案的成績來自 DolphinBench [官方執行記錄](https://github.com/mem0ai/dolphinbench/tree/main/results)。OpenViking 的完整執行記錄（配置、回答、工具呼叫和判分）已[提交給 DolphinBench](https://github.com/mem0ai/dolphinbench/pull/15)，尚待合入官方榜單。
+
+此前在 LoCoMo 和 tau2-bench 上的結果見[評測報告](https://blog.openviking.ai/post/openviking-benchmark-results/)。自己執行評測，請從 [RAG 與 Memory 評測指南](../../benchmark/README_zh.md)開始。
 
 ## 快速開始
 
@@ -425,7 +427,8 @@ OpenViking 各元件採用不同的許可證（完整目錄對映見 [LICENSING.
 
 - **主專案（服務端、前端、VikingBot）**：AGPLv3——詳見 [LICENSE](../../LICENSE)
 - **SDK（`sdk/python`、`sdk/typescript`、`sdk/go`）**：Apache 2.0——詳見 [sdk/python/LICENSE](../../sdk/python/LICENSE)、[sdk/typescript/LICENSE](../../sdk/typescript/LICENSE) 和 [sdk/go/LICENSE](../../sdk/go/LICENSE)
-- **CLI（`crates/ov\_cli`、`npm/cli`）**：Apache 2.0——詳見 [crates/LICENSE](../../crates/LICENSE) 和 [npm/cli/LICENSE](../../npm/cli/LICENSE)
+- **CLI（`crates/ov\_cli`、`npm/cli`）**：Apache 2.0——詳見 [crates/ov_cli/LICENSE](../../crates/ov_cli/LICENSE) 和 [npm/cli/LICENSE](../../npm/cli/LICENSE)
+- **RAGFS（`crates/ragfs`、`crates/ragfs-python`）**：Apache 2.0——詳見 [crates/ragfs/LICENSE](../../crates/ragfs/LICENSE) 和 [crates/ragfs-python/LICENSE](../../crates/ragfs-python/LICENSE)
 - **外掛與示例（`agent-plugins`、`examples`）**：Apache 2.0——詳見 [agent-plugins/LICENSE](../../agent-plugins/LICENSE) 和 [examples/LICENSE](../../examples/LICENSE)。`examples/hermes-plugin` 中的 Hermes 外掛保留其 [MIT 許可證](../../examples/hermes-plugin/LICENSE)。
 - **框架整合（`integrations/frameworks`）**：LangChain/LangGraph 介面卡採用 Apache 2.0，Microsoft Agent Framework 介面卡採用 MIT，詳見各包的 `LICENSE`；可執行示例採用 Apache 2.0。
 - **third\_party**：各三方專案保留其原有協議

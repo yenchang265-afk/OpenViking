@@ -667,3 +667,31 @@ FinanceBench 有 3 種問題型別：
 ### 許可證
 
 與 OpenViking 相同的許可證。
+
+### BrowseComp-Plus
+
+按資料集官方說明生成 `data/browsecomp_plus_decrypted.jsonl`，將
+`config/browsecomp_plus_config.yaml` 中的 `paths.dataset_path` 指向資料集根目錄。
+在根目錄下的 `corpus/` 放入 `Tevatron/browsecomp-plus-corpus` 的所有 train Parquet 分片。
+做相關文件子集實驗時，在 `topics-qrels/` 放入官方的 `qrel_evidence.txt` 和
+`qrel_golds.txt`。[官方資料準備說明](https://github.com/texttron/BrowseComp-Plus#-downloading-the-dataset)
+
+安裝 benchmark 依賴並配置獨立的 OpenViking 評測工作區。示例模型從環境變數
+`ARK_API_KEY` 讀取金鑰，也可以更換為其他相容模型。在 `benchmark/RAG` 下執行：
+
+```bash
+python run.py --config config/browsecomp_plus_config.yaml --step gen
+python run.py --config config/browsecomp_plus_config.yaml --step eval
+```
+
+預設的 `adapter.options.corpus_mode: full` 匯入全庫，包括干擾文件。
+`qrels` 模式僅匯入相關性標註為正的文件，兩種模式各自儲存文件與評測結果。
+檢索覆蓋工作區的資源，因此每種模式應使用獨立工作區。
+`execution.max_queries` 控制題數；語料範圍由 `corpus_mode` 控制。
+結果使用本框架的答案 F1、證據文本召回和 LLM 評分，官方排行榜另有評測協議。
+
+BrowseComp-Plus 預設採用 `batched_directory` 入庫，每個 ZIP 最多包含 128 個檔案，
+原文合計上限為 32 MiB。`execution.ingest_workers` 控制在途任務數，預設是 2。
+評測器輪詢每個任務，等待上限由 `execution.ingest_batch.task_timeout`（秒）控制。
+任務失敗或超時會終止本次執行。重試前先檢查服務端在途任務；相同輸入和分批設定
+會複用相同的批次 URI。更換語料或調整批次邊界時請使用新的工作區。

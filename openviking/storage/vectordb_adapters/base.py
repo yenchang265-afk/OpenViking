@@ -105,6 +105,10 @@ class CollectionAdapter(ABC):
     # this fork provides them (the VikingDB adapters that did were removed).
     supports_partition_scope: bool = False
     supports_item_search: bool = False
+    # Full-text grep recalls candidates, then reads their files for regex matching.
+    # Custom adapters opt in independently of their backend mode name.
+    supports_fulltext_grep: bool = False
+    fulltext_candidate_limit: int = 100000
     _URI_FIELD_NAMES = {"uri", "parent_uri"}
 
     # Only derived fields may be shortened silently. An oversized abstract is
@@ -118,9 +122,9 @@ class CollectionAdapter(ABC):
     _STRING_FIELD_BYTE_LIMIT: int | None = None
     _TEXT_FIELD_BYTE_LIMIT: int | None = None
 
-    # Whether this backend actually stores the ``content`` (full text) field.
-    # Built-in backends leave this ``False`` so that ``content`` is silently dropped
-    # on write -- a new backend that does not need ``content`` requires no extra code.
+    # Whether this backend stores the ``content`` (full text) field on writes.
+    # Independent of full-text read support: an adapter may read existing content
+    # without writing it, or store content while using filesystem grep.
     USE_CONTENT_FIELD: bool = False
 
     def __init__(self, collection_name: str, index_name: str = DEFAULT_INDEX_NAME):
@@ -140,6 +144,15 @@ class CollectionAdapter(ABC):
     @property
     def index_name(self) -> str:
         return self._index_name
+
+    def fulltext_available(self) -> bool | None:
+        """Report serving readiness, or defer to collection metadata with ``None``.
+
+        Adapters may override this hook to probe their actual serving plane and
+        own any readiness cache. ``False`` forces filesystem grep; ``True`` skips
+        metadata validation. The default preserves the collection-schema probe.
+        """
+        return None
 
     @classmethod
     @abstractmethod

@@ -47,10 +47,10 @@ OpenViking 通過目錄和 URI 保留內容歸屬與來源。L0 摘要幫助識�
 
 共享資料的許可權由團隊決定。帳號沒有開啟許可權控制（ACL，預設不開）時，所有成員都能讀、寫、刪 `viking://resources/` 下的任何內容；開啟後，預設仍是所有成員都能管理，管理員可以把某個目錄設為受限（restricted），只授權給指定的成員或使用者組。管理員對共享資料始終有管理權。寫入被拒時返回 `PERMISSION_DENIED`。複製、移動不帶走原來的許可權：新位置繼承目標目錄的許可權，移進個人空間就不再共享。
 
-他想讓自己的目錄只有自己能改、別人只能看時，帳號開啟了許可權控制才有效，這時可以對他自己的目錄執行：
+他想讓自己的目錄只有自己能改、別人只能看時，帳號開啟了許可權控制才有效，這時可以對他自己的目錄執行（`<他的資料夾>` 是團隊版接入時定的 `<常用名>(<user_id>)`，之前接入建的可能就是 `<user_id>`；名字帶括號，URI 要加引號）：
 
 ```bash
-ov acl set viking://resources/<user_id> --acl-mode restricted --entry user:<user_id>=manage --entry 'user:*=read'
+ov acl set "viking://resources/<他的資料夾>" --acl-mode restricted --entry user:<user_id>=manage --entry 'user:*=read'
 ```
 
 只在他明確要求時做，只改他自己的目錄。沒開啟許可權控制時，普通成員執行這條命令會返回 `PERMISSION_DENIED … ACL management denied … manage permission required`。這說明團隊沒開許可權控制，不是他的許可權出了問題，也不影響他讀寫共享目錄；想保護自己的目錄，請他找團隊管理員。

@@ -391,9 +391,11 @@ Go SDK 和 CLI 將位元組流寫入指定路徑，並返回或輸出該本地�
 向量處理遵循 `vector_mode`；user 名稱空間下的 session 檔案只恢復檔案狀態，不觸發向量化。
 該介面僅允許 ROOT 或 ADMIN 呼叫，並恢復當前帳號下包內所有使用者路徑。
 
-`on_conflict=overwrite` 使用合併覆蓋：包內缺失於目標的路徑會建立，同路徑會覆蓋，目標獨有路徑
-會保留；不會刪除整個 `viking://resources`、`viking://user` 或 `viking://agent`。向量只更新包內新增或覆蓋的
-內容。`skip` 仍是 scope root 級跳過，但返回前也會完整校驗 manifest、內容 checksum 和向量後設資料。
+`on_conflict=overwrite` 替換備份宣告的 scope：缺失路徑會建立，同路徑會覆蓋，這些 scope 內
+包中沒有的舊路徑會刪除；其他 scope 和被排除的執行態、控制檔案保留。不自動備份或回滾舊內容，
+需要保底時先備份目標。中斷後使用相同包重新發起 overwrite 恢復。任務可能保留
+`target_may_be_partial: true`，直到包括索引在內的終態成功。
+`skip` 仍是 scope root 級跳過，但返回前也會完整校驗 manifest、內容 checksum 和向量後設資料。
 損壞的備份不會因為 `skip` 而返回成功。
 
 OVPack 不建立使用者帳號或恢復 API Key。新環境恢復後，需要使用包內相同的 `user_id` 建立使用者，

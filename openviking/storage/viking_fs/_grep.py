@@ -4,7 +4,7 @@
 
 import asyncio
 import sys
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 
 from openviking.core.namespace import is_session_uri
 from openviking.observability.log_safety import safe_uri_for_log
@@ -33,15 +33,16 @@ async def _compile_grep_pattern(pattern: str, case_insensitive: bool):
 
 
 def _build_grep_scope_filter(
-    uri: str,
+    uri: str | Sequence[str],
     level_limit: Optional[int],
     *,
     exclude_uri: Optional[str] = None,
     tag_filter: Optional[Dict[str, Any]] = None,
 ) -> Optional[FilterExpr]:
     """Build grep's bounded path scope without changing its filter shape."""
+    target_dirs = [uri] if isinstance(uri, str) else list(uri)
     scope = build_scope_filter(
-        target_directories=[uri],
+        target_directories=target_dirs,
         target_depth=level_limit,
     )
     if exclude_uri:
@@ -64,15 +65,28 @@ def _build_grep_scope_filter(
 class _GrepMixin:
     """Grep and search-backend methods."""
 
-    async def _validate_grep_scope(self, uri: str, ctx: Optional[RequestContext]) -> RequestContext:
-        ctx = self.authorize_read(self._ctx_or_default(ctx), [uri])
-        await self._ensure_traversable(uri, ctx)
-        await self.stat(uri, ctx=ctx, skip_count=True)
-        return ctx
+    async def _validate_grep_scope(
+        self, target: str | Sequence[str], ctx: Optional[RequestContext]
+    ) -> tuple[RequestContext, Dict[str, bool]]:
+        uris = [target] if isinstance(target, str) else list(dict.fromkeys(target))
+        ctx = self.authorize_read(self._ctx_or_default(ctx), uris)
+        perms = {} if len(uris) == 1 else await self._ensure_traversable(uris, ctx)
+        stats = await asyncio.gather(
+            *(
+                self.stat(
+                    u, ctx=ctx, skip_count=True, **({"permission": perms[u]} if perms else {})
+                )
+                for u in uris
+            )
+        )
+        return ctx, {
+            u: bool(isinstance(s, dict) and s.get("isDir"))
+            for u, s in zip(uris, stats, strict=True)
+        }
 
     async def grep(
         self,
-        uri: str,
+        uri: str | Sequence[str],
         pattern: str,
         exclude_uri: Optional[str] = None,
         case_insensitive: bool = False,
@@ -94,7 +108,7 @@ class _GrepMixin:
         Falls back to VikingFS layer implementation if native grep is unavailable.
 
         Args:
-            uri: Viking URI
+            uri: Viking URI or sequence of Viking URIs
             pattern: Regular expression pattern to search for
             exclude_uri: Optional URI prefix to exclude from search
             case_insensitive: Whether to perform case-insensitive matching
@@ -108,34 +122,52 @@ class _GrepMixin:
         Returns:
             Dict with matches, count, match_count, files_scanned
         """
-        ctx = await self._validate_grep_scope(uri, ctx)
+        uris = [uri] if isinstance(uri, str) else list(dict.fromkeys(uri))
+        target_arg: str | List[str] = uris[0] if len(uris) == 1 else uris
+        ctx, is_dir_by_uri = await self._validate_grep_scope(uris, ctx)
 
         tags_by_uri: Dict[str, List[str]] = {}
         if tag_filter is not None:
             vector_store = self._get_vector_store()
             if vector_store is None:
-                return {"matches": [], "count": 0, "match_count": 0, "files_scanned": 0}
+                return {
+                    "matches": [],
+                    "count": 0,
+                    "match_count": 0,
+                    "files_scanned": 0,
+                    "search_mode": "filesystem",
+                }
             records = await self._grep_tag_records(
                 vector_store,
                 _build_grep_scope_filter(
-                    uri,
+                    target_arg,
                     level_limit,
                     tag_filter=tag_filter,
                 ),
                 ctx,
                 ordered=await self._vector_backend_is_opengauss(vector_store, ctx),
             )
-            allowed_uris = {str(record["uri"]) for record in records if record.get("uri")}
+            allowed_uris = {
+                str(record["uri"])
+                for record in records
+                if record.get("uri") and record.get("level") not in (0, 1)
+            }
             if not allowed_uris:
-                return {"matches": [], "count": 0, "match_count": 0, "files_scanned": 0}
+                return {
+                    "matches": [],
+                    "count": 0,
+                    "match_count": 0,
+                    "files_scanned": 0,
+                    "search_mode": "filesystem",
+                }
             tags_by_uri = {
                 str(record["uri"]): list(record.get("search_tags") or [])
                 for record in records
-                if record.get("uri")
+                if record.get("uri") and record.get("level") not in (0, 1)
             }
 
         result = await self._grep_fs(
-            uri=uri,
+            uri=target_arg,
             pattern=pattern,
             exclude_uri=exclude_uri,
             case_insensitive=case_insensitive,
@@ -146,6 +178,7 @@ class _GrepMixin:
             allowed_uris=allowed_uris,
             before_context=before_context,
             after_context=after_context,
+            is_dir_by_uri=is_dir_by_uri,
         )
         return self._attach_grep_tags(result, tags_by_uri)
 
@@ -162,6 +195,7 @@ class _GrepMixin:
         allowed_uris=None,
         before_context=0,
         after_context=0,
+        is_dir_by_uri: Optional[Dict[str, bool]] = None,
     ):
         """Filesystem grep path: prefer native agfs grep and fall back if unavailable."""
         native_safe = (
@@ -177,10 +211,10 @@ class _GrepMixin:
                 # Preserve that public behavior when selecting the fast path.
                 native_level_limit = (
                     level_limit + 1
-                    if is_session_uri(uri) and level_limit is not None
+                    if isinstance(uri, str) and is_session_uri(uri) and level_limit is not None
                     else level_limit
                 )
-                return await self._grep_with_agfs(
+                result = await self._grep_with_agfs(
                     uri=uri,
                     pattern=pattern,
                     exclude_uri=exclude_uri,
@@ -191,13 +225,14 @@ class _GrepMixin:
                     before_context=before_context,
                     after_context=after_context,
                 )
+                return dict(result, search_mode="filesystem")
             except (AttributeError, AGFSNotSupportedError, NotImplementedError) as e:
                 logger.info(
                     "agfs grep unavailable, falling back to VikingFS implementation: %s",
                     type(e).__name__,
                 )
 
-        return await self._grep_encrypted(
+        result = await self._grep_encrypted(
             uri=uri,
             pattern=pattern,
             exclude_uri=exclude_uri,
@@ -209,7 +244,9 @@ class _GrepMixin:
             allowed_uris=allowed_uris,
             before_context=before_context,
             after_context=after_context,
+            is_dir_by_uri=is_dir_by_uri,
         )
+        return dict(result, search_mode="filesystem")
 
     @staticmethod
     async def _vector_backend_is_opengauss(vector_store, ctx) -> bool:
@@ -231,7 +268,7 @@ class _GrepMixin:
             return await vector_store.filter(
                 filter=filter,
                 limit=100000,
-                output_fields=["uri", "search_tags"],
+                output_fields=["uri", "search_tags", "level"],
                 ctx=ctx,
             )
 
@@ -245,7 +282,7 @@ class _GrepMixin:
                 offset=offset,
                 order_by="id",
                 order_desc=False,
-                output_fields=["uri", "search_tags"],
+                output_fields=["uri", "search_tags", "level"],
                 ctx=ctx,
             )
             records.extend(page)
@@ -266,7 +303,7 @@ class _GrepMixin:
 
     async def _grep_with_agfs(
         self,
-        uri: str,
+        uri: str | Sequence[str],
         pattern: str,
         exclude_uri: Optional[str] = None,
         case_insensitive: bool = False,
@@ -286,7 +323,7 @@ class _GrepMixin:
         - level_limit -> level_limit
 
         Args:
-            uri: Viking URI
+            uri: Viking URI or sequence of Viking URIs
             pattern: Regular expression pattern to search for
             exclude_uri: Optional URI prefix to exclude from search
             case_insensitive: Whether to perform case-insensitive matching
@@ -301,7 +338,9 @@ class _GrepMixin:
             limit_reached indicates possible truncation before ACL filtering,
             not a confirmed count of omitted or visible matches.
         """
-        path = self._uri_to_path(uri, ctx=ctx)
+        single_scope = isinstance(uri, str)
+        uris = [uri] if single_scope else list(dict.fromkeys(uri))
+        paths = [self._uri_to_path(u, ctx=ctx) for u in uris]
 
         excluded_path = None
         if exclude_uri:
@@ -310,8 +349,13 @@ class _GrepMixin:
                 await self._ensure_access(normalized_excluded_uri, ctx)
             excluded_path = self._uri_to_path(normalized_excluded_uri, ctx=ctx)
 
-        try:
-            result = await self._async_agfs.grep(
+        async def _run_agfs(path: str, scope_uri: str) -> Dict[str, Any]:
+            scope_level_limit = (
+                level_limit + 1
+                if not single_scope and is_session_uri(scope_uri) and level_limit is not None
+                else level_limit
+            )
+            return await self._async_agfs.grep(
                 path=path,
                 pattern=pattern,
                 recursive=True,
@@ -319,9 +363,14 @@ class _GrepMixin:
                 stream=False,
                 node_limit=node_limit,
                 exclude_path=excluded_path,
-                level_limit=level_limit,
+                level_limit=scope_level_limit,
                 before_context=before_context,
                 after_context=after_context,
+            )
+
+        try:
+            raw_results = await asyncio.gather(
+                *(_run_agfs(path, scope_uri) for path, scope_uri in zip(paths, uris, strict=True))
             )
         except (AttributeError, AGFSNotSupportedError, NotImplementedError) as _log_error:
             # Capability missing: let the outer caller fall back to the VikingFS implementation.
@@ -331,10 +380,11 @@ class _GrepMixin:
             )
             raise
 
-        matches = result.get("matches", [])
         # The backend applies node_limit before ACL filtering. Preserve only the
         # cap signal, never the denied matches or their count.
-        limit_reached = bool(node_limit and len(matches) >= node_limit)
+        limit_reached = any(
+            bool(node_limit and len(res.get("matches", [])) >= node_limit) for res in raw_results
+        )
         results = []
         files_scanned_set = set()
         real_ctx = self._ctx_or_default(ctx)
@@ -344,31 +394,39 @@ class _GrepMixin:
         # ``viking://resources`` and would leak content protected by restricted
         # inheritance, so matched URIs must go through ``_can_access_many`` the
         # same way filesystem reads and vector retrieval do.
-        match_uris: List[str] = []
-        for match in matches:
-            match_file = match.get("file", "")
-            if not match_file:
-                continue
-            agfs_file_path = self._resolve_grep_match_agfs_path(path, match_file)
-            match_uris.append(self._path_to_uri(agfs_file_path, ctx=ctx))
+        resolved_matches: List[tuple[str, Dict[str, Any]]] = []
+        for path, res in zip(paths, raw_results, strict=True):
+            for match in res.get("matches", []):
+                match_file = match.get("file", "")
+                if not match_file:
+                    continue
+                agfs_file_path = self._resolve_grep_match_agfs_path(path, match_file)
+                resolved_matches.append((self._path_to_uri(agfs_file_path, ctx=ctx), match))
 
-        access = await self._can_access_many(match_uris, real_ctx)
+        access = await self._can_access_many(
+            [file_uri for file_uri, _ in resolved_matches], real_ctx
+        )
 
-        for match in matches:
-            match_file = match.get("file", "")
-            if not match_file:
-                continue
-
-            agfs_file_path = self._resolve_grep_match_agfs_path(path, match_file)
-
-            file_uri = self._path_to_uri(agfs_file_path, ctx=ctx)
+        seen_keys: set[tuple[str, int]] = set()
+        for file_uri, match in resolved_matches:
             if not access.get(file_uri, False):
                 continue
+
+            line_no = match.get("line", match.get("line_number", 0))
+            if not single_scope:
+                match_key = (file_uri, line_no)
+                if match_key in seen_keys:
+                    continue
+                seen_keys.add(match_key)
+
+            if node_limit and len(results) >= node_limit:
+                limit_reached = True
+                break
 
             files_scanned_set.add(file_uri)
 
             mapped_match = {
-                "line": match.get("line", match.get("line_number", 0)),
+                "line": line_no,
                 "uri": file_uri,
                 "content": match.get("content", ""),
             }
@@ -378,15 +436,12 @@ class _GrepMixin:
                 mapped_match["after_context"] = match.get("after_context", [])
             results.append(mapped_match)
 
-            if node_limit and len(results) >= node_limit:
-                break
-
         # Prefer backend-provided scanned file count if available; otherwise fall back to
         # counting files that produced at least one match (best-effort).
-        backend_files_scanned = result.get("files_scanned")
-        if isinstance(backend_files_scanned, int) and backend_files_scanned >= 0:
+        backend_counts = [res.get("files_scanned") for res in raw_results]
+        if all(isinstance(c, int) and c >= 0 for c in backend_counts):
             files_scanned = (
-                len(files_scanned_set) if real_ctx.actor_peer_id else backend_files_scanned
+                len(files_scanned_set) if real_ctx.actor_peer_id else sum(backend_counts)
             )
         else:
             files_scanned = len(files_scanned_set)
@@ -401,7 +456,7 @@ class _GrepMixin:
 
     async def _grep_encrypted(
         self,
-        uri: str,
+        uri: str | Sequence[str],
         pattern: str,
         exclude_uri: Optional[str] = None,
         case_insensitive: bool = False,
@@ -412,6 +467,7 @@ class _GrepMixin:
         allowed_uris: Optional[Set[str]] = None,
         before_context: int = 0,
         after_context: int = 0,
+        is_dir_by_uri: Optional[Dict[str, bool]] = None,
     ) -> Dict:
         """Grep implementation for encrypted files.
 
@@ -419,7 +475,7 @@ class _GrepMixin:
         Used when encryption is enabled or when agfs.grep is not available.
 
         Args:
-            uri: Viking URI
+            uri: Viking URI or sequence of Viking URIs
             pattern: Regular expression pattern to search for
             exclude_uri: Optional URI prefix to exclude from search
             case_insensitive: Whether to perform case-insensitive matching
@@ -442,6 +498,7 @@ class _GrepMixin:
             level_limit=level_limit,
             ctx=ctx,
             allowed_uris=allowed_uris,
+            is_dir_by_uri=is_dir_by_uri,
         )
         results, files_scanned = await self._grep_files_parallel(
             file_uris,
@@ -451,6 +508,7 @@ class _GrepMixin:
             content_transform=content_transform,
             before_context=before_context,
             after_context=after_context,
+            authorized=True,
         )
 
         return {
@@ -462,12 +520,14 @@ class _GrepMixin:
 
     async def _collect_grep_files(
         self,
-        uri: str,
+        uri: str | Sequence[str],
         excluded_prefix: Optional[str],
         level_limit: int,
         ctx: Optional[RequestContext] = None,
         allowed_uris: Optional[Set[str]] = None,
+        is_dir_by_uri: Optional[Dict[str, bool]] = None,
     ) -> List[str]:
+        uris = [uri] if isinstance(uri, str) else list(dict.fromkeys(uri))
         file_uris: List[str] = []
 
         async def search_recursive(current_uri: str, current_depth: int) -> None:
@@ -527,29 +587,70 @@ class _GrepMixin:
 
                     if entry.get("isDir"):
                         await search_recursive(entry_uri, current_depth + 1)
-                    elif allowed_uris is None or entry_uri in allowed_uris:
+                    else:
                         file_uris.append(entry_uri)
 
                 if len(entries) < _GREP_LS_PAGE_SIZE:
                     break
                 offset += len(entries)
 
-        normalized_uri = uri
-        if excluded_prefix and (
-            normalized_uri == excluded_prefix or normalized_uri.startswith(excluded_prefix + "/")
-        ):
-            logger.debug(
-                "Skipping excluded uri during grep: %s", safe_uri_for_log(str(normalized_uri))
-            )
-            return file_uris
-        root_stat = await self.stat(normalized_uri, ctx=ctx, skip_count=True)
-        if not root_stat.get("isDir", False):
-            if allowed_uris is None or normalized_uri in allowed_uris:
-                file_uris.append(normalized_uri)
-            return file_uris
+        active_scopes: List[tuple[str, bool]] = []
+        for scope_uri in uris:
+            if excluded_prefix and (
+                scope_uri == excluded_prefix or scope_uri.startswith(excluded_prefix + "/")
+            ):
+                logger.debug(
+                    "Skipping excluded uri during grep: %s", safe_uri_for_log(str(scope_uri))
+                )
+                continue
+            if is_dir_by_uri is not None and scope_uri in is_dir_by_uri:
+                scope_is_dir = is_dir_by_uri[scope_uri]
+            else:
+                root_stat = await self.stat(scope_uri, ctx=ctx, skip_count=True)
+                scope_is_dir = bool(root_stat.get("isDir", False))
+            active_scopes.append((scope_uri, scope_is_dir))
 
-        await search_recursive(uri, 0)
-        return file_uris
+        if not active_scopes:
+            return []
+
+        if allowed_uris is not None:
+            normalized_scopes = [
+                (u if u == "viking://" else u.rstrip("/"), is_dir) for u, is_dir in active_scopes
+            ]
+            candidates: List[str] = []
+            for candidate in sorted(allowed_uris):
+                if excluded_prefix and (
+                    candidate == excluded_prefix or candidate.startswith(excluded_prefix + "/")
+                ):
+                    continue
+                for base_uri, scope_is_dir in normalized_scopes:
+                    if not scope_is_dir:
+                        if candidate == base_uri:
+                            candidates.append(candidate)
+                            break
+                        continue
+                    prefix = "viking://" if base_uri == "viking://" else f"{base_uri}/"
+                    if not candidate.startswith(prefix) or candidate == prefix:
+                        continue
+                    rel_parts = [p for p in candidate[len(prefix) :].split("/") if p]
+                    if (
+                        rel_parts
+                        and not rel_parts[-1].startswith(".")
+                        and (level_limit is None or len(rel_parts) - 1 <= level_limit)
+                    ):
+                        candidates.append(candidate)
+                        break
+            if not candidates:
+                return []
+            access = await self._can_access_many(candidates, ctx)
+            return [u for u in candidates if access.get(u, False)]
+
+        for scope_uri, scope_is_dir in active_scopes:
+            if not scope_is_dir:
+                file_uris.append(scope_uri)
+            else:
+                await search_recursive(scope_uri, 0)
+        return list(dict.fromkeys(file_uris)) if len(active_scopes) > 1 else file_uris
 
     async def _grep_files_parallel(
         self,
@@ -560,6 +661,8 @@ class _GrepMixin:
         content_transform: Optional[Callable[[str, str], str]] = None,
         before_context: int = 0,
         after_context: int = 0,
+        *,
+        authorized: bool = False,
     ) -> tuple[List[Dict[str, Any]], int]:
         results: List[Dict[str, Any]] = []
         files_scanned = 0
@@ -576,6 +679,7 @@ class _GrepMixin:
                     content_transform=content_transform,
                     before_context=before_context,
                     after_context=after_context,
+                    authorized=authorized,
                 )
                 for entry_uri in batch_uris
             ]
@@ -598,9 +702,15 @@ class _GrepMixin:
         content_transform: Optional[Callable[[str, str], str]] = None,
         before_context: int = 0,
         after_context: int = 0,
+        *,
+        authorized: bool = False,
     ) -> tuple[List[Dict[str, Any]], int]:
         try:
-            content = await self.read(entry_uri, ctx=ctx)
+            content = (
+                await self._read_bytes(entry_uri, self._ctx_or_default(ctx))
+                if authorized
+                else await self.read(entry_uri, ctx=ctx)
+            )
             if isinstance(content, bytes):
                 content = content.decode("utf-8", errors="replace")
             if content_transform is not None:
@@ -608,7 +718,7 @@ class _GrepMixin:
 
             matches = await self._grep_matching_lines(
                 entry_uri,
-                content.split("\n"),
+                content.splitlines(),
                 compiled_pattern,
                 node_limit,
                 before_context,

@@ -42,8 +42,8 @@ Git may reuse conflict resolutions, but they still need review and staging.
   The provider-removal commit explicitly left wizard and bot registry references
   for follow-up. Investigate relevant changes rather than deleting all matches.
 
-Last documented upstream sync: branch `claude/youthful-wright-meyq38`, through
-upstream `2b68740` (previous: branch `sync/upstream-20261125-133836`, through `a4b083e`).
+Last documented upstream sync: branch `claude/wonderful-mendel-fue9vm`, through
+upstream `3dac919` (previous: branch `claude/youthful-wright-meyq38`, through `2b68740`).
 Confirm ancestry with Git; update this note after each accepted sync.
 
 - The single-provider `cache` shape (`{"backend"|"provider": ..., "params": ...}`) keeps
@@ -96,6 +96,19 @@ Confirm ancestry with Git; update this note after each accepted sync.
 - Packaged system assets with Chinese text, including upstream's
   `semantic/templates/builtin/*`, are converted to zh-TW like the docs. Regenerate
   `system_assets/manifest.json` after changing any asset.
+- Upstream's `ov_svr` native module (`crates/ov_svr`, `crates/ov_svr-python`,
+  `openviking.pysvr`) only signs and sends Volcengine/VikingDB requests. It stays out,
+  together with its build, packaging and CI hooks (setup.py, Makefile, MANIFEST.in,
+  pyproject package data, native bundle and smoke tests).
+- Grep stays filesystem-only: no `grep` config section, no full-text candidate recall
+  (`_resolve_grep_engine`, `_grep_vikingdb_then_fs`, `fulltext_available` probing).
+  The API keeps upstream's `strict` flag and `notice` field; the fork never sets the
+  notice because results are never index-based.
+- Add-resource into Compile output directories is allowed (upstream `681aff6b`).
+  `_ensure_resource_target_available` is gone; the fork's Approval Center keeps the
+  `target_validator` hook and passes a WRITE-access check (`_ensure_target_writable`).
+- Compile `args.owner_user_id` is accepted only from GLOBAL callers
+  (`_require_global_owner`), as upstream.
 - Usage/audit storage supports the fork's `mysql` backend next to upstream's `postgres`;
   the queue observer keeps the fork's per-context `active_errors` alongside upstream's
   per-account scoping.

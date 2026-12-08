@@ -35,8 +35,10 @@ from openviking.core.namespace import is_content_root_uri
 from openviking.parse.output import ParseArtifactRef
 from openviking.resource.processing_mode import normalize_processing_mode
 from openviking.server.identity import RequestContext, Role
+from openviking.storage.acl import AclAction
 from openviking.storage.errors import LockAcquisitionError
 from openviking.utils.ingest_options import IngestOptions
+from openviking.utils.path_safety import normalize_storage_target_uri
 from openviking.utils.resource_processor import StagedParse
 from openviking_cli.exceptions import (
     ConflictError,
@@ -111,6 +113,13 @@ class ApprovalCommitter:
     def _processor(self) -> Any:
         return self._resources._resource_processor
 
+    async def _ensure_target_writable(self, uri: str, ctx: RequestContext) -> None:
+        """Require WRITE access on the resolved destination before it is committed."""
+        if uri:
+            await self._viking_fs._ensure_access(
+                normalize_storage_target_uri(uri), ctx, action=AclAction.WRITE
+            )
+
     async def commit(
         self,
         account_id: str,
@@ -158,7 +167,7 @@ class ApprovalCommitter:
                     candidate_uri=candidate,
                     ctx=ctx,
                     root_is_file=staged.root_is_file,
-                    target_validator=self._resources._ensure_resource_target_available,
+                    target_validator=self._ensure_target_writable,
                 )
                 reserved = True
                 record = await self._store.update_fields(
@@ -343,9 +352,7 @@ class ApprovalCommitter:
             preacquired_lock=lock,
             defer_post_processing=True,
             prepared_resource=None,
-            target_validator=(
-                None if reserved else self._resources._ensure_resource_target_available
-            ),
+            target_validator=(None if reserved else self._ensure_target_writable),
             target_was_reserved=reserved,
         )
 

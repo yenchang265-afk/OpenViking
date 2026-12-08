@@ -250,6 +250,7 @@ export const sections: DocSection[] = [
         p('faq/faq')
       ]),
       g('Storage and performance', '儲存與效能', [
+        p('guides/ovpack-backup-runbook'),
         p('guides/13-multi-write-storage'),
         p('guides/14-ragfs-cache'),
         p('guides/15-postgres-queuefs'),

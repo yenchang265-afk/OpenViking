@@ -33,6 +33,10 @@ if [[ "$REBUILD" == "false" ]]; then
   echo "刪除舊外掛目錄..."
   rm -rf "$OPENCLAW_PLUGIN_DIR"
 
+  # shared/ 不在 git 中，複製前先生成
+  echo "生成共享執行時副本..."
+  node "$OPENCLAW_PLUGIN_SOURCE/../memory-plugin-shared/sync.mjs"
+
   # 複製原始檔到外掛目錄
   echo "複製原始檔..."
   cp -r "$OPENCLAW_PLUGIN_SOURCE" "$OPENCLAW_PLUGIN_DIR"

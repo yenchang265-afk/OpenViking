@@ -105,7 +105,7 @@ async def test_grep_fallback_finds_last_file_at_directory_page_boundaries(
     stat = AsyncMock(return_value={"isDir": True})
     monkeypatch.setattr(viking_fs, "stat", stat)
     monkeypatch.setattr(viking_fs, "ls", fake_ls)
-    monkeypatch.setattr(viking_fs, "read", fake_read)
+    monkeypatch.setattr(viking_fs, "_read_bytes", fake_read)
 
     result = await viking_fs._grep_encrypted(root, pattern="needle", level_limit=1)
 
@@ -419,10 +419,7 @@ async def test_grep_allowed_uris_filters_before_node_limit(monkeypatch):
         return {"isDir": True}
 
     async def fake_ls(uri, ctx=None, **kwargs):
-        return [
-            {"name": "untagged.md", "isDir": False},
-            {"name": "tagged.md", "isDir": False},
-        ]
+        raise AssertionError("allowed_uris should skip directory traversal")
 
     def fake_agfs_read(path, offset=0, size=-1):
         return b"match"

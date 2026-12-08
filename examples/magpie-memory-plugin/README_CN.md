@@ -1,267 +1,194 @@
-# OpenViking for Magpie
+# Magpie 的 OpenViking 外掛
 
-一個外掛提供兩項可獨立控制的能力：
+`@openviking/magpie-plugin` 在模型請求前召回上下文，採集完整對話輪次，並橋接
+OpenViking 服務端的 MCP 工具。外掛同時在 **Agents → OpenViking** 提供獨立開關
+控制的 OV/VikingBot 模型管理。
 
-- **記憶**：為經過 Magpie 的模型請求召回 OpenViking 上下文，按需採集對話並提供記憶工具。
-- **模型管理**：在 **Agents → OpenViking** 切換 OV/VikingBot 使用的模型，自動儲存配置、重啟並驗證生效。Query Planner 可通過外掛 Options 的 `queryMode` / `queryModel` 單獨指定模型，預設保留現有 Query 配置。
-
-市場展示名稱為 **OpenViking**，統一 npm 包名為 `@openviking/magpie-plugin`。發現頁歸為「閘道器中介軟體」；已安裝頁可同時識別 Agent 與請求 Hook。沒有額外頁面或設定面板，不修改 Magpie 宿主。
-
-## 功能開關與遷移
-
-在 Magpie 的外掛 Options 中分別設定 `memoryEnabled`、`modelsEnabled`（均預設為 true）：
-
-```json
-{ "memoryEnabled": false, "modelsEnabled": true, "restartOnChange": true }
-```
-
-上例只啟用模型管理；記憶關閉時不會召回、採集或註冊記憶工具。`modelsEnabled: false` 暫停模型同步；需要恢復原模型時，先在 Agent 行斷開接入。現有記憶配置和憑據讀取規則保持相容，Root 憑據只用於模型管理。
-
-從兩個外掛合併時，將原記憶外掛的啟用狀態遷為 `memoryEnabled`，將原模型外掛的狀態遷為 `modelsEnabled`，合併保留各自 Options。不要僅因為新外掛整體開啟，就把原先關閉的記憶功能開啟。
-
-舊的 `@openviking/magpie-models-plugin` 已停止單獨打包。通用手動遷移方式：備份 Options，在舊模型 Agent 行斷開並等待恢復完成，移除兩個舊安裝項，安裝統一包並寫回功能開關和原選項，再重新選擇模型。不要同時保留新舊模型外掛，以免重複註冊 Agent。如採用原地遷移，需保留 Agent ID、安裝路徑、選擇檔案和恢復日誌，並核對遷移前後的 `ov.conf` 與 OV 例項未變化。
-
-模型配置 API、Root 許可權、Bot 檢測、自動重啟和恢復限制見 [模型管理說明](models/README_CN.md)。模型管理不是長期記憶功能，不會自動啟用 Bot。
+[English](README.md) · [模型管理](models/README_CN.md)
 
 ## 安裝
 
-統一版本 0.2.7 尚未釋出；當前請按下文從原始碼安裝。釋出後可安裝：
+使用支援非同步閘道器鉤子和宿主來源識別的 Magpie；識別 `magpie-key` 來源需要
+v0.1.2208 或更新版本。外掛執行在 Magpie 的 Bun 宿主中，舊宿主的未知來源會跳過。
 
 ```sh
 magpie plugin add @openviking/magpie-plugin
 ```
 
-按 Magpie 當前的工具命名規則，通過 npm 安裝時，工具名為
-`magpie-plugin_status`、`magpie-plugin_find`、`magpie-plugin_read`、`magpie-plugin_ls` 和 `magpie-plugin_remember`。
-本地目錄安裝的工具字首使用目錄名。
-
-從原始碼安裝時，在 OpenViking 倉庫根目錄執行：
+從原始碼目錄安裝時先生成共享模組：
 
 ```sh
 node examples/memory-plugin-shared/sync.mjs
 magpie plugin add ./examples/magpie-memory-plugin
 ```
 
-本地目錄安裝需要先生成共享模組。`npm pack` 會自動生成並打包這些模組。
-按 npm 包名安裝需要對應版本已釋出；直接將整個 OpenViking 倉庫作為外掛安裝不會選中此子目錄。
+`npm pack` 會自動生成共享模組。原始碼目錄與 npm 安裝的工具字首可能不同。
+直接新增整個 OpenViking 倉庫不會選中這個外掛子目錄。服務端需支援 MCP 和會話
+自動提交策略（OpenViking 0.4.14 或更新版本），無需啟用 OV Gateway。
 
-需要支援非同步閘道器 Hook 和宿主 `origin` 分類的 Magpie，以及支援
-`POST /api/v1/search/search` 的 `mode: "context"` 的 OV 服務。
-`magpie-key` 分類需要 Magpie v0.1.2208 或更新版本，舊版本的未知來源會跳過召回。
+## 連線和開關
 
-## 配置
-
-預設只讀 `~/.openviking/ovcli.conf`。可在 **Magpie 程序的環境變數** 中通過
-`OPENVIKING_CLI_CONFIG_FILE` 指定其他路徑。遠端執行時讀取遠端機器上的檔案。
-修改檔案後下一次操作生效；修改環境變數需要重啟 Magpie。
-
-在現有配置的 `plugin` 下增加：
+外掛讀取 `~/.openviking/ovcli.conf`，也可以通過 **Magpie 程序環境**中的
+`OPENVIKING_CLI_CONFIG_FILE` 指定檔案。遠端宿主讀取遠端檔案；檔案修改在後續
+鉤子生效，程序環境修改後需重啟 Magpie。
 
 ```json
 {
-  "magpie": {
-    "enabled": true,
-    "autoRecall": true,
-    "autoCapture": true,
-    "recallContextTimeoutMs": 2000,
-    "recallMaxTokens": 1600,
-    "recallPeerScope": "all",
-    "mcpEnabled": false
+  "url": "http://127.0.0.1:1933",
+  "api_key": "<your-user-api-key>",
+  "plugin": {
+    "magpie": {
+      "autoRecall": true,
+      "autoCapture": true,
+      "mcpEnabled": true,
+      "recallPeerScope": "all",
+      "recallContextTimeoutMs": 2000
+    }
   }
 }
 ```
 
-行為配置沿用共享外掛欄位名，`plugin.magpie` 覆蓋 `plugin` 的同名設定；
-全域 `plugin.enabled: false` 同時關閉記憶功能、模型自動同步和自動重啟；顯式執行的恢復 CLI 仍可使用。連線讀取頂層的 `url`、`api_key`、
-`account`、`user`、`actor_peer_id`、`timeout`（秒）、`extra_headers`（或 CLI 別名 `extra_header`），支援身份欄位的已有別名。
-帳戶、使用者請求頭沿用共享客戶端的身份處理方式，需要與服務端認證模式匹配。
-自定義請求頭不能覆蓋鑑權、身份或傳輸請求頭，包括 `X-API-Key`。
-已有 LDAP 配置按 `auth_mode`、`ldap_username`（或 `user`）、`ldap_password` 構造 Basic 鑑權；
-OIDC 配置使用 `oidc_token`（或 `api_key`）作為 Bearer Token。兩者由服務端解析身份，不斷言帳戶或使用者。
-配置型別、別名、範圍和召回請求體複用已有共享模組；檔案讀取策略、宿主超時、工具預設關閉等適配放在 Magpie 自身目錄，不改變其他外掛。
-Magpie 的檔案讀取策略排除環境變數和 workspace 層。
-工具仍需 `plugin.magpie.mcpEnabled: true` 顯式開啟。採集預設開啟；宿主選項或客戶端配置中顯式設定的 `autoCapture: false` 仍然生效。優先順序為宿主選項、Magpie 專屬配置、共享配置。
+連線欄位包括 `url`、`api_key`、`account`/`account_id`、`user`/`user_id`、
+`actor_peer_id`/`peer_id`、秒單位的 `timeout`、`extra_headers`（別名
+`extra_header`）。LDAP 使用 `auth_mode: "ldap"`、`ldap_username`（或 `user`）和
+`ldap_password`；OIDC 使用 `auth_mode: "oidc"` 和 `oidc_token`（或 `api_key`）。
+LDAP/OIDC 的 Authorization 優先於 API key，不傳送斷言帳號/使用者身份的頭。
+額外頭不能覆蓋認證、身份或傳輸頭。其他環境變數、`ov.conf`、`root_api_key` 和
+`gateway_token` 不用於上下文鉤子和工具連線。客戶端檔案只讀，HTTP 重定向被拒絕。
 
-Magpie 的“選項”支援 `autoRecall`、`autoCapture`、`mcpEnabled`、`recallMaxTokens`、
-`recallContextTimeoutMs`、`captureWithoutSession`、`nativeAgents`，優先於本外掛的檔案行為配置；Hook 和工具使用同一套設定。
-服務連線、憑據和身份仍只從檔案讀取。`gatewayTimeoutMs` 控制宿主 Hook 預算。
-包內示例不會自動儲存；未填寫的欄位繼續沿用檔案設定或預設值。記憶工具預設關閉，設定 `mcpEnabled: true` 可開啟。自動採集預設開啟，無需額外配置；如需關閉，設定 `autoCapture: false`。
+Magpie Options 的 `memoryEnabled` 和 `modelsEnabled` 分別控制上下文與模型管理，
+預設均為 true。全域性 `plugin.enabled: false` 停用鉤子、工具和自動模型同步/重啟。
+移除模型 Agent 前應斷開連線，恢復原模型；顯式恢復 CLI 仍可使用。Root 憑證僅用於
+模型管理。舊獨立模型外掛的遷移、許可權和恢復參見[模型管理](models/README_CN.md)。
 
-`captureWithoutSession` 是 Magpie 專屬的布林配置，預設 `false`。客戶端無法傳遞穩定會話 ID 時，
-可在 Magpie“選項”中顯式開啟：
+Options 可覆蓋 `autoRecall`、`autoCapture`、`mcpEnabled`、
+`captureWithoutSession`、`recallMaxTokens`、`recallContextTimeoutMs` 和
+`nativeAgents`，優先順序為宿主 Options → `plugin.magpie` → 共享 `plugin`。
+連線身份始終由檔案決定。升級保留顯式關閉項；工具和採集預設開啟。
 
-```json
-{
-  "autoCapture": true,
-  "captureWithoutSession": true
-}
-```
+## 召回與位置重放
 
-也可在 `ovcli.conf` 的 `plugin.magpie` 或共享 `plugin` 中設定，優先順序仍為宿主選項、專屬配置、共享配置。
-有真實會話 ID 時優先使用真實 ID。派生 ID 僅用於採集，無宿主會話時召回仍然無狀態。
-派生輸入為 Agent、工作目錄、協議和經過現有采集清洗/過濾的首條使用者訊息；切換模型不會改變 ID，
-OV 連線和憑據仍按現有規則隔離。
+只有 Magpie 分類為 `local` 或 `magpie-key` 的請求使用檔案身份。共享/遠端來源、
+未知來源、標題/壓縮輔助請求、顯式子 agent 請求和旁路會話跳過鉤子。
+`bypassSession`、`bypassSessionPatterns` 可以按會話 ID 或 cwd 旁路。
 
-同一客戶端作用域內，相同開場的獨立對話可能合併。如果兩段歷史出現分歧，採集會跳過與已寫入歷史
-衝突的快照。改寫或刪除開場訊息可能拆分會話，或因歷史無法識別而跳過採集。開啟後請新建對話，
-不回填未知的已有歷史。
-`autoCapture: false` 仍關閉所有自動採集。通過檔案配置且無宿主覆蓋時，關閉本開關會暫停派生會話的
-待同步佇列，重新開啟後可恢復。與 `autoCapture` 一樣，已入隊快照保留入隊時的宿主選項覆蓋。
+每個新使用者輪次由共享 flow 併發獲取 profile 和相關上下文，追加到當前使用者訊息的
+`<openviking-context source="magpie-recall">` 塊。返回請求前，私有帳本持久化訊息
+歷史字首的雜湊和完整注入塊。後續請求按原位置重放，相同文字在不同歷史中有不同
+錨點。歷史未知、帳本缺失或損壞時跳過注入。工具續輪只重放；`autoRecall: false`
+停止新搜尋並保留已記錄的重放。profile 受 `profileTokenBudget` 限制，召回受
+`recallMaxTokens` 限制，與共享 flow 對其他宿主使用的預算相同。
 
-不會修改檔案、合併環境變數中的憑據，或回退讀取 `ov.conf`、Root Key、Gateway Token。
-配置缺失、損壞或服務不可用時，召回跳過，模型請求繼續；不會沿用舊配置。
+支援 Chat Completions、Anthropic Messages、Gemini，保留 system、圖片/工具、
+模型與流式欄位。Responses 要求 `store: false` 和完整 input，不支援
+`previous_response_id`、`conversation`、`background`、`item_reference`。
+Anthropic 快取標記不影響錨點。請求歷史限制為 2 MiB、2,000 條訊息。
 
-在檔案中設定 `plugin.magpie.bypassSession: true`，或通過 `bypassSessionPatterns`
-匹配 Magpie 會話 ID、工作目錄，可跳過該會話的自動召回和採集。
-已有待同步快照會暫停投遞，取消 bypass 後可繼續恢復；worker 在追加和 commit 前重新檢查，
-無法撤銷已在途的操作。顯式記憶工具仍由 `mcpEnabled` 單獨控制。
-
-## 自動召回
-
-- 首輪使用者訊息同時讀取當前認證使用者的 `viking://~/memories/profile.md`，避免職業、郵箱等穩定資料依賴語義檢索排名。
-  資料讀取與檢索在召回超時預算內並行執行；任一路失敗時仍可使用另一路結果。
-  資料遵守 `profileTokenBudget`，且最多佔 `recallMaxTokens` 的一半，使用共享的中日韓字元 token 估算器；
-  資料與檢索結果合計不超過 `recallMaxTokens`，與首輪決策一起持久化；重試和後續輪次回放原始快照。
-- 僅處理宿主確認為本機的 `local`、`magpie-key` 請求。沒有會話 ID 時，新使用者請求使用無狀態召回：不讀寫持久化召回帳本、不重放 Profile 快照；除非顯式設定 `captureWithoutSession: true`，否則不採集對話。重複請求可能獲得不同的召回結果。
-  開啟採集但未開啟雜湊相容時，首次符合條件卻缺少會話 ID 的使用者請求，會在 Magpie 外掛宿主日誌中輸出
-  `OpenViking capture: no-session`，建議客戶端傳遞穩定的會話 ID 請求頭，或瞭解會話誤合併限制後顯式開啟 `captureWithoutSession`。
-  每個外掛宿主程序只提示一次，不含對話正文或憑據，也不覆蓋召回狀態。
-  當前 Magpie 會忽略自定義 `report()` 狀態碼，獨立的 UI 採集狀態仍需宿主支援。
-  原生外掛接管、關閉、bypass、輔助請求不會觸發此提示。
-  共享閘道器 Key、轉發請求或身份缺失時跳過，始終使用檔案中配置的 OV 身份。
-- 只有新的文本使用者訊息觸發檢索。工具續輪只回放已有記憶；重試複用首次決策，
-  包括無結果和失敗的決策。同樣的問題出現在後續新輪次時仍可重新檢索。
-- 記憶附加到對應的**使用者訊息**，不修改系統指令。先持久化每條訊息字首對應的注入決策，
-  後續請求在原位置恢復同樣的內容，保持舊上下文穩定。
-- 保留 Chat Completions、Anthropic Messages、Gemini 的系統指令、圖片、工具、模型和流式設定。
-  Responses 必須使用 `store: false` 並回傳完整 `input`；服務商儲存歷史、後臺請求和
-  `item_reference` 均跳過。
-- 狀態按 OV 連線身份、peer 範圍、配置檔案位置，以及 Magpie Agent、會話、workspace、
-  協議和模型隔離。憑據輪換不復用舊狀態。分支和歷史匹配使用完整字首雜湊，
-  不根據相同文本猜測歸屬。未知的截斷或壓縮歷史跳過增強；單條新使用者訊息可建立新字首。
-- 根據已知 OV 上下文塊或顯式 `nativeAgents` 配置避讓自動增強；這不是外掛安裝檢測，不能保證所有場景零重複。
-  Magpie 自身跳過內部標題/分類請求；外掛也跳過明確標記的輔助、壓縮、標題和子 Agent 請求。
-- `autoRecall: false` 關閉新檢索，但仍回放已知歷史；外掛整體關閉則停止兩者。
-  查詢過濾、召回引數、預算和結果相關性使用共享模組。
-- 預設 2000ms 檢索預算，可在 Magpie“選項”或 `plugin.magpie` 中配置
-  `recallContextTimeoutMs`；已有顯式配置繼續生效。實際 HTTP 超時還受客戶端 `timeout`、
-  9000ms 上限及宿主預算限制：從宿主預算扣除已耗費的準備時間，並預留 200ms 用於結果組裝、
-  狀態讀寫和序列化。檢索與 Profile 共用內部截止訊號，一路超時仍可使用另一路已完成的結果。
-  剩餘不足 100ms 時不再發起 HTTP 請求；宿主取消時仍放棄本次注入。
-  宿主沒有提供整個 Hook 鏈的剩餘截止時間，因此預留時間不能保證避開更早的外部取消。
-  Actor 範圍需要明確填寫 `actor_peer_id`，缺失時跳過。
-
-連線託管或遠端服務時，請在 Magpie 的“選項”中同時儲存兩個預算（合併到已有選項）：
+Magpie 預設鉤子預算為 1,000 毫秒。介面卡扣除已用時間，預留 200 毫秒用於組裝、
+狀態寫入和序列化，共享 flow 的單次請求下限為 100 毫秒。遠端服務可在 Options 儲存：
 
 ```json
-{
-  "recallContextTimeoutMs": 2000,
-  "gatewayTimeoutMs": 3000
-}
+{ "recallContextTimeoutMs": 2000, "gatewayTimeoutMs": 3000 }
 ```
 
-包內選項示例包含這組值，但升級不會重寫已儲存的選項。未設定 `gatewayTimeoutMs` 時，
-Magpie 仍預設使用 1000ms 的宿主預算，外掛會自動縮短 HTTP 等待以適配該預算。
-已有安裝如需使用完整 2000ms 檢索預算，仍須顯式提高宿主預算。宿主預算應高於檢索預算，
-為配置和狀態讀寫留餘量（Magpie 允許的上限為 10000ms）。如需繼續增加檢索預算，
-請同步調整兩個值，並確保 `ovcli.conf` 頂層的 `timeout`（秒）足夠。召回失敗仍會放行模型請求。
+包內只是 Options 示例，升級不會覆蓋已有配置。宿主允許 100–30,000 毫秒。
+閘道器預算應大於召回預算，並確保客戶端 `timeout` 足夠。宿主整條請求鏈的期限可能
+更早到達；召回失敗仍會放行模型請求。
 
-### 本機回放狀態
+## 採集、peer 和提交
 
-預設儲存在 `~/.openviking/magpie/recall/`，可用 `plugin.magpie.dataDir` 修改父目錄。
-檔案僅儲存訊息錨點雜湊、注入的記憶原文及空結果/失敗狀態，不儲存原始憑據或客戶端完整對話。
-記憶原文可能含敏感內容；目錄許可權為 0700，檔案為 0600。通過會話鎖和原子替換支援多個宿主程序，
-宿主意外退出留下的鎖在一分鐘後可回收。
+首個請求把對話繫結到連線身份、Magpie agent/會話/cwd、協議和首條使用者訊息。
+未知的已有歷史，包括憑證切換後的舊歷史，不會拷到新身份。完整輪次交由共享 flow
+採集；不完整工具交換與失敗的完成回撥不算完整輪次。共享採集邏輯清洗系統指令、
+注入上下文和私有推理。下一次完整歷史請求可補採漏掉的 `onResponse`，程序重啟後
+同樣適用。
 
-本版本不自動刪除回放檔案。活躍會話應保留狀態；刪除、損壞或無法匹配歷史時，已有對話跳過增強，
-新建對話後可重新建立狀態。帶簽名推理的恢復依賴完整歷史及其回放狀態，尚未驗證真實模型服務的簽名行為。
-單會話狀態上限 1 MiB，請求 JSON 上限 2 MiB、最多 2,000 條訊息；超限或狀態不可用時放行原請求。
-診斷只記錄固定狀態和位元組數，不記錄憑據或記憶正文。
+同一會話按 **prompt → start/離線重放 → 補採集** 序列執行。先等待召回結果並儲存
+注入帳本，寫入在請求鉤子返回後繼續使用同一會話佇列，回覆採集也經過該佇列。
+不再有獨立採集 worker，也不再每輪提交。
 
-外掛直接連線 OV 的普通 REST/MCP 服務，**不要求 OV 開啟閘道器**。
-自動召回本身不建立 OV Session。
+採集的工作區 peer 由共享庫從客戶端 `ctx.cwd` 推導；顯式 `actor_peer_id` 優先。
+目錄為空或本機不可讀時沒有工作區 peer。Git 身份直接讀取本地倉庫檔案，不啟動
+Git 子程序。預設 `recallPeerScope: "all"` 搜尋使用者共享和 peer 上下文，`"actor"`
+限制為當前有效 peer。actor 範圍召回出錯時返回空、沒有有效 peer 時跳過，不會回退
+到不限定範圍的搜尋。工具回撥拿不到客戶端 cwd，只使用配置 peer，因此工具寫入
+與採集可能使用不同 peer。
 
-Anthropic 協議內容塊的快取註解不參與召回錨點計算；原始請求欄位和工具輸入中的業務資料保持不變。
+flow 向服務端設定會話策略：預設待處理 100,000 token，或空閒 1,800 秒。
+可用 `commitTokenThreshold` / `commitIdleSeconds` 調整。**空閒提交要求服務端開啟
+`memory.session_auto_commit.enabled: true`，預設是關閉的。** 未開啟時短對話需等待
+token 閾值。Magpie 沒有會話結束事件。提交只表示安排了抽取，不證明上下文已經生成。
 
-## 自動採集與原生外掛避讓
+沒有宿主會話 ID 時，flow 狀態和重放帳本按連線作用域加首條訊息錨點區分；重複請求
+重放相同塊，不同開頭有獨立 profile 和召回狀態。採集仍預設關閉，
+需顯式 `captureWithoutSession: true`。該選項沿用舊派生身份（agent、cwd、協議、
+首條歸一化使用者訊息）。相同開頭的獨立對話可能合併，已投遞字首不同則跳過。
+啟用採集後應新建會話。若程序崩潰後再無完整歷史請求，無法恢復從未收到的回覆。
 
-有可靠會話 ID 的請求預設開啟採集。在 `ovcli.conf` 中設定 `plugin.magpie.autoCapture: false`，或在 Magpie 的“選項”中儲存
-`"autoCapture": false` 可關閉。已有顯式關閉設定繼續生效；未配置該項的安裝或升級將開啟採集，把完整對話提交到配置的 OpenViking 服務。完整對話先寫入本地佇列，再由獨立後臺任務增量寫入按連線、Agent、
-會話、workspace、協議隔離的 OV Session；不儲存系統指令、注入記憶、宿主提醒和私有推理。
-啟用後應新建會話：首輪會繫結當前連線和第一條使用者訊息，且該使用者訊息之前不能存在可採集的助手或工具內容。未知的已有歷史，包括切換憑據後的舊對話，
-會跳過採集，避免把之前的私有內容複製到新身份。
-工具呼叫和結果成對儲存；未完成的工具續輪、失敗和截斷的回覆不作為完整輪次入庫。
-若完成回呼丟失，下一條使用者請求攜帶的完整歷史可以補齊此前已經結束的對話。
-已知失敗或截斷的輪次會以摘要標記持久化，後續歷史不能將其重新補採；成功重試的完成回呼可以解除拒絕狀態。
-工具續輪不作為失敗處理。已知標題、記憶壓縮交換在補採、最終快照和召回歷史錨點中統一排除，原始訊息保持不變。
-拒絕狀態的修訂號會使已被 worker 讀取的舊快照失效，舊 worker 也不會刪除隨後釋出的成功重試快照。
+## 原生外掛歸屬與 Library 工具
 
-完整輪次寫入後，由後臺任務呼叫普通 OV Session 的 `commit` 介面，`keep_recent_count` 為零。
-關閉該 Session 自身的自動提交，避免兩個提交方競爭，也不依賴服務端空閒排程器或 OV 閘道器。
-重複回呼不會再次 commit；返回結果代表歸檔並提交了提取任務，不代表已經生成新記憶。
-若 commit 響應丟失，先核對會話後設資料，再繼續追加；無法確認時暫停佇列，不重複請求提取。
+與 OV Gateway 一樣，請求中出現完整、非空的原生外掛上下文塊時，Magpie 避讓自動
+召回與採集。標籤名單由共享庫提供：`openviking-context`、`relevant-memories`、
+`relevant-memory`、`memory-context`。自己的 `source="magpie-recall"` 塊、程式碼圍欄、
+引用、行內例子、不完整標籤和 assistant/tool 輸出不算歸屬訊號。未引用且格式完全
+相同的示例無法區分。已知裝了原生外掛的 agent 可設 `nativeAgents`，例如
+`["pi", "codex", "claude"]`，名稱須匹配 Magpie ID。`openviking-models` 始終避讓。
 
-自動召回或採集前，Magpie 僅將系統、使用者文本中獨立成行、完整閉合且內容非空的
-`<openviking-context>`、`<relevant-memory>` 或 `<relevant-memories>` 塊作為避讓訊號。
-Markdown 圍欄程式碼、引用塊、縮排程式碼、行內提及、未閉合標籤，以及助手、工具和非文本欄位均不參與判定。
-舊版 `[OpenViking memory context]` 單獨出現時不再自動觸發避讓。
+歸屬對整個會話保持生效，後續標籤消失也不會恢復。接管會取消活動寫入，阻止後續批次
+發出；寫入結束後只清理該作用域的待發佇列。已傳送到服務端的訊息無法撤銷。移除原生外掛後請新建會話。Magpie 無法讀取
+`X-OpenViking-Plugin` 請求頭；原生外掛尚未注入任何內容時，兩邊可能採集前幾輪。
 
-這只是訊息內容啟發式判斷，**不能檢測外掛安裝，也不能證明原生採集正在執行**。
-未加引用、格式與真實注入完全相同的示例仍無法可靠區分；已知由原生外掛管理的 Agent 應顯式配置 `nativeAgents`。
-命中後，該連線和會話同時跳過自動召回與採集，並立即清理待同步原文，無需等待 worker；判定持久化，避免標記從後續歷史消失後再次啟用。
-worker 在追加訊息或 commit 前重新讀取配置，檢查連線身份、採集開關和歸屬；本地清理無法撤銷已經在途的 HTTP 操作或已送達的記錄。
-已有歸屬記錄會保留；移除原生外掛或糾正歷史誤判後應新建會話。顯式工具不受自動能力讓出的影響。
+**只有 MCP 工具不觸發整段避讓。** 僅掛載 OpenViking MCP 的客戶端仍有自動召回與
+採集。Magpie 外掛工具名單載入後固定，無法按請求或 agent 自動過濾。與原生外掛並用
+時，請到 **Magpie Library** 關閉該 agent 上本外掛伺服器的開關，以免兩套工具重複。
+按 agent 和按工具的開關歸宿主管理。
 
-已知的原生 OpenViking 記憶壓縮和 Claude Code 會話標題生成內部請求，即使沒有注入標記，也會跳過自動召回和採集。這是基於已知提示詞結構的兜底，無法完整識別所有輔助請求。對於已安裝原生 OV 外掛的 Agent，應配置 `nativeAgents`，一併讓出未攜帶標記的內部請求。
+## 服務端 MCP 工具
 
-遠端閘道器看不到客戶端安裝列表；僅採集、不注入標記的原生外掛也無法靠訊息識別。
-這類 Agent 可在選項中設定 `"nativeAgents": ["pi", "codex", "claude"]`，或填寫
-`plugin.magpie.nativeAgents`，明確讓出兩項自動能力。名稱應與 Magpie 上報的 Agent ID 一致。
-不會根據無關機器上的檔名推斷外掛正在執行。
+工具預設開啟。載入時通過共享 MCP proxy 完成初始化、讀取服務端工具清單，並原樣
+註冊描述和引數 schema；執行時轉發 `tools/call`，外掛不手寫工具定義。
+發現過程受配置 timeout 和最多 15 秒總時限約束。失敗時鉤子和模型管理繼續可用；
+服務端恢復後重載外掛才會重新填充固定名單。
 
-採集狀態在 `<dataDir>/capture/`，目錄許可權 0700、檔案 0600。**待同步檔案含對話和工具輸出**，
-不含連線憑據。單會話最多 32 個快照、單快照 3 MiB、最多 2,000 條訊息。
-同步成功後刪除快照，保留進度摘要和歸屬判定。後臺任務有重試預算，後續開啟採集的請求也會觸發恢復。
-關閉檔案中的採集設定會暫停相應佇列；更換身份不會將舊佇列傳送給新使用者。
+`find`、`read`、`rule_search`、`remember` 基礎名不變，引數遵循服務端；`status` 和
+`ls` 分別變為 `health` 和 `list`。其餘服務端工具（含寫入工具）自動出現。
+Magpie 按安裝方式加字首。`session_history` 必須顯式傳 session。每次執行重新檢查
+全域性開關和 `mcpEnabled`，認證/會話恢復交給共享 proxy。媒體內容塊通過 Magpie 的
+JSON/文本工具結果介面返回。
 
-通過穩定字首 ID、持久化進度和程序鎖防止重試或併發重複寫入。OV 的 `source_message_ids` 不等於冪等鍵：
-寫入響應丟失時核對當前訊息和最多 32 份歸檔中的來源 ID；無法確認時保留佇列，不盲目重發。
-已同步歷史被改寫時暫停該會話，避免把舊對話重複複製；可新建會話繼續。
-這些保守處理可能延遲或跳過採集。宿主在完成回呼前崩潰、且再無完整歷史請求時，無法僅靠盡力通知恢復尾訊息。
+啟用 Library 伺服器會把配置檔案身份的訪問許可權授予 Magpie 允許的呼叫方，服務端
+ACL 仍生效，工具引數不能更改連線身份。不希望開放時關閉 `mcpEnabled` 或 Library
+開關。載入時關閉的工具名單，之後啟用需要過載。
 
-## 可選工具
+## 狀態與 0.3 升級
 
-工具預設關閉。設定 `plugin.magpie.mcpEnabled: true`，或在 Magpie 選項中儲存 `mcpEnabled: true`，然後在 Magpie Library/MCP 路由
-中為需要的 Agent 開啟外掛服務。也可通過 Magpie 的 `/mcp/magpie/tools` 訪問。
+狀態放在 `~/.openviking/magpie/`，可用 `plugin.magpie.dataDir` 修改。
+`recall/` 帳本格式不變；`flow-state/` 儲存 flow 狀態；`state/<scope>/` 儲存召回
+快取；`pending/<scope>/` 儲存離線寫入。作用域包含連線身份，憑證變化不會把舊佇列
+發到新連線。佇列在同一對話下次請求時重放。歸屬和首訊息繫結仍在 `capture/`。
+私有狀態可能包含召回上下文、對話和工具輸出，不含連線憑證；活躍對話應保留帳本。
+帳本目錄/檔案許可權為 0700/0600，原子更新，每個帳本上限 1 MiB。
 
-提供 `status`、`find`、`rule_search`、`read`、`ls`、`remember`，實際名稱由 Magpie 加外掛字首。
-`status` 檢查鑑權後的連線；`read` 最多讀取 200 行，`ls` 最多返回 100 項。
+舊 `capture/state/<scope>.json` 的已投遞雜湊通過 `legacyCursor` 接管，已確認訊息
+不會重發。新游標持久化後刪除該作用域舊 pending 快照。升級後再無請求的會話會丟失
+最後一輪舊排隊資料；活躍會話請繼續一次完整歷史請求。舊的確認不明寫入可能重複。
+新投遞保證為**至少一次**：確認丟失時可重複一條訊息，服務端 `turn_id` 是來源資訊，
+不會對追加訊息去重。這替代舊 worker 的回執核對和逐輪提交。
 
-`rule_search` 接收 `task_context` 與可選的 `rule_probability_threshold`（預設 `0.65`），
-通過 `POST /api/v1/rules/search` 返回完整 Rule。執行受約束的操作或回覆前，
-逐條檢查條件、例外和正文，遵守所有適用規則。npm 安裝時工具名為 `magpie-plugin_rule_search`。
+## 開發與市場
 
-**工具回呼不提供呼叫者的認證身份。開啟工具意味著將當前檔案的 OV 身份授權給能呼叫
-該 MCP 服務的呼叫者。** 共享閘道器應保持關閉，除非允許的工具呼叫者都應擁有該訪問許可權。
-工具引數不能更換帳戶或憑據，資源許可權仍由 OV 服務端控制。關閉後工具仍會列出，但拒絕呼叫，
-`status` 返回 `disabled`。
+```sh
+node examples/memory-plugin-shared/sync.mjs
+npm run check --prefix examples/magpie-memory-plugin
+npm test --prefix examples/magpie-memory-plugin
+npm pack ./examples/magpie-memory-plugin
+```
 
-`remember` 僅在使用者明確要求記住內容時提交文本，建立 Session 並觸發非同步提取。
-配置了 `actor_peer_id` 時，也將其寫入訊息的 `peer_id`，保留專案記憶的歸屬。
-返回任務 ID 不代表記憶已生成。寫入不自動重試；中斷可能留下未完成的 Session，
-結果不明確時應先檢查 OV 再決定是否重試。
+單元/整合測試使用臨時配置和本地 HTTP fixture。可選 `test:host` 指令碼執行真實 Magpie
+Bun 外掛宿主；`test:cli` 通過 Magpie 執行 Claude Code，環境變數見對應指令碼。
+設定 `NATIVE_PLUGIN_DIR` 指向 `examples/agent-hook-plugin` 可額外驗收實際原生鉤子
+生命週期；未設定時使用歸屬標記場景。記錄型 OpenViking fixture 不是真實 OpenViking
+部署，驗收報告應分別說明宿主與服務端的真實性。
 
-工具錯誤保留脫敏的 HTTP 狀態、錯誤類別和追蹤 ID，區分不存在、衝突、限流、超時和取消。
-自動召回仍在錯誤時放行原請求，診斷僅記錄固定狀態。
-
-## 市場資訊
-
-[marketplace.json](marketplace.json) 提供待提交的 **OpenViking** 市場條目，包含官方圖示和中英文描述。
-`kind: "middleware"` 沿用閘道器記憶外掛的市場分類；外掛實際執行入口仍是非同步 `magpie.hooks`。
-`package.json` 的 `magpie.icon` 使用同一圖示，供 npm 搜尋結果和已安裝列表展示。
-
-npm 釋出不會自動加入推薦列表。釋出後，需要將 `plugins` 中的條目提交到
-[Magpie 社群登錄檔](https://github.com/magpie-community/plugins/blob/main/registry.json)。
-條目不宣告由 Magpie 社群維護。
-
-開發、測試與完整介面說明見 [English README](README.md)。
+[marketplace.json](marketplace.json) 提供建議的 middleware 分類條目；包同時宣告
+Agent、hooks 和圖示。npm 釋出不會自動加入 [Magpie 社群列表](https://github.com/magpie-community/plugins/blob/main/registry.json)。

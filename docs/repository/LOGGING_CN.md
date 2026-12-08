@@ -25,7 +25,7 @@
 - 最終結果由決定處理方式的邊界記錄一次；中間層傳播異常或提供 `DEBUG` 明細。
 - 使用穩定英文模板，小寫開頭、不加句號。模組由日誌頭標識，避免手寫模組字首和沒有資訊量的“開始/完成”。
 - Python 使用 `get_logger(__name__)` 和惰性引數：`logger.info("retry attempt=%d", attempt)`。不通過 f-string、字串拼接、`%` 插值或 `.format()` 構造訊息。其他執行時使用自身的結構化/惰性介面。
-- 需要檢索、聚合的維度放在 `extra`，使用統一欄位名，如 `operation`、`http_route`、`http_status_code`、`duration_ms`、`error_code`、`error_type`、`total`、`failed`、`skipped`。
+- 需要檢索、聚合的維度放在 `extra`，使用統一欄位名，如 `operation`、`http_route`、`http_status_code`、`duration_ms`、`error_code`、`error_type`、`error_cause`、`error_stack`、`total`、`failed`、`skipped`。
 - 迴圈與批次降級使用一條帶計數的 `INFO` 彙總，加 `DEBUG` 明細；高頻過程資訊記 `DEBUG`。昂貴的日誌專用計算先檢查 `isEnabledFor()`，簡單計數和 hash 可直接計算。
 - 訊息不超過 2 KB，欄位值不超過 1 KB。截斷保留有效 UTF-8，並標記 `truncated=true`、`original_length`。
 
@@ -43,7 +43,7 @@
 | 完整物件與任務 `meta` | 不用 `%s`、`%r`、`asdict()`、`model_dump()` 整體輸出。選取安全欄位，排除任意後設資料值；`repr=False` 不能保護序列化。 |
 
 - 金鑰、Token、Cookie、簽名頭、預簽名 URL、連線串憑證及可重建金鑰的片段禁止輸出。顯式啟用的金鑰診斷展示可通過 `mask_api_key()` 僅顯示末四位。
-- 堆疊僅限顯式本地排障時以 `ERROR` 輸出，且須先清理異常訊息、原始碼和路徑；`exc_info=True` 不能繞過這一要求。
+- 禁止直接輸出原始堆疊，`exc_info=True` 不能繞過這一要求。在 `ERROR` 與 `CRITICAL` 級別，公共日誌過濾器會自動提取有界的安全診斷骨架（`error_cause` 異常鏈與最多 5 幀 `error_stack`，僅含包/標準庫相對路徑 `file:line:func` 或雜湊後的未知路徑），不輸出異常訊息、原始碼行和宿主機絕對路徑。
 - 欄位允許輸出不代表可以把原始內容拼入訊息。即使在 `DEBUG` 或啟用 `log_payloads` 時，也優先使用安全摘要。
 
 ```python
