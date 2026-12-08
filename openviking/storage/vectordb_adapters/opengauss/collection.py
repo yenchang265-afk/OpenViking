@@ -1097,6 +1097,7 @@ class OpenGaussCollection(OpenGaussFulltextMixin, OpenGaussRetrievalMixin, IColl
                     cursor.execute(f"DROP INDEX IF EXISTS {_quote_identifier(physical_index_name)}")
                 for scalar_field in index_meta.get("ScalarIndex", []):
                     for name, _ in self._scalar_index_definitions(index_name, scalar_field):
+                        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- identifiers validated by _validate_identifier
                         cursor.execute(f"DROP INDEX IF EXISTS {_quote_identifier(name)}")
                 cursor.execute(
                     f"DELETE FROM {idx_table} WHERE index_name = %s",
@@ -1126,6 +1127,7 @@ class OpenGaussCollection(OpenGaussFulltextMixin, OpenGaussRetrievalMixin, IColl
                 self._lock_index_lifecycle_on_cursor(cursor)
                 for scalar_field in index_meta.get("ScalarIndex", []):
                     for name, _ in self._scalar_index_definitions(index_name, scalar_field):
+                        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- identifiers validated by _validate_identifier
                         cursor.execute(f"DROP INDEX IF EXISTS {_quote_identifier(name)}")
                 cursor.execute(
                     f"DELETE FROM {idx_table} WHERE index_name = %s",
@@ -1183,6 +1185,7 @@ class OpenGaussCollection(OpenGaussFulltextMixin, OpenGaussRetrievalMixin, IColl
                 added_fields = sorted(set(new_scalar_fields) - set(old_scalar_fields))
                 for scalar_field in removed_fields:
                     for name, _ in self._scalar_index_definitions(index_name, scalar_field):
+                        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- identifiers validated by _validate_identifier
                         cursor.execute(f"DROP INDEX IF EXISTS {_quote_identifier(name)}")
                 for scalar_field in added_fields:
                     for name, expression in self._scalar_index_definitions(
