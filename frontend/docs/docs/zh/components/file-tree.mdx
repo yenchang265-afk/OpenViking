@@ -41,18 +41,18 @@ import '@openviking/react/components/file-tree/style.css';
 
 ### FileTree
 
-| 引數                    | 說明                                                                                      | 型別                                                   | 預設值                      |
-| ----------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------- |
-| rows                    | 按渲染順序排列的可見行                                                                    | `readonly FileTreeRow[]`                               | 必填                        |
-| selectedId              | 當前選中的行 `id`，由宿主持有                                                             | `string \| null`                                       | -                           |
-| selectedIds             | 受控多選行 id，優先於 selectedId                                                          | `readonly string[]`                                    | -                           |
-| renderRowLeading        | 展開箭頭與圖示之間的內容                                                                  | `(row: FileTreeEntryRow) => ReactNode`                 | -                           |
-| rootOrder               | 根目錄順序，`'context'` 按 `user`、`session`、`agent`、`resources` 排列，其他目錄在後     | `'input' \| 'context'`                                 | `'input'`                   |
-| rowTrailingPosition     | 行尾插槽的位置及長名稱的橫向滾動方式                                                      | `'row-end' \| 'viewport-end' \| 'viewport-end-scroll'` | `'viewport-end'`            |
-| isReady                 | 首次載入是否完成，為 `false` 時顯示 `loadingFallback` 而不是行                            | `boolean`                                              | `true`                      |
-| loadingFallback         | 首次載入期間顯示的內容，省略時顯示 `labels.loading`                                       | `ReactNode`                                            | -                           |
-| errorFallback           | 整樹載入失敗時顯示的內容，通常包含標題和重試入口，省略時顯示錯誤行的 `message`            | `ReactNode`                                            | -                           |
-| emptyFallback           | `rows` 為空時顯示的內容，省略時顯示 `labels.empty`                                        | `ReactNode`                                            | -                           |
+| 引數                    | 說明                                                                                        | 型別                                                   | 預設值                      |
+| ----------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------- |
+| rows                    | 按渲染順序排列的可見行                                                                      | `readonly FileTreeRow[]`                               | 必填                        |
+| selectedId              | 當前選中的行 `id`，由宿主持有                                                               | `string \| null`                                       | -                           |
+| selectedIds             | 受控多選行 id，優先於 selectedId                                                            | `readonly string[]`                                    | -                           |
+| renderRowLeading        | 展開箭頭與圖示之間的內容                                                                    | `(row: FileTreeEntryRow) => ReactNode`                 | -                           |
+| rootOrder               | 根目錄順序，`'context'` 按 `user`、`session`、`agent`、`resources` 排列，其他目錄在後       | `'input' \| 'context'`                                 | `'input'`                   |
+| rowTrailingPosition     | 行尾插槽的位置及長名稱的橫向滾動方式                                                        | `'row-end' \| 'viewport-end' \| 'viewport-end-scroll'` | `'viewport-end'`            |
+| isReady                 | 首次載入是否完成，為 `false` 時顯示 `loadingFallback` 而不是行                              | `boolean`                                              | `true`                      |
+| loadingFallback         | 首次載入期間顯示的內容，省略時顯示 `labels.loading`                                         | `ReactNode`                                            | -                           |
+| errorFallback           | 整樹載入失敗時顯示的內容，通常包含標題和重試入口，省略時顯示錯誤行的 `message`              | `ReactNode`                                            | -                           |
+| emptyFallback           | `rows` 為空時顯示的內容，省略時顯示 `labels.empty`                                          | `ReactNode`                                            | -                           |
 | operations              | 非同步執行能力，省略某個方法時對應操作不可用；Promise 被 reject 表示失敗，不觸發 `on…` 回撥 | `FileTreeOperations`                                   | -                           |
 | search                  | 顯示內建搜尋入口，`false` 隱藏，`{ disabled: true }` 停用                                   | `boolean \| { disabled?: boolean }`                    | `true`                      |
 | refresh                 | 顯示內建重新整理按鈕，`false` 隱藏，`disabled` 停用，`loading` 由宿主控制載入態             | `boolean \| { disabled?: boolean; loading?: boolean }` | `true`                      |

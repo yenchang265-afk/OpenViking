@@ -128,7 +128,11 @@ Confirm ancestry with Git; update this note after each accepted sync.
   upstream's `refresh` flag.
 - Remote `path_glob` stays removed, but the tag-indexed glob path and its generic
   helpers in `viking_fs/_ops.py` follow upstream.
-- `frontend/` keeps the fork's `dompurify` 3.4.17 pin in agentic-ui and react.
+- `frontend/` raises upstream's pins for security fixes: `dompurify` 3.5.1 (root override
+  and agentic-ui/react) and the exact `@tiptap/*` pins to 3.30.5. The root override keeps
+  `@univerjs/core`'s `nanoid` at 5.1.16. Re-check these pins when upstream bumps them.
+- `langchain_openviking` also reads the session id from `runtime.execution_info.thread_id`,
+  because `get_config()` fails in async nodes before Python 3.11.
 
 ## Chinese text conventions
 

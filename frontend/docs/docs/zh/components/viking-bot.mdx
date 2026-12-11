@@ -162,7 +162,7 @@ Console 的使用者訊息氣泡和複製內容只顯示使用者輸入的原始
 | id            | 訊息的唯一標識                                                                                      | `string`                                                                            | 必填     |
 | role          | 訊息角色；`system` 顯示為提示條，`tool` 用於獨立的工具塊                                            | `'user' \| 'assistant' \| 'system' \| 'tool'`                                       | 必填     |
 | parts         | 訊息內容，由多個片段組成                                                                            | `readonly VikingBotMessagePart[]`                                                   | 必填     |
-| references    | 在使用者問題氣泡上方單獨顯示的引用資源，保留 `parts` 原文                                             | `readonly VikingBotReference[]`                                                     | -        |
+| references    | 在使用者問題氣泡上方單獨顯示的引用資源，保留 `parts` 原文                                           | `readonly VikingBotReference[]`                                                     | -        |
 | turnId        | 輪次標識；相鄰的助手訊息 `turnId` 相同或任一條未設定時，合併為一輪顯示                              | `string`                                                                            | -        |
 | createdAt     | 建立時間，ISO 時間字串；使用者訊息和每輪最後一條含文本的助手回覆在懸停或聚焦時顯示，格式隨 `locale` | `string`                                                                            | -        |
 | streaming     | 該助手訊息是否仍在生成；為 `true` 且沒有片段時顯示載入氣泡                                          | `boolean`                                                                           | -        |

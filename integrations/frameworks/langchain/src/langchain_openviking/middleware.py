@@ -605,6 +605,9 @@ class OpenVikingContextMiddleware(AgentMiddleware[OpenVikingCaptureState]):
             _nested_get(getattr(runtime, "context", None), "thread_id"),
             _nested_get(getattr(runtime, "config", None), "configurable", "thread_id"),
             _nested_get(getattr(runtime, "config", None), "configurable", "session_id"),
+            # get_config() needs Python 3.11+ in async nodes; the Runtime carries
+            # the thread id when the graph runs with a checkpointer.
+            getattr(getattr(runtime, "execution_info", None), "thread_id", None),
         ]
         for candidate in candidates:
             resolved = _normalize_session_id(candidate)
