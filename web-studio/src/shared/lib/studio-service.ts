@@ -90,7 +90,14 @@ export const STUDIO_FEATURES = [
   // These pages need additional endpoints or mutations that have not been
   // adapted for hosted deployments. One healthy endpoint cannot enable them.
   { id: 'home', domain: 'extensions', to: '/home' },
+  { id: 'usage', domain: 'extensions', to: '/usage' },
   { id: 'arranger', domain: 'extensions', to: '/arranger' },
+  {
+    id: 'monitoring',
+    domain: 'extensions',
+    to: '/monitoring',
+    probe: '/api/v1/observer/system',
+  },
 
   { id: 'vikingbot', domain: 'extensions', to: '/vikingbot' },
   { id: 'compile', domain: 'extensions', to: '/compile' },
@@ -106,16 +113,12 @@ export const STUDIO_FEATURES = [
     domain: 'extensions',
     to: '/watches',
     probe: '/api/v1/watches',
-    // Scheduled sync only imports remote resources.
-    requires: 'remoteResources',
   },
   {
-    id: 'monitoring',
-    domain: 'extensions',
-    to: '/monitoring',
-    probe: '/api/v1/observer/system',
+    id: 'adminMonitoring',
+    domain: 'management',
+    to: '/admin/monitoring',
   },
-  { id: 'studioFeatures', domain: 'management', to: '/admin/studio-features' },
   { id: 'gateway', domain: 'management', to: '/admin/gateway' },
   { id: 'botManagement', domain: 'management', to: '/admin/vikingbot' },
   { id: 'configuration', domain: 'management', to: '/admin/configuration' },
@@ -131,34 +134,7 @@ export const STUDIO_FEATURES = [
   domain: StudioDomain
   to: string
   probe?: string
-  requires?: string
 }>
-
-// Switches for capabilities inside a page. They have no route or sidebar entry.
-export const STUDIO_FEATURE_OPTIONS = [
-  { id: 'remoteResources', domain: 'workspace' },
-] as const satisfies ReadonlyArray<{ id: string; domain: StudioDomain }>
-
-export type StudioToggleId =
-  | (typeof STUDIO_FEATURES)[number]['id']
-  | (typeof STUDIO_FEATURE_OPTIONS)[number]['id']
-
-export function studioToggleRequirement(
-  id: StudioToggleId,
-): StudioToggleId | undefined {
-  const feature = STUDIO_FEATURES.find((f) => f.id === id)
-  return feature && 'requires' in feature ? feature.requires : undefined
-}
-
-// A switch is on unless it, or a switch it requires, is explicitly off.
-export function isStudioToggleEnabled(
-  toggles: Partial<Record<StudioToggleId, boolean>> | undefined,
-  id: StudioToggleId,
-): boolean {
-  if (toggles?.[id] === false) return false
-  const required = studioToggleRequirement(id)
-  return required ? isStudioToggleEnabled(toggles, required) : true
-}
 
 export function featureForPath(pathname: string) {
   return STUDIO_FEATURES.find(

@@ -4,15 +4,15 @@ import { describe, expect, it } from 'vitest'
 import { localizeObserverStatusBlocks } from '#/features/workbench/monitoring/lib/localize-observer-status'
 
 const translations: Record<string, string> = {
-  'detail.columns.contextType': '上下文类型',
-  'detail.columns.metric': '指标',
-  'detail.columns.queries': '查询次数',
-  'detail.columns.value': '数值',
-  'detail.metrics.totalOperations': '操作总数',
-  'detail.statusText.mount': '挂载点：{{path}}（插件：{{plugin}}）',
-  'detail.values.total': '合计',
+  'detail.columns.contextType': '上下文型別',
+  'detail.columns.metric': '指標',
+  'detail.columns.queries': '查詢次數',
+  'detail.columns.value': '數值',
+  'detail.metrics.totalOperations': '操作總數',
+  'detail.statusText.mount': '掛載點：{{path}}（外掛：{{plugin}}）',
+  'detail.values.total': '合計',
   'detail.values.unknown': '未知',
-  'queue.totalRow': '合计',
+  'queue.totalRow': '合計',
 }
 
 const t = ((key: string, options?: Record<string, unknown>) => {
@@ -50,12 +50,12 @@ describe('localizeObserverStatusBlocks', () => {
       ),
     ).toEqual([
       {
-        headers: ['指标', '数值'],
+        headers: ['指標', '數值'],
         kind: 'table',
-        rows: [['操作总数', '12']],
+        rows: [['操作總數', '12']],
       },
       {
-        headers: ['上下文类型', '查询次数'],
+        headers: ['上下文型別', '查詢次數'],
         kind: 'table',
         rows: [
           ['未知', '8'],
@@ -64,7 +64,7 @@ describe('localizeObserverStatusBlocks', () => {
       },
       {
         kind: 'text',
-        value: '挂载点：/local（插件：localfs）',
+        value: '掛載點：/local（外掛：localfs）',
       },
     ])
   })
@@ -82,24 +82,7 @@ describe('localizeObserverStatusBlocks', () => {
     )
 
     expect(block).toMatchObject({
-      rows: [['合计', '合计', 'TOTAL', 'TOTAL', 'TOTAL']],
+      rows: [['合計', '合計', 'TOTAL', 'TOTAL', 'TOTAL']],
     })
-  })
-
-  it('localizes the active errors heading and keeps error reasons verbatim', () => {
-    const reason = 'Semantic (2026-10-18 13:12:00): lock lease expired'
-
-    expect(
-      localizeObserverStatusBlocks(
-        [
-          { kind: 'text', value: 'Active errors:' },
-          { kind: 'text', value: reason },
-        ],
-        t,
-      ),
-    ).toEqual([
-      { kind: 'text', value: 'detail.statusText.activeErrors' },
-      { kind: 'text', value: reason },
-    ])
   })
 })

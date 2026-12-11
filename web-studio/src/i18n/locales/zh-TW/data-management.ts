@@ -1,4 +1,18 @@
 const dataManagement = {
+  deleteDocument: '刪除文件',
+  deleteConfirmTitle: '刪除文件？',
+  deleteConfirmDescription: '確定刪除「{{name}}」嗎？此操作無法撤銷。',
+  deleteUnsavedWarning: '此文件有未儲存的修改，刪除後這些修改也將丟失。',
+  deleteCancel: '取消',
+  deleteConfirm: '確認刪除',
+  deletingDocument: '正在刪除…',
+  deleteFailed: '刪除失敗：{{error}}',
+  documentDeleted: '文件已刪除',
+
+  historyMenu: '檢視歷史版本',
+  importMenu: '匯入 .ovpack',
+  exportMenu: '匯出 .ovpack',
+
   historyTitle: '歷史版本',
   transferTitle: 'OVPack 匯入與匯出',
   transferShortLabel: 'OVPack',
@@ -7,8 +21,13 @@ const dataManagement = {
   message: '描述這次快照',
   saveSnapshot: '儲存快照',
   snapshotSaved: '快照已儲存',
-  snapshotScope: '僅包含當前路徑。被排除的檔案、許可權和向量索引不納入版本管理。',
+  snapshotScope:
+    '僅包含當前路徑。被排除的檔案、許可權和向量索引不納入版本管理。',
   loading: '正在載入歷史版本…',
+  historyScanLimit:
+    '服務端已達到歷史掃描上限，未能查完此路徑的歷史。可能還有更早的快照。',
+  historyRetry: '重新查詢',
+  historyLoadFailed: '歷史版本載入失敗。',
   noSnapshots: '當前路徑還沒有快照。',
   viewDiff: '檢視差異',
   diffComparison: '版本對比',

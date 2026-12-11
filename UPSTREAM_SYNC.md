@@ -42,8 +42,8 @@ Git may reuse conflict resolutions, but they still need review and staging.
   The provider-removal commit explicitly left wizard and bot registry references
   for follow-up. Investigate relevant changes rather than deleting all matches.
 
-Last documented upstream sync: branch `claude/youthful-wright-meyq38`, through
-upstream `2b68740` (previous: branch `sync/upstream-20261125-133836`, through `a4b083e`).
+Last documented upstream sync: branch `claude/wonderful-mendel-fue9vm`, through
+upstream `5573452` (previous: same branch, through `3dac919`).
 Confirm ancestry with Git; update this note after each accepted sync.
 
 - The single-provider `cache` shape (`{"backend"|"provider": ..., "params": ...}`) keeps
@@ -96,9 +96,43 @@ Confirm ancestry with Git; update this note after each accepted sync.
 - Packaged system assets with Chinese text, including upstream's
   `semantic/templates/builtin/*`, are converted to zh-TW like the docs. Regenerate
   `system_assets/manifest.json` after changing any asset.
+- Upstream's `ov_svr` native module (`crates/ov_svr`, `crates/ov_svr-python`,
+  `openviking.pysvr`) only signs and sends Volcengine/VikingDB requests. It stays out,
+  together with its build, packaging and CI hooks (setup.py, Makefile, MANIFEST.in,
+  pyproject package data, native bundle and smoke tests).
+- Grep stays filesystem-only: no `grep` config section, no full-text candidate recall
+  (`_resolve_grep_engine`, `_grep_vikingdb_then_fs`, `fulltext_available` probing).
+  The API keeps upstream's `strict` flag and `notice` field; the fork never sets the
+  notice because results are never index-based.
+- Add-resource into Compile output directories is allowed (upstream `681aff6b`).
+  `_ensure_resource_target_available` is gone; the fork's Approval Center keeps the
+  `target_validator` hook and passes a WRITE-access check (`_ensure_target_writable`).
+- Compile `args.owner_user_id` is accepted only from GLOBAL callers
+  (`_require_global_owner`), as upstream.
 - Usage/audit storage supports the fork's `mysql` backend next to upstream's `postgres`;
   the queue observer keeps the fork's per-context `active_errors` alongside upstream's
   per-account scoping.
+- Web Studio follows upstream's split: `web-studio/legacy/` is the classic UI and stays
+  the default; `web-studio/src/` is upstream's opt-in new UI (built on `../frontend`).
+  The fork's Studio changes live in `legacy/` (imports use `#legacy/`). `src/` follows
+  upstream except: zh-TW locales, no Feishu resource import or VikingBot Feishu provider
+  (the fork's Telegram provider and `vikingbot/api.ts` are used instead), the fork's
+  `resource-source*` helpers, and bot token fields in `home/lib/normalize.ts`.
+  `@openviking/react`/Arco still receive `zh-CN` locale props (they have no zh-TW).
+  Studio's `package.json` adds back the fork-only dependencies `legacy/` imports
+  (tiptap, d3, `ignore`) and keeps the fork's version bumps and security overrides.
+- The MCP endpoint uses MCP SDK 2.x (`MCPServer`); per-user tool filtering lives in
+  `_UserScopedMCPServer` (`list_tools`/`call_tool` overrides).
+- Content writes accept both the fork's `expected_content_sha256` and upstream's
+  `expected_timestamp_version` CAS checks. `PresetOverlayAGFSClient.stat` forwards
+  upstream's `refresh` flag.
+- Remote `path_glob` stays removed, but the tag-indexed glob path and its generic
+  helpers in `viking_fs/_ops.py` follow upstream.
+- `frontend/` raises upstream's pins for security fixes: `dompurify` 3.5.1 (root override
+  and agentic-ui/react) and the exact `@tiptap/*` pins to 3.30.5. The root override keeps
+  `@univerjs/core`'s `nanoid` at 5.1.16. Re-check these pins when upstream bumps them.
+- `langchain_openviking` also reads the session id from `runtime.execution_info.thread_id`,
+  because `get_config()` fails in async nodes before Python 3.11.
 
 ## Chinese text conventions
 

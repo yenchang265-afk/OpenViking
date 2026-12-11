@@ -12,8 +12,16 @@ export type SupportedLanguage = keyof typeof resources
 
 export const supportedLanguages = Object.keys(resources) as SupportedLanguage[]
 
-// Chinese UI is Traditional only: map zh, zh-CN, zh-HK, … (including a
-// previously cached zh-CN) to zh-TW.
-export function toSupportedLanguage(lng: string): string {
-  return lng.toLowerCase().startsWith('zh') ? 'zh-TW' : lng
+export function isSupportedLanguage(
+  language: string,
+): language is SupportedLanguage {
+  return (supportedLanguages as readonly string[]).includes(language)
+}
+
+export function normalizeLanguage(language: string): string {
+  const trimmed = language.trim()
+  const primary = trimmed.toLowerCase().split(/[-_]/)[0]
+  if (primary === 'zh') return 'zh-TW'
+  if (primary === 'en') return 'en'
+  return trimmed
 }

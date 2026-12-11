@@ -1,4 +1,13 @@
 export default {
+  platformBots: '{{platform}}機器人',
+  platformIntegrationHint: 'Viking 問答能力融入團隊日常溝通',
+  searchBotsPlaceholder: '搜尋機器人…',
+  associatedUser: '關聯 User：{{user}}',
+  groupCount: '所在群',
+  questionsLast7Days: '近 7 天提問',
+  statisticsUnavailable: '暫無統計資料',
+  botActions: '管理 {{name}}',
+
   managementTitle: 'VikingBot 管理',
   managementHint: '管理帳號下的機器人渠道、應用憑據及平臺工作階段歷史。',
   workbenchUnavailable:

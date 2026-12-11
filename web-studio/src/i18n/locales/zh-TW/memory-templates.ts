@@ -1,4 +1,20 @@
 export default {
+  search: '搜尋...',
+  searchLabel: '搜尋記憶抽取規則',
+  noResults: '沒有匹配的記憶抽取規則',
+  viewAndConfigure: '檢視和配置',
+  overviewHints: {
+    profile:
+      '記住使用者是誰：身份、背景與長期狀態的總覽。將儲存於檔案系統 Profile.md 中',
+    preferences:
+      '使用者喜歡、討厭或習慣怎樣做事，按主題沉澱。將儲存於檔案系統 Preferences.md 中',
+    entities:
+      '使用者提及的重要人物、組織、地點、產品與關係卡片。將儲存於檔案系統 Entities.md 中',
+    events:
+      '值得未來回憶的事件、決定、承諾與結果，按時間歸檔將儲存於檔案系統 events.md 中',
+    soul: '助手持續遵循的核心價值、邊界、氣質與連續性原則',
+    identity: '助手的名字、身份設定、表達氣質和自我介紹',
+  },
   tab: '抽取規則',
   title: '記憶抽取規則',
   subtitle:

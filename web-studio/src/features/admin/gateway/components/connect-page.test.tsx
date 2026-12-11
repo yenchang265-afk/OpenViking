@@ -225,7 +225,7 @@ describe('ConnectPage', () => {
       ),
     ).toBeTruthy()
     expect(
-      screen.getByText(/^Business Context Platform MCP tools alone don't count/),
+      screen.getByText(/^OpenViking MCP tools alone don't count/),
     ).toBeTruthy()
   })
 

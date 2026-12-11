@@ -1,24 +1,16 @@
-import { Link } from '@tanstack/react-router'
-import { ArrowRight, Coins, Database, Gauge, Search, Zap } from 'lucide-react'
+import { Coins, Database, Search } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
 
-import { formatHitRate } from '#/shared/lib/cache-stats'
-import type { CacheStats } from '#/shared/lib/cache-stats'
 import { Skeleton } from '#/shared/ui/skeleton'
 
-import {
-  DetailRow,
-  Panel,
-  StaleNotice,
-} from '#/features/workbench/home/components/panel'
+import { DetailRow, Panel } from '#/features/workbench/home/components/panel'
 import { asNumber, formatNumber } from '#/features/workbench/home/lib/format'
 import type {
   ContextCounts,
   HomeT,
   RetrievalCounts,
   TokenCounts,
-  TokensPerMinute,
 } from '#/features/workbench/home/types/dashboard'
 
 function parseDisplayNumber(value: string): number | null {
@@ -32,27 +24,20 @@ function easeOutCubic(value: number): number {
   return 1 - Math.pow(1 - value, 3)
 }
 
-export function MetricPanel({
+function MetricPanel({
   children,
   description,
-  errorHint,
   icon: Icon,
   isError,
   isLoading,
-  staleMessage,
-  subtitle,
   title,
   value,
 }: {
   children?: ReactNode
   description: string
-  /** Shown under the dash on error when no page-level banner explains it. */
-  errorHint?: string
   icon: ComponentType<{ className?: string }>
   isError?: boolean
   isLoading?: boolean
-  staleMessage?: string
-  subtitle?: string
   title: string
   value: string
 }) {
@@ -112,11 +97,6 @@ export function MetricPanel({
             <h2 className="truncate text-sm font-semibold tracking-normal text-muted-foreground">
               {title}
             </h2>
-            {subtitle ? (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                {subtitle}
-              </p>
-            ) : null}
             <p className="sr-only">{description}</p>
           </div>
           <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
@@ -127,24 +107,12 @@ export function MetricPanel({
         {isLoading ? (
           <Skeleton className="mt-4 h-10 w-24" />
         ) : isError ? (
-          <>
-            <div className="mt-4 text-4xl font-bold leading-none text-muted-foreground">
-              —
-            </div>
-            {errorHint ? (
-              <p className="mt-2 text-xs text-destructive">{errorHint}</p>
-            ) : null}
-          </>
+          <p className="mt-4 text-sm text-destructive">{value}</p>
         ) : (
           <div className="mt-4 wrap-anywhere text-4xl font-bold leading-none tracking-normal tabular-nums text-foreground">
             <span ref={valueRef}>{value}</span>
           </div>
         )}
-        {staleMessage && !isLoading && !isError ? (
-          <div className="mt-2">
-            <StaleNotice message={staleMessage} />
-          </div>
-        ) : null}
       </div>
 
       {children && !isLoading && !isError ? (
@@ -162,7 +130,6 @@ export function ContextDataPanel({
   disabledMessage,
   isError,
   isLoading,
-  staleMessage,
   t,
 }: {
   data: ContextCounts | undefined
@@ -170,7 +137,6 @@ export function ContextDataPanel({
   disabledMessage: string
   isError: boolean
   isLoading: boolean
-  staleMessage?: string
   t: HomeT
 }) {
   const total = asNumber(data?.total)
@@ -180,9 +146,10 @@ export function ContextDataPanel({
       icon={Database}
       isError={isError}
       isLoading={isLoading}
-      staleMessage={staleMessage}
       title={t('contextData.title')}
-      value={disabled ? '—' : formatNumber(total)}
+      value={
+        isError ? t('requestFailed') : disabled ? '—' : formatNumber(total)
+      }
     >
       {disabled ? (
         <p className="text-xs text-muted-foreground">{disabledMessage}</p>
@@ -212,7 +179,6 @@ export function TodayTokensPanel({
   disabledMessage,
   isError,
   isLoading,
-  staleMessage,
   t,
 }: {
   data: TokenCounts | undefined
@@ -220,7 +186,6 @@ export function TodayTokensPanel({
   disabledMessage: string
   isError: boolean
   isLoading: boolean
-  staleMessage?: string
   t: HomeT
 }) {
   const total = asNumber(data?.total)
@@ -230,9 +195,10 @@ export function TodayTokensPanel({
       icon={Coins}
       isError={isError}
       isLoading={isLoading}
-      staleMessage={staleMessage}
       title={t('todayTokens.title')}
-      value={disabled ? '—' : formatNumber(total)}
+      value={
+        isError ? t('requestFailed') : disabled ? '—' : formatNumber(total)
+      }
     >
       {disabled ? (
         <p className="text-xs text-muted-foreground">{disabledMessage}</p>
@@ -250,80 +216,6 @@ export function TodayTokensPanel({
             label={t('todayTokens.embeddingInput')}
             value={formatNumber(data?.embedding_input)}
           />
-          <DetailRow
-            label={t('todayTokens.botInput')}
-            value={formatNumber(data?.bot_input)}
-          />
-          <DetailRow
-            label={t('todayTokens.botOutput')}
-            value={formatNumber(data?.bot_output)}
-          />
-        </>
-      )}
-    </MetricPanel>
-  )
-}
-
-export function TokensPerMinutePanel({
-  data,
-  disabled,
-  disabledMessage,
-  isError,
-  isLoading,
-  staleMessage,
-  t,
-}: {
-  data: TokensPerMinute | undefined
-  disabled: boolean
-  disabledMessage: string
-  isError: boolean
-  isLoading: boolean
-  staleMessage?: string
-  t: HomeT
-}) {
-  const total = asNumber(data?.total)
-  const windowMinutes = asNumber(data?.window_minutes)
-  return (
-    <MetricPanel
-      description={t('tokensPerMinute.description', {
-        minutes: windowMinutes,
-      })}
-      icon={Gauge}
-      isError={isError}
-      isLoading={isLoading}
-      staleMessage={staleMessage}
-      subtitle={
-        windowMinutes > 0 && !disabled
-          ? t('tokensPerMinute.window', { minutes: windowMinutes })
-          : undefined
-      }
-      title={t('tokensPerMinute.title')}
-      value={disabled ? '—' : formatNumber(total)}
-    >
-      {disabled ? (
-        <p className="text-xs text-muted-foreground">{disabledMessage}</p>
-      ) : (
-        <>
-          <DetailRow
-            label={t('tokensPerMinute.vlmInput')}
-            value={formatNumber(data?.vlm_input)}
-          />
-          <DetailRow
-            label={t('tokensPerMinute.vlmOutput')}
-            value={formatNumber(data?.vlm_output)}
-          />
-          <DetailRow
-            label={t('tokensPerMinute.embeddingInput')}
-            value={formatNumber(data?.embedding_input)}
-          />
-          <DetailRow
-            label={t('tokensPerMinute.botInput')}
-            value={formatNumber(data?.bot_input)}
-          />
-          <DetailRow
-            label={t('tokensPerMinute.botOutput')}
-            value={formatNumber(data?.bot_output)}
-          />
         </>
       )}
     </MetricPanel>
@@ -336,7 +228,6 @@ export function TodayRetrievalsPanel({
   disabledMessage,
   isError,
   isLoading,
-  staleMessage,
   t,
 }: {
   data: RetrievalCounts | undefined
@@ -344,7 +235,6 @@ export function TodayRetrievalsPanel({
   disabledMessage: string
   isError: boolean
   isLoading: boolean
-  staleMessage?: string
   t: HomeT
 }) {
   const total = asNumber(data?.total)
@@ -354,9 +244,10 @@ export function TodayRetrievalsPanel({
       icon={Search}
       isError={isError}
       isLoading={isLoading}
-      staleMessage={staleMessage}
       title={t('todayRetrievals.title')}
-      value={disabled ? '—' : formatNumber(total)}
+      value={
+        isError ? t('requestFailed') : disabled ? '—' : formatNumber(total)
+      }
     >
       {disabled ? (
         <p className="text-xs text-muted-foreground">{disabledMessage}</p>
@@ -372,38 +263,6 @@ export function TodayRetrievalsPanel({
           />
         </>
       )}
-    </MetricPanel>
-  )
-}
-
-export function CacheHitRatePanel({ data, t }: { data: CacheStats; t: HomeT }) {
-  return (
-    <MetricPanel
-      description={t('cacheHitRate.description')}
-      icon={Zap}
-      title={t('cacheHitRate.title')}
-      value={formatHitRate(data.hitRate)}
-    >
-      <DetailRow
-        label={t('cacheHitRate.hits')}
-        value={formatNumber(data.hits)}
-      />
-      <DetailRow
-        label={t('cacheHitRate.misses')}
-        value={formatNumber(data.misses)}
-      />
-      <DetailRow
-        label={t('cacheHitRate.bypasses')}
-        value={formatNumber(data.bypasses)}
-      />
-      <Link
-        to="/monitoring"
-        search={{ tab: 'cache' }}
-        className="flex min-h-8 items-center gap-1 py-1.5 text-xs font-medium text-primary hover:underline"
-      >
-        {t('cacheHitRate.details')}
-        <ArrowRight className="size-3" />
-      </Link>
     </MetricPanel>
   )
 }

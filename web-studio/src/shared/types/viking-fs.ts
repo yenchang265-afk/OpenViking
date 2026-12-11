@@ -17,9 +17,7 @@ export interface VikingFsEntry {
   modTimestamp: number | null
   abstract: string
   overview?: string
-  /** Present when listed with `extraFields: ['authors']`; '' when unknown. */
-  createdBy?: string
-  updatedBy?: string
+  access?: 'denied' | 'container' | 'read' | 'write' | 'manage'
 }
 
 export interface VikingListQueryOptions {
@@ -32,7 +30,6 @@ export interface VikingListQueryOptions {
   simple?: boolean
   sortBy?: 'name' | 'mtime'
   sortOrder?: 'asc' | 'desc'
-  extraFields?: Array<'authors'>
 }
 
 export interface VikingTreeQueryOptions {
@@ -62,23 +59,6 @@ export interface VikingTreeResult {
 
 export interface VikingReadResult {
   uri: string
-  content: string
-  offset: number
-  limit: number
-  truncated: boolean
-}
-
-export interface VikingPreviewPolicy {
-  maxAutoReadBytes?: number
-  defaultReadLimit?: number
-  requireKnownSize?: boolean
-}
-
-export interface VikingPreviewResult {
-  entry: VikingFsEntry
-  fileType: VikingFileType
-  shouldAutoRead: boolean
-  reason?: 'binary' | 'too-large' | 'unknown-size'
   content: string
   offset: number
   limit: number

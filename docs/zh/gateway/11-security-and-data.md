@@ -23,7 +23,7 @@ description: OpenViking 閘道器儲存什麼、誰能訪問、服務商能看�
 
 - `management.sqlite3` 存有上游 API Key、請求頭的值，以及閘道器金鑰繫結的 OpenViking 金鑰。閘道器金鑰本身只存雜湊和一段短字首。
 - `kernel.sqlite3` 逐字儲存記憶原文，因為閘道器要靠它把之前幾輪補充的內容[原樣放回](01-how-it-works.md#replay)。它不儲存待寫入的對話文本：一輪由結束它的那個請求直接寫入 OpenViking。
-- 預設由閘道器執行[空閒提交](08-context-profiles.md#save-conversations)，使用儲存這段對話最後一輪的那把金鑰的儲存記錄裡的 OpenViking 金鑰。對話狀態裡只記這份記錄的 ID，從不記金鑰本身：執行提交的閘道器程序在提交時從這份記錄裡取金鑰；到那時金鑰已被吊銷或記錄已過期的，這次提交不再執行。
+- 預設由閘道器執行[空閒提交](08-context-profiles.md#save-conversations)，使用儲存這段對話最後一輪的那把金鑰的儲存記錄裡的 OpenViking 金鑰。對話狀態裡只記這份記錄的 ID，從不記金鑰本身：執行提交的閘道器程序在提交時從這份記錄裡取金鑰；到那時金鑰已被吊銷或記錄已過期的，這次提交不再執行。開啟 `openviking_auto_commit: true` 時閘道器不做空閒提交，所以直接使用的 OpenViking 金鑰的記錄裡不存金鑰：請求只在記憶體中使用它自己出示的金鑰。
 
 SQLite 檔案只有執行閘道器的系統使用者能讀取；Redis 由網路和 ACL 配置控制訪問。開啟[加密](../guides/22-gateway-operations.md#encryption)後，儲存的每個值也都會加密；加密關閉時，上面這些憑證以明文儲存，由檔案許可權或 Redis 訪問控制保護。所有副本必須從 Secret 掛載同一把加密根金鑰；只讀掛載缺少金鑰條目時會拒絕啟動。Redis 鍵名使用雜湊，但索引可能包含原始帳號、物件和會話標識，除值加密之外也應啟用 TLS。
 
@@ -76,14 +76,14 @@ SQLite 檔案只有執行閘道器的系統使用者能讀取；Redis 由網路�
 | 資料 | 保留時長 | 設定 |
 | --- | --- | --- |
 | 對話狀態 | 最後一次使用後 1 天 | `session_ttl_seconds` |
-| 快取的 OpenViking 金鑰及其使用者記錄 | 從建立時起經過配置的 TTL，不續期 | `session_ttl_seconds` |
+| OpenViking 金鑰記錄及其使用者記錄 | 1 天，金鑰使用期間自動續期 | `session_ttl_seconds` |
 | 儲存的請求日誌 | 30 天 | `log_retention_days` |
 | Responses 響應與上游的對應關係 | 30 天 | `response_ttl_seconds` |
 | OpenViking 中的會話和記憶 | 遵循 OpenViking 自己的規則 | — |
 
 對話狀態過期後再繼續的對話，對閘道器來說是一段新對話：之前補充的記憶、工具結果和摘要不會再放回，對話改用金鑰當前的上下文配置和上游，完整歷史會重新儲存到一個新的 OpenViking 會話，OpenViking 可能把部分記憶提取兩次。對話經常隔一天以上才繼續時，調大 `session_ttl_seconds`。它還應當比**空閒提交時間**長：狀態過期時仍在等待的空閒提交不再執行。
 
-OpenViking 金鑰記錄在金鑰使用期間會自動續期：剩餘時間不到 `session_ttl_seconds` 的一半時，請求會把記錄按完整時長重新儲存。記錄仍然過期，或被使用 `volatile-lru` 的 Redis 後端驅逐後，使用者的下一個請求會向 OpenViking 確認金鑰，並在同一 scope 中重建記錄。閘道器只在使用者自己的請求裡用這份記錄寫入對話。預設由閘道器提交時，空閒提交在執行時從儲存進度中記下的那份金鑰記錄裡取 OpenViking 金鑰；記錄到那時已被吊銷或過期的，這次提交不再執行。這些狀態屬於快取，允許丟失。與吊銷一樣，現有的短時程序內快取可能延遲觀察到過期。
+OpenViking 金鑰記錄在金鑰使用期間會自動續期：剩餘時間不到 `session_ttl_seconds` 的一半時，請求會把記錄按完整時長重新儲存。記錄仍然過期，或被使用 `volatile-lru` 的 Redis 後端驅逐後，使用者的下一個請求會向 OpenViking 確認金鑰，並在同一 scope 中重建記錄。閘道器只在使用者自己的請求裡用這份記錄寫入對話。預設由閘道器提交時，空閒提交在執行時從儲存進度中記下的那份金鑰記錄裡取 OpenViking 金鑰；記錄到那時已被吊銷或過期的，這次提交不再執行。開啟 `openviking_auto_commit: true` 時記錄裡不存金鑰；之前存有金鑰的記錄在下次續期時去掉金鑰，不再續期的則隨記錄一起過期。這些狀態屬於快取，允許丟失。與吊銷一樣，現有的短時程序內快取可能延遲觀察到過期。
 
 Redis 每個帳號最多保留 `request_log_limit` 條請求日誌，預設 10,000 條。讀取時跳過早於 `log_retention_days` 的條目；這些條目仍留在儲存中，直到被更新的條目擠出上限，或者該帳號連續 `log_retention_days` 沒有新日誌。Redis 不需要每小時清理。SQLite 寫入不按這個條數裁剪；該配置限制概覽讀取的記錄數，過期清理仍按 `log_retention_days` 進行。費用根據可用記錄和當前上游價格即時估算，不儲存金額。Redis Responses 路由記錄按 TTL 過期，刪除使用者時不掃描它們；被吊銷的金鑰無法訪問這些記錄。
 

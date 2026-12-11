@@ -1,64 +1,11 @@
 const studio = {
-  featureToggles: {
-    subtitle: '選擇所有 Studio 使用者可見的功能。',
-    rootOnly: '僅限 Root',
-    openSettings: '管理 Studio 功能',
-    saving: '正在儲存變更…',
-    saved: '所有變更已儲存',
-    loading: '正在載入功能…',
-    requires: '需先開啟「{{feature}}」才能使用。',
-    retry: '重試',
-    groups: {
-      workspace: '工作區',
-      extensions: '擴充功能',
-    },
-    descriptions: {
-      filesystem: '瀏覽與編輯儲存的檔案。',
-      directory: '探索上下文目錄。',
-      memories: '管理長期記憶與上下文。',
-      retrieval: '搜尋與探索知識。',
-      skills: '管理可重複使用的代理技能。',
-      sessions: '檢視對話紀錄。',
-      tasks: '追蹤背景工作。',
-      home: '檢視工作區總覽。',
-      arranger: '組織靜態知識與即時資料。',
-      vikingbot: '開啟助理工作區。',
-      compile: '建立可重複使用的知識。',
-      agentExperience: '檢視代理經驗與洞察。',
-      requestLogs: '檢視請求與用量。',
-      watches: '管理資源的自動更新。',
-      monitoring: '檢視服務健康狀態與活動。',
-      remoteResources:
-        '從網址、Git 儲存庫與網頁匯入資源。定時同步也需要此功能。',
-    },
-    title: 'Studio 功能',
-    description:
-      '控制所有 Studio 使用者的功能顯示。變更無須重新啟動，服務 API 仍可使用。',
-    error: '無法載入或儲存功能設定，請重試。',
-    features: {
-      filesystem: '檔案系統',
-      directory: '目錄',
-      memories: '記憶',
-      retrieval: '檢索',
-      skills: '技能',
-      sessions: '工作階段',
-      tasks: '任務中心',
-      home: '首頁',
-      arranger: '編排',
-      vikingbot: 'VikingBot',
-      compile: '編譯',
-      agentExperience: 'Agent 經驗',
-      requestLogs: '請求日誌',
-      watches: '定時同步',
-      monitoring: '監控',
-      remoteResources: '新增遠端資源',
-    },
-  },
   credentialStorage: {
     sessionOnly:
       '當前環境無法儲存連線改動，重新整理或關閉頁面後，本次改動將丟失。已有本地記錄會保留。',
     startError:
       '無法讀取本地加密憑據。請使用 HTTPS 或 localhost，並允許此站點使用瀏覽器儲存後重新整理。已有憑據未被清除。',
+    conflictError:
+      '其他標籤頁已更新連線配置，本頁修改尚未儲存。請先確認最新配置，再重新開啟本頁。',
     saveError:
       '憑據尚未儲存到本機，請勿關閉或重新整理頁面。請檢查瀏覽器儲存許可權後重試儲存。',
   },
@@ -73,7 +20,7 @@ const studio = {
     verifying: '正在驗證…',
     notAdmin: '這是普通 User API Key，請填寫 Root 或 Account Admin API Key。',
     identityMissing: '服務未返回該管理員所屬的 Account，無法確認管理範圍。',
-    invalidService: '此地址未返回有效的 Business Context Platform 服務響應。',
+    invalidService: '此地址未返回有效的 OpenViking 服務響應。',
   },
   userKey: {
     title: '配置 User API Key',
@@ -100,13 +47,11 @@ const studio = {
     details: '技術詳情',
 
     botHealth: 'Bot 健康檢查失敗（{{status}}）',
-    botSteer: '追加 Bot 輸入失敗（{{status}}）',
-    botInterrupt: '中斷 Bot 失敗（{{status}}）',
     expectedEventStream: '響應格式應為 {{contentType}}',
     sseFailed: 'SSE 請求失敗（{{status}}）：{{detail}}',
     imageLoadFailed: '圖片載入失敗',
     invalidMessage: '{{location}}：訊息無效',
-    sessionMessages: '工作階段訊息',
+    sessionMessages: '會話訊息',
     messageLocation: '{{location}}，第 {{index}} 條訊息',
     invalidJsonl: '{{archiveId}}：需要 JSONL 格式內容',
     archiveLine: '{{archiveId}}：第 {{index}} 行',
@@ -116,12 +61,13 @@ const studio = {
     missingServerUrl: '請填寫服務地址',
     invalidServerUrl: '服務地址無效',
     connectionChanged: '當前請求屬於其他連線，請切換到原連線後重試',
-    noActiveRequest: '當前工作階段沒有可追加輸入的請求',
+    noActiveRequest: '當前會話沒有可追加輸入的請求',
     inputRejected: 'Bot 未接受本次輸入',
     restartTimeout: '重啟超時',
     modelResponseUnavailable: '未能獲取模型配置響應',
     invalidTaskResponse: '任務響應無效',
     invalidDirectoryResponse: '目錄列表響應無效',
+    invalidExperienceResponse: '經驗分析響應無效',
     emptyBlob: '檔案內容為空',
     invalidSvg: 'Mermaid 返回了無效的 SVG 內容。',
     invalidConfigObject: 'ov.conf 必須包含 JSON 物件',
@@ -130,8 +76,8 @@ const studio = {
     botAccountRequired: '請先選擇帳號，再管理 Bot',
     waitUsage: '用法：/wait [--timeout seconds]',
     unknown: '未知錯誤',
-    requestFailed: 'Business Context Platform 請求失敗',
-    sessionUriMissing: '缺少工作階段 URI',
+    requestFailed: 'OpenViking 請求失敗',
+    sessionUriMissing: '缺少會話 URI',
     invalidFlag: '引數 --{{key}} 無效：{{value}}',
     missingApiKeyHint: '請前往設定配置 X-API-Key。',
     httpStatus: '請求失敗，狀態碼：{{status}}',
@@ -167,7 +113,7 @@ const studio = {
     replacedMatches: '已替換 $ 個匹配項',
   },
   oauthClient: 'MCP 客戶端',
-  localConnection: '本地 Business Context Platform',
+  localConnection: '本地 OpenViking',
   profiles: {
     managementHint:
       '支援 Root 或 Account Admin API Key。Root 可管理所有 Account；Account Admin 僅管理所屬 Account。',
@@ -177,6 +123,7 @@ const studio = {
     notFound: '此連線配置不存在或已被刪除。',
     connectionChanged: '連線已切換，請在當前連線上重新選擇身份。',
     identityPending: '身份待確認',
+    typeHint: '為這份配置選擇服務型別。儲存後應用到當前連線。',
     title: '連線配置',
     hint: '啟用一份配置，使用對應服務和憑證。刪除當前配置前，請先啟用另一份配置。',
     add: '新增配置',
@@ -200,13 +147,20 @@ const studio = {
     },
   },
 
-  selectSessionRecord: '從左側選擇一個工作階段，檢視其歷史訊息。',
-  noSessionRecords: '當前身份沒有可檢視的工作階段記錄。',
-  sessionRecords: '工作階段記錄',
+  selectSessionRecord: '從左側選擇一個會話，檢視其歷史訊息。',
+  noSessionRecords: '當前身份沒有可檢視的會話記錄。',
+  sessionRecords: '會話記錄',
   processingTasks: '處理任務',
   backToFiles: '返回檔案列表',
   showOverview: '展開統計與佇列',
   hideOverview: '收起統計與佇列',
+  connectionSummary: {
+    opensource:
+      '當前工作區按開源服務展示；服務擴充和管理功能需對應配置與許可權。',
+    volcengine:
+      '當前工作區按火山託管服務展示；僅顯示檢測可用的擴充功能，使用者 API Key 不提供管理授權。',
+    unknown: '連線驗證成功後會展示對應功能。自定義地址請指定服務型別。',
+  },
 
   watchesReadDescription: '檢視已配置的定時同步任務及執行狀態。',
   watchesReadEmpty: '當前沒有可訪問的定時同步任務。',
@@ -215,13 +169,17 @@ const studio = {
   directory: '我的目錄',
   memories: '記憶',
   domainsLabel: 'Studio 功能域',
-  domains: { workspace: '工作區', extensions: '高階功能', management: '管理' },
+  domains: { workspace: '工作區', extensions: '進階功能', management: '管理' },
   providers: {
     opensource: '開源服務',
     volcengine: '火山託管',
     unknown: '服務型別待確認',
     checking: '正在檢測連線…',
   },
+  serviceType: '服務型別',
+  auto: '自動檢測',
+  serviceHint:
+    '自動檢測優先識別火山官方域名，其餘地址預設開源服務。火山代理地址請選擇火山託管；連線驗證成功後展示對應功能。',
   cloudManagement:
     '火山管理功能需要連線獨立管理服務。資料 API Key 不會自動開放管理許可權。',
   connectionSettings: '連線設定',
@@ -237,10 +195,6 @@ const studio = {
   directoryDescription: '瀏覽自己的上下文，以及獲得授權的共享資源。',
   directoryError: '無法開啟目錄：目錄可能不存在，或當前身份沒有訪問許可權。',
   states: {
-    featureDisabled: {
-      title: '功能已停用',
-      description: 'Root 管理員已在 Studio 停用此功能。',
-    },
     trustedCredentialRequired: {
       title: '請配置 Trusted 認證憑據',
       description:
@@ -279,7 +233,7 @@ const studio = {
     },
     unknown: {
       title: '此功能的可用性尚未確認',
-      description: '當前連線的擴充套件介面契約尚未驗證，不影響公共工作區。',
+      description: '當前連線的擴充介面契約尚未驗證，不影響公共工作區。',
     },
   },
 } as const

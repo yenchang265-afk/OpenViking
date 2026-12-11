@@ -441,7 +441,7 @@ curl http://localhost:1933/health
 
 # 就緒探針
 curl http://localhost:1933/ready
-# {"status":"ready","checks":{"agfs":{"status":"ok","checks":{"filesystem":"ok","multiwrite_sync":"not_supported"}},"vectordb":"ok","api_key_manager":"ok","embedding":"ok","ollama":"not_configured"}}
+# {"status":"ready","checks":{"agfs":{"status":"ok","checks":{"filesystem":"ok"}},"vectordb":"ok","api_key_manager":"ok","embedding":"ok","ollama":"not_configured"}}
 ```
 
 在 Kubernetes 中，使用 `/health` 作為存活探針，`/ready` 作為就緒探針。各項檢查的含義見[系統 API](../api/07-system.md)。

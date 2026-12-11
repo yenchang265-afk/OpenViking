@@ -487,12 +487,12 @@ describe('RequestsPage', () => {
     expect(screen.getByText('4 messages written')).toBeTruthy()
     expect(screen.getByText('ov-session-01234…')).toBeTruthy()
     expect(
-      screen.getByRole('button', { name: 'Copy Business Context Platform session ID' }),
+      screen.getByRole('button', { name: 'Copy OpenViking session ID' }),
     ).toBeTruthy()
     expect(screen.queryByText('Learn more')).toBeNull()
 
     expand('unsaved-model')
-    expect(screen.getByText('Saving to Business Context Platform timed out')).toBeTruthy()
+    expect(screen.getByText('Saving to OpenViking timed out')).toBeTruthy()
     expect(hrefsOf('Learn more')).toEqual([
       gatewayDocsUrl('savingStatus', 'en'),
     ])
@@ -595,7 +595,7 @@ describe('RequestsPage', () => {
     )
     expect(
       await screen.findByText(
-        'Start a fresh Business Context Platform session for this conversation?',
+        'Start a fresh OpenViking session for this conversation?',
       ),
     ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }))

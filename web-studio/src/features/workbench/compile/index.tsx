@@ -16,7 +16,6 @@ import {
 import { CompileSelect } from '#/features/workbench/compile/components/compile-select'
 import { CompileScheduleList } from '#/features/workbench/compile/components/schedule-list'
 import { fetchCompileTasks } from '#/features/workbench/compile/lib/api'
-import { getTaskListRefetchInterval } from '#/features/workbench/tasks/lib/task-list'
 import { Button } from '#/shared/ui/button'
 import { Input } from '#/shared/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '#/shared/ui/tabs'
@@ -130,7 +129,7 @@ function CompileTaskList() {
     queryFn: ({ signal }) =>
       fetchCompileTasks(search.status, search.q, undefined, signal),
     enabled: !!query.data,
-    refetchInterval: (q) => getTaskListRefetchInterval(q.state.data?.items),
+    refetchInterval: 10_000,
   })
   const latestById = new Map(
     latest.data?.items.map((task) => [task.task_id, task]),

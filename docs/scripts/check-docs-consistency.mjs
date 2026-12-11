@@ -19,6 +19,14 @@ const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--excl
   .split('\0').filter((file) => /\.(?:md|mdx|rst)$/i.test(file))
   .map((file) => path.join(repoRoot, file))
   .filter((file) => fs.existsSync(file))
+const isGitIgnored = (file) => {
+  try {
+    execFileSync('git', ['check-ignore', '-q', '--no-index', path.relative(repoRoot, file)], { cwd: repoRoot, stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
 const allFiles = [...new Set([...tracked, ...localized.flat()])]
 const localizedFiles = new Set(localized.flat())
 const errors = []
@@ -74,7 +82,10 @@ for (const file of allFiles) {
     // VitePress serves public assets from the site root.
     if (isSitePage && decoded.startsWith('/')) candidates.push(path.join(root, 'images', decoded))
     linkCount++
-    if (!candidates.some((candidate) => fs.existsSync(candidate))) errors.push(`${label}:${lineAt(match.index)}: missing link target ${href}`)
+    if (candidates.some((candidate) => fs.existsSync(candidate))) continue
+    // Upstream links some local-only files (e.g. agent notes) that .gitignore excludes.
+    if (isGitIgnored(target)) continue
+    errors.push(`${label}:${lineAt(match.index)}: missing link target ${href}`)
   }
 }
 console.log(`Checked ${localized[0].length} English and ${localized[1].length} Chinese pages, ${jsonCount} strict JSON blocks, ${linkCount} local links across ${allFiles.length} repository documents.`)

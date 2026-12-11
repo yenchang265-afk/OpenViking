@@ -1,53 +1,44 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as OvClient from '#/shared/api/ov-client/index'
 
 import {
   deleteSharedResource,
   fetchDirectorySidecarContent,
   fetchFsList,
-  fetchResourceAuthors,
-  reindexResource,
-  removeResource,
+  fetchFsStat,
   transferSharedResource,
 } from '#/features/workbench/resources/lib/api'
-import type * as OvClientModule from '#/shared/api/ov-client/index'
 
 const {
-  clientGetMock,
-  deleteFsMock,
   deleteResourcesMock,
   getContentReadMock,
   getFsLsMock,
-  postContentReindexMock,
+  getFsStatMock,
   postResourcesCpMock,
   postResourcesMvMock,
 } = vi.hoisted(() => ({
-  clientGetMock: vi.fn(),
-  deleteFsMock: vi.fn(),
   deleteResourcesMock: vi.fn(),
   getContentReadMock: vi.fn(),
   getFsLsMock: vi.fn(),
-  postContentReindexMock: vi.fn(),
+  getFsStatMock: vi.fn(),
   postResourcesCpMock: vi.fn(),
   postResourcesMvMock: vi.fn(),
 }))
 
 vi.mock('#/shared/api/ov-client/index', async (importOriginal) => {
-  const original = await importOriginal<typeof OvClientModule>()
+  const original = await importOriginal<typeof OvClient>()
   return {
     ...original,
-    deleteFs: deleteFsMock,
     deleteResources: deleteResourcesMock,
     getContentRead: getContentReadMock,
     getFsLs: getFsLsMock,
-    postContentReindex: postContentReindexMock,
-    ovClient: { client: { get: clientGetMock } },
+    getFsStat: getFsStatMock,
     postResourcesCp: postResourcesCpMock,
     postResourcesMv: postResourcesMvMock,
   }
 })
 
 beforeEach(() => {
-  deleteFsMock.mockReset()
   deleteResourcesMock.mockReset()
   deleteResourcesMock.mockResolvedValue({
     data: { status: 'ok', result: { semantic_status: 'complete' } },
@@ -68,12 +59,30 @@ beforeEach(() => {
   })
   getContentReadMock.mockReset()
   getFsLsMock.mockReset()
+  getFsStatMock.mockReset()
   getFsLsMock.mockResolvedValue({
     data: { status: 'ok', result: [] },
     headers: {},
     status: 200,
   })
 })
+
+it.each(['read', 'write', 'manage', 'container', undefined])(
+  'preserves the stat access level %s',
+  async (access) => {
+    const uri = 'viking://resources/project/'
+    getFsStatMock.mockResolvedValue({
+      data: { status: 'ok', result: { isDir: true, access } },
+      headers: {},
+      status: 200,
+    })
+    expect(await fetchFsStat(uri, { throwOnError: true })).toMatchObject({
+      uri,
+      isDir: true,
+      access,
+    })
+  },
+)
 
 describe('fetchDirectorySidecarContent', () => {
   it.each(['abstract', 'overview'] as const)(
@@ -184,144 +193,6 @@ describe('fetchFsList', () => {
         sort_by: 'mtime',
         sort_order: 'desc',
       }),
-    })
-  })
-
-  it('requests entry authors and maps them onto entries', async () => {
-    getFsLsMock.mockResolvedValue({
-      data: {
-        status: 'ok',
-        result: [
-          {
-            uri: 'viking://resources/a.md',
-            name: 'a.md',
-            isDir: false,
-            created_by: 'alice',
-            updated_by: 'bob',
-          },
-          {
-            uri: 'viking://resources/b.md',
-            name: 'b.md',
-            isDir: false,
-            created_by: '',
-            updated_by: '',
-          },
-        ],
-      },
-      headers: {},
-      status: 200,
-    })
-
-    const result = await fetchFsList('viking://resources', {
-      extraFields: ['authors'],
-    })
-
-    expect(getFsLsMock).toHaveBeenCalledWith({
-      query: expect.objectContaining({ extra_fields: ['authors'] }),
-    })
-    expect(
-      result.entries.map(({ name, createdBy, updatedBy }) => ({
-        name,
-        createdBy,
-        updatedBy,
-      })),
-    ).toEqual([
-      { name: 'a.md', createdBy: 'alice', updatedBy: 'bob' },
-      { name: 'b.md', createdBy: '', updatedBy: '' },
-    ])
-  })
-
-  it('omits extra_fields when none are requested', async () => {
-    await fetchFsList('viking://resources')
-
-    expect(getFsLsMock.mock.calls[0][0].query).not.toHaveProperty(
-      'extra_fields',
-    )
-  })
-})
-
-describe('removeResource', () => {
-  it('deletes directories recursively', async () => {
-    deleteFsMock.mockResolvedValue({
-      data: { status: 'ok', result: { uri: 'viking://resources/demo/' } },
-      headers: {},
-      status: 200,
-    })
-
-    await removeResource('viking://resources/demo/', { recursive: true })
-
-    expect(deleteFsMock).toHaveBeenCalledWith({
-      query: { uri: 'viking://resources/demo/', recursive: true },
-    })
-  })
-
-  it('surfaces server errors as VikingApiError', async () => {
-    deleteFsMock.mockRejectedValue({
-      status: 'error',
-      error: { code: 'PERMISSION_DENIED', message: 'Permission denied' },
-    })
-
-    await expect(
-      removeResource('viking://resources/demo.md'),
-    ).rejects.toMatchObject({ message: expect.any(String) })
-  })
-})
-
-describe('fetchResourceAuthors', () => {
-  it('reads the creator and last updater from the resource attrs', async () => {
-    clientGetMock.mockResolvedValue({
-      data: {
-        status: 'ok',
-        result: {
-          uri: 'viking://resources/demo.md',
-          attrs: { tags: [], created_by: 'alice', updated_by: 'bob' },
-        },
-      },
-      headers: {},
-      status: 200,
-    })
-
-    await expect(
-      fetchResourceAuthors('viking://resources/demo.md'),
-    ).resolves.toEqual({ createdBy: 'alice', updatedBy: 'bob' })
-    expect(clientGetMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        query: { uri: 'viking://resources/demo.md' },
-        url: '/api/v1/fs/attrs',
-      }),
-    )
-  })
-
-  it('returns empty strings when the authors are unknown', async () => {
-    clientGetMock.mockResolvedValue({
-      data: { status: 'ok', result: { attrs: { tags: [] } } },
-      headers: {},
-      status: 200,
-    })
-
-    await expect(
-      fetchResourceAuthors('viking://resources/legacy.md'),
-    ).resolves.toEqual({ createdBy: '', updatedBy: '' })
-  })
-})
-
-describe('reindexResource', () => {
-  it('starts a background reindex and returns its task id', async () => {
-    postContentReindexMock.mockResolvedValue({
-      data: { status: 'ok', result: { task_id: 'task-1', status: 'accepted' } },
-      headers: {},
-      status: 200,
-    })
-
-    await expect(
-      reindexResource('viking://resources/docs/', 'semantic_and_vectors'),
-    ).resolves.toEqual({ taskId: 'task-1' })
-    expect(postContentReindexMock).toHaveBeenCalledWith({
-      body: {
-        uri: 'viking://resources/docs/',
-        mode: 'semantic_and_vectors',
-        wait: false,
-      },
     })
   })
 })

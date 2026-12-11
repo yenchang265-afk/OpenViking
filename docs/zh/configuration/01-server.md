@@ -298,7 +298,7 @@ Search 和 Find 請求的預設 `limit` 為 `10`，可以在每次 API 或 SDK �
 | 欄位 | 型別 / 常用值 | 預設值 | 作用 |
 |---|---|---|---|
 | `workspace` | path | `"./data"` | OpenViking 工作目錄 |
-| `agfs.backend` | `local`、`memory`、`s3` | `local` | 檔案與後設資料儲存後端 |
+| `agfs.backend` | `local`、`local_to_nas`、`memory`、`s3` | `local` | 檔案與後設資料儲存後端；`local_to_nas` 掛載方式同 `local`，併為 NAS 卷啟用並行 grep |
 | `cache.instances` | object | 啟用 cache consumer 時必填 | 命名 CacheRuntime Provider，必須包含 `default` |
 | `agfs.cachefs.instance` | 例項名 | `"default"` | `cachefs.backend="cache"` 時使用的 Runtime |
 | `agfs.queuefs.instance` | 例項名 | `"default"` | `queuefs.backend="cache"` 時使用的 Runtime |

@@ -19,48 +19,62 @@ export type CompileRequest = {
 export type UpdateSchedule =
   | { frequency: 'daily'; hour: number; minute: number }
   | { frequency: 'weekly'; weekday: number; hour: number; minute: number }
-// Saved configurations are identified by their creator-scoped compile_name.
-export type CompileConfig = {
-  compile_name: string
-  from: string[]
+export type CompileConfigSummary = {
+  compile_name?: string
+  status?: string
   to: string
+  initialized?: boolean
+  running?: boolean
+  auto_update: boolean
+  update_schedule: UpdateSchedule | null
+  next_run_at: string | null
+  last_run_time?: number | null
+}
+export type CompileConfig = Omit<CompileConfigSummary, 'running'> & {
+  from: string[]
   skill: string
   instruction: string | null
-  args: Record<string, unknown> | null
-  auto_update: boolean
-  update_schedule: UpdateSchedule | null
-  // Unix seconds, as stored on the task records.
-  task_first_create_time: number | null
-  last_run_time: number | null
-  last_triggered_slot: string | null
-  next_triggered_slot: string | null
+  args?: Record<string, unknown> | null
+  last_error?: string | null
 }
-export type CompileConfigSummary = CompileConfig & {
-  owner_user_id?: string
-  executor_user_id?: string | null
-  updated_by?: string | null
-}
-export type CompileConfigCreate = Required<
-  Pick<CompileRequest, 'from' | 'to' | 'skill'>
-> &
-  Pick<CompileRequest, 'instruction' | 'args'> & { compile_name: string }
 export type CompileConfigUpdate = {
-  compile_name: string
-  from: string[]
+  compile_name?: string
+  args?: Record<string, unknown> | null
   to: string
+  from: string[]
   skill: string
   instruction?: string | null
-  args?: Record<string, unknown> | null
   auto_update: boolean
   update_schedule: UpdateSchedule | null
 }
-// Mirrors the server's CompileName pattern; the server remains authoritative.
+type NamedCompileConfig = { compile_name: string }
+type ConfigTiming = { next_triggered_slot?: string | null }
+
+// Mirrors the server's CompileName normalization and pattern; the server remains authoritative.
+export const normalizeCompileName = (name: string) =>
+  name
+    .split(/[ \u3000]+/)
+    .filter(Boolean)
+    .join('_')
 const COMPILE_NAME =
   /^(?:[A-Za-z0-9_][A-Za-z0-9_-]{0,63}|[\p{Script=Han}A-Za-z0-9_][\p{Script=Han}A-Za-z0-9_-]{0,31})$/u
 export const isCompileName = (name: string) => COMPILE_NAME.test(name)
-export function fetchCompileConfigs(cursor?: string, signal?: AbortSignal) {
-  return getOvResult<{
-    configs: CompileConfigSummary[]
+
+function normalizeCompileConfig<T extends CompileConfig | CompileConfigSummary>(
+  config: T & ConfigTiming,
+): T {
+  return config.compile_name
+    ? { ...config, next_run_at: config.next_triggered_slot ?? null }
+    : config
+}
+
+export async function fetchCompileConfigs(
+  cursor?: string,
+  signal?: AbortSignal,
+) {
+  const page = await getOvResult<{
+    configs?: (CompileConfigSummary & ConfigTiming)[]
+    targets?: CompileConfigSummary[]
     next_cursor: string | null
   }>(
     ovClient.client.get({
@@ -69,26 +83,49 @@ export function fetchCompileConfigs(cursor?: string, signal?: AbortSignal) {
       query: { limit: 30, ...(cursor ? { cursor } : {}) },
     }),
   )
+  const targets = page.configs ?? page.targets
+  if (!Array.isArray(targets)) throw new Error(i18n.t('compile:errors.upgrade'))
+  return {
+    targets: targets.map(normalizeCompileConfig<CompileConfigSummary>),
+    named: Array.isArray(page.configs),
+    next_cursor: page.next_cursor,
+  }
 }
-export function fetchCompileConfig(compileName: string, signal?: AbortSignal) {
-  return getOvResult<CompileConfig>(
+export async function fetchCompileConfig(id: string, signal?: AbortSignal) {
+  const config = await getOvResult<CompileConfig & ConfigTiming>(
     ovClient.client.get({
       url: '/api/v1/compile/config',
       signal,
-      query: { compile_name: compileName },
+      query: id.startsWith('viking://') ? { to: id } : { compile_name: id },
     }),
   )
+  return normalizeCompileConfig<CompileConfig>(config)
 }
-export function createCompileConfig(body: CompileConfigCreate) {
-  return getOvResult<{ compile_name: string }>(
-    ovClient.client.post({ url: '/api/v1/compile/create', body }),
-  )
-}
-export function updateCompileConfig(body: CompileConfigUpdate) {
-  return getOvResult<CompileConfig>(
+export async function updateCompileConfig(body: CompileConfigUpdate) {
+  const config = await getOvResult<CompileConfig & ConfigTiming>(
     ovClient.client.post({
       url: '/api/v1/compile/config/update',
       body,
+    }),
+  )
+  return normalizeCompileConfig<CompileConfig>(config)
+}
+
+export async function saveCompileSchedule(
+  body: CompileRequest,
+  compileName: string,
+  key: string,
+  signal: AbortSignal,
+): Promise<CompileTask | CompileConfig | NamedCompileConfig> {
+  // Even an empty catalog identifies the API version without attempting a write.
+  const catalog = await fetchCompileConfigs(undefined, signal)
+  signal.throwIfAborted()
+  if (!catalog.named) return createCompile(body, key)
+  return getOvResult<NamedCompileConfig>(
+    ovClient.client.post({
+      url: '/api/v1/compile/create',
+      body: { ...body, compile_name: compileName },
+      signal,
     }),
   )
 }
@@ -167,16 +204,15 @@ export async function fetchCompileTask(id: string, signal?: AbortSignal) {
 export async function createCompile(
   body: CompileRequest,
   key: string,
-): Promise<CompileTask> {
-  return normalizeCompileTask(
-    await getOvResult<CompileTaskPayload>(
-      ovClient.client.post({
-        url: '/api/v1/compile',
-        body,
-        headers: { 'Idempotency-Key': key },
-      }),
-    ),
+): Promise<CompileTask | CompileConfig> {
+  const result = await getOvResult<CompileTaskPayload | CompileConfig>(
+    ovClient.client.post({
+      url: '/api/v1/compile',
+      body,
+      headers: { 'Idempotency-Key': key },
+    }),
   )
+  return 'task_id' in result ? normalizeCompileTask(result) : result
 }
 export async function cancelCompile(id: string) {
   return normalizeCompileTask(
@@ -203,7 +239,6 @@ export async function lookupSubmission(key: string) {
     ),
   )
 }
-/** Bundled compile Skills, synced into every account's system namespace. */
 export const BUILTIN_SKILLS_ROOT = 'viking://system/compile/example-skills'
 export type CompileSkill = {
   name: string
@@ -211,7 +246,7 @@ export type CompileSkill = {
   description: string
   metadataError?: boolean
 }
-async function fetchSkillsUnder(
+export async function fetchCompileSkills(
   signal?: AbortSignal,
   targetUri?: string,
 ): Promise<CompileSkill[]> {
@@ -279,24 +314,4 @@ async function fetchSkillsUnder(
       }
     }),
   )
-}
-
-/**
- * List Skills under `targetUri`; without a scope, list installed Skills plus
- * the built-in ones. Built-ins are optional: older servers list none.
- */
-export async function fetchCompileSkills(
-  signal?: AbortSignal,
-  targetUri?: string,
-): Promise<CompileSkill[]> {
-  if (targetUri !== undefined) return fetchSkillsUnder(signal, targetUri)
-  const [installed, builtIn] = await Promise.all([
-    fetchSkillsUnder(signal),
-    fetchSkillsUnder(signal, BUILTIN_SKILLS_ROOT).catch((error: unknown) => {
-      if (signal?.aborted) throw error
-      return []
-    }),
-  ])
-  const seen = new Set(installed.map((skill) => skill.uri))
-  return [...installed, ...builtIn.filter((skill) => !seen.has(skill.uri))]
 }

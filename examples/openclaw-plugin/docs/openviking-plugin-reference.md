@@ -1,601 +1,118 @@
-# OpenViking OpenClaw 外掛參考文件
+# OpenViking plugin reference
 
-> 本文件彙總當前分支提供的外掛配置引數、安裝/配置命令、Slash 命令、Agent 可見 Tools、Gateway API 以及外掛呼叫的 OpenViking 後端 API。適用於接入、運維、排障和二次開發。
+Requires OpenClaw 2026.8.1 or later. OpenClaw owns native history and compaction; the plugin translates lifecycle events to the shared OpenViking flow and declares a requester-scoped MCP connection.
 
-## 1. 外掛入口與執行結構
+## Configuration
 
-OpenViking 外掛以 OpenClaw context-engine plugin 方式執行：
+Set plugin options under `plugins.entries.openviking.config`. Setup and status remain available:
 
-- 插件入口：`dist/index.js`
-- Setup CLI 入口：`dist/commands/setup.js`
-- 插件 ID：`openviking`
-- Context engine slot：`plugins.slots.contextEngine = "openviking"`
-
-執行期主要能力分為 6 層：
-
-1. **配置層**：解析 `plugins.entries.openviking.config`，並支援部分環境變數兜底。
-2. **Context Engine 層**：負責 session assemble、afterTurn 寫入、compact、auto-recall、auto-capture。
-3. **Agent Tools 層**：向模型暴露記憶、資源查詢、歸檔檢索、工具結果恢復等工具。
-4. **Slash Commands 層**：向用戶暴露 `/add-resource`、`/add-skill`、`/ov-search`、`/ov-recall-trace`。
-5. **Gateway API 層**：向外提供 recall trace 查詢介面。
-6. **OpenViking Client 層**：封裝 OpenViking Server HTTP API。
-
-## 2. 配置檔案位置與基本結構
-
-預設配置檔案：
-
-```text
-~/.openclaw/openclaw.json
+```bash
+openclaw openviking setup --base-url <URL> --api-key <API_KEY> --json
+openclaw openviking status --json
 ```
 
-如果設定了 `OPENCLAW_STATE_DIR`，則使用：
+| Option | Behavior |
+| --- | --- |
+| `baseUrl` | Existing OpenViking HTTP service; default `http://127.0.0.1:1933`. |
+| `apiKey` | String or supported SecretRef; may also come from `OPENVIKING_API_KEY`. |
+| `accountId`, `userId` | Explicit tenant identity for root-key or trusted deployments. |
+| `peer_role` | Defaults to `sender`. Explicit `none` is retained. `assistant` uses the agent peer for capture and recall, but tools have no agent peer. Legacy `person` parses as `sender`; setup uses `sender`. |
+| `peer_prefix` | Optional assistant peer prefix. Does not change sender IDs. |
+| `autoCapture`, `autoRecall` | Enable automatic capture and recall. |
+| `recallLimit`, `recallScoreThreshold` | Recall selection controls consumed by shared flow. |
+| `bypassSessionPatterns` | Bypass matching OpenClaw sessions. |
 
-```text
-$OPENCLAW_STATE_DIR/openclaw.json
-```
+Connection/configuration precedence remains the plugin's own `openclaw.json` and environment handling. Neither shared `ovcli.conf` plugin settings nor workspace configuration layers override it. State and pending writes are scoped to the OpenClaw state directory.
 
-典型配置結構：
+Automatic recall also requires:
 
 ```json
 {
   "plugins": {
-    "slots": {
-      "contextEngine": "openviking"
-    },
     "entries": {
       "openviking": {
-        "config": {
-          "mode": "remote",
-          "baseUrl": "http://127.0.0.1:1933",
-          "apiKey": "${OPENVIKING_API_KEY}",
-          "autoCapture": true,
-          "autoRecall": true,
-          "recallTargetTypes": ["user", "agent"]
-        }
+        "hooks": { "allowConversationAccess": true }
       }
     }
   }
 }
 ```
 
-## 3. 配置引數參考
+Setup adds the grant unless it was explicitly denied. There is no fallback recall in `assemble` when the grant is absent.
 
-### 3.1 連線與認證
+## Lifecycle and delivery
 
-| 引數 | 型別 | 預設值 | 環境變數 | 說明 |
-| --- | --- | --- | --- | --- |
-| `mode` | string | `"remote"` | — | 當前僅支援遠端模式。舊的 local mode 會被遷移到 remote。 |
-| `baseUrl` | string | `http://127.0.0.1:1933` | `OPENVIKING_BASE_URL` / `OPENVIKING_URL` | OpenViking Server HTTP 地址；末尾 `/` 會自動去掉。 |
-| `apiKey` | string | 空 | `OPENVIKING_API_KEY` | OpenViking API Key；請求時寫入 `X-API-Key`。 |
-| `accountId` | string | 空 | `OPENVIKING_ACCOUNT_ID` | 進階租戶路由欄位；請求時寫入 `X-OpenViking-Account`。Root key 或 trusted 部署通常需要。 |
-| `userId` | string | 空 | `OPENVIKING_USER_ID` | 進階租戶路由欄位；請求時寫入 `X-OpenViking-User`。Root key 或 trusted 部署通常需要。 |
-| `timeoutMs` | number | `15000` | — | OpenViking HTTP 請求超時，最低會 clamp 到 `1000`。 |
-
-### 3.2 Peer 身份與資料面路由
-
-| 引數 | 型別 | 預設值 | 環境變數 | 說明 |
-| --- | --- | --- | --- | --- |
-| `peer_role` | `"none"` \| `"assistant"` \| `"sender"` \| `"person"` (legacy) | `none` | — | 記憶歸屬。`none`：共享 `viking://user/<user_id>/memories`（預設）；`assistant`：assistant 歸因記憶位於 `.../peers/<assistant_id>/memories`；`sender`：sender 歸因記憶位於 `.../peers/<sender_id>/memories`。舊值 `person` 作為 `sender` 的別名相容。Session message 使用 body `peer_id`；資料面 recall/search 使用 `X-OpenViking-Actor-Peer`。 |
-| `peer_prefix` | string | 空 | — | `peer_role=assistant` 時 assistant `peer_id` / actor peer 值的可選字首。互動式 setup 僅允許字母、數字、`_`、`-`。 |
-
-### 3.3 自動捕獲與提交
-
-| 引數 | 型別 | 預設值 | 環境變數 | 說明 |
-| --- | --- | --- | --- | --- |
-| `autoCapture` | boolean | `true` | — | 是否在會話過程中自動將訊息寫入 OpenViking session 並觸發記憶抽取。 |
-| `captureMode` | `"semantic"` \| `"keyword"` | `"semantic"` | — | 捕獲模式。非法值會導致配置解析失敗。 |
-| `captureMaxLength` | number | `24000` | — | 自動捕獲文本最大長度，範圍 `200` 到 `200000`。 |
-| `commitTokenThreshold` | number | 已廢棄 | — | 舊的絕對 token 閾值，已被 `commitTokenThresholdRatio` 取代；為相容老配置保留（可解析但被忽略，不再生效）。 |
-| `commitTokenThresholdRatio` | number | `0.5` | — | afterTurn 中 pending tokens 達到「模型上下文視窗 × 該比例」時觸發 commit（0-1，例 `0.5`=50%）；`0` 表示每輪都提交。 |
-| `commitKeepRecentCount` | number | `10` | — | afterTurn commit 後保留最近訊息數，範圍 `0` 到 `1000`。compact 路徑始終使用 `0`。 |
-
-### 3.4 自動召回與顯式召回
-
-| 引數 | 型別 | 預設值 | 環境變數 | 說明 |
-| --- | --- | --- | --- | --- |
-| `autoRecall` | boolean | `true` | — | 是否在 assemble 階段自動召回並注入上下文。 |
-| `autoRecallTimeoutMs` | number | `15000` | — | 服務端組裝 context search 的總超時，範圍 `1000` 到 `300000` ms。 |
-| `targetUri` | string | `viking://user/memories` | — | `memory_recall` / `memory_forget` 預設搜尋範圍。 |
-| `recallTargetTypes` | string[] | `["user", "agent"]` | — | 自動召回和預設 `memory_recall` 的搜尋型別。允許 `resource`、`user`、`agent`。 |
-| `recallResources` | boolean | `false` | `OPENVIKING_RECALL_RESOURCES` | 舊相容開關；僅在未顯式配置 `recallTargetTypes` 時追加 `resource`。 |
-| `recallLimit` | number | `6` | — | 自動召回按共享 context-search 契約對映為 coding quotas；顯式 `memory_recall` 保留本地候選擴充。 |
-| `recallScoreThreshold` | number | `0.15` | — | 自動召回交給服務端過濾；顯式 `memory_recall` 保留本地後處理。範圍 `0` 到 `1`。 |
-| `recallMaxInjectedChars` | number | `4000` | — | 自動召回按 4 字元/token 換算為服務端 `max_tokens`；顯式召回仍使用字元預算。範圍 `100` 到 `50000`。 |
-| `recallPreferAbstract` | boolean | `false` | — | 自動召回為 true 時請求服務端 abstract detail；否則由服務端按類別選擇層級。 |
-| `recallMaxContentChars` | number | `5000` | — | 已廢棄相容項。 |
-| `recallTokenBudget` | number | 跟隨 `recallMaxInjectedChars` | — | 已廢棄別名；未配置 `recallMaxInjectedChars` 時可作為 fallback。 |
-
-### 3.5 Recall Trace
-
-| 引數 | 型別 | 預設值 | 環境變數 | 說明 |
-| --- | --- | --- | --- | --- |
-| `traceRecall` | boolean | `false` | — | 是否記錄 recall/search trace。 |
-| `traceRecallPersist` | boolean | `false` | — | 是否將 trace 寫入本地 JSONL。 |
-| `traceRecallDir` | string | `~/.openclaw/openviking/recall-traces` | — | trace 檔案目錄，支援 `~` 展開。 |
-| `traceRecallRetentionDays` | number | `14` | — | 持久化 trace 保留天數，範圍 `1` 到 `3650`。 |
-| `traceRecallLoadRecentDays` | number | `2` | — | 啟動時預載入最近 trace 天數，範圍 `0` 到 `3650`。 |
-| `traceRecallMaxEntries` | number | `1000` | — | 記憶體 ring buffer 最大條數，範圍 `1` 到 `1000000`。 |
-| `traceRecallMaxResultsPerSearch` | number | `20` | — | 每個子搜尋最多記錄候選數，範圍 `1` 到 `1000`。 |
-| `traceRecallPreviewChars` | number | `240` | — | trace 預覽字元數，範圍 `20` 到 `10000`。 |
-| `traceRecallQueryMaxChars` | number | `4000` | — | trace 中儲存 query 的最大字元數，範圍 `200` 到 `200000`。 |
-| `traceRecallQueryMaxDays` | number | `14` | — | 查詢持久化 trace 時預設最多掃描天數，範圍 `1` 到 `3650`。 |
-| `traceRecallIncludeContentByDefault` | boolean | `false` | — | 查詢 trace 時預設是否讀取 selected URI 的內容預覽。 |
-| `traceRecallIncludeRawUserPreview` | boolean | `false` | — | 是否允許把原始使用者輸入預覽持久化。預設關閉以降低隱私風險。 |
-
-### 3.6 診斷、繞過與工具開關
-
-| 引數 | 型別 | 預設值 | 環境變數 | 說明 |
-| --- | --- | --- | --- | --- |
-| `bypassSessionPatterns` | string[] \| string | `[]` | — | 匹配 sessionId / sessionKey 後繞過 OpenViking 鏈路；支援 `*` 和 `**`。 |
-| `emitStandardDiagnostics` | boolean | `false` | — | 是否輸出標準診斷日誌。 |
-| `logFindRequests` | boolean | `false` | `OPENVIKING_LOG_ROUTING` / `OPENVIKING_DEBUG` | 列印 find/session/commit 路由日誌，不列印 API Key。 |
-| `enableAddResourceTool` | boolean | `false` | — | Agent 可見 `add_resource` 的二級開關；手動 `/add-resource` 不受影響。 |
-| `enabledTools` | string[] \| string | 預設 12 個 tools；若 `enableAddResourceTool=true` 則預設追加 `add_resource` | — | Agent 可見工具白名單，支援工具名或分組。 |
-| `disabledTools` | string[] \| string | `[]`；當 `enableAddResourceTool=false` 時解析結果會包含 `add_resource` | — | Agent 可見工具黑名單，在 `enabledTools` 之後應用。 |
-
-## 4. Agent Tools 開關
-
-### 4.1 工具分組
-
-`enabledTools` / `disabledTools` 支援以下分組：
-
-| 分組 | 包含工具 |
+| OpenClaw event | Shared flow stage |
 | --- | --- |
-| `default` | 預設 14 個 Agent tools。 |
-| `all` | `add_resource` + 預設 14 個 Agent tools。注意 `add_resource` 仍需 `enableAddResourceTool=true`。 |
-| `memory` | `memory_recall`、`memory_store`、`memory_forget`。 |
-| `resource_query` | `ov_search`、`ov_read`、`ov_multi_read`、`ov_list`。 |
-| `import` | `add_resource`、`add_skill`。 |
-| `recall_trace` | `ov_recall_trace`。 |
-| `archive` | `ov_archive_search`、`ov_archive_expand`。 |
-| `tool_result` | `openviking_tool_result_read`、`openviking_tool_result_search`、`openviking_tool_result_list`。 |
+| `session_start` | `start` |
+| `before_prompt_build` | `prompt` |
+| `commitTurn` / `afterTurn` | `turnEnd` |
+| `before_compaction` / `after_compaction` | `compactSoon` / `compacted` |
+| `before_reset`, non-compaction `session_end` | `end` |
 
-### 4.2 只保留資源查詢工具
+Profile injection happens at the first prompt. Each newly encountered sender gets its peer profile, and compaction clears profile injection state. Recall retries for the same admission reuse the first context block. Existing UUID/session-key-derived OpenViking session IDs remain stable.
 
-適用於“停用記憶，但允許 Agent 查詢 OpenViking 知識庫資源”的場景：
+The published OpenClaw 2026.8.1 package already delivers admitted turns through `commitTurn` and suppresses their `afterTurn` call. The plugin honors each durable callback without a version gate; independent runners still use `afterTurn`. The context-engine slot preserves this reliable delivery contract. A `commitTurn` is acknowledged only after the server takes the turn. Otherwise it throws, and OpenClaw keeps the turn in its outbox and delivers it again. A lost server acknowledgement can still produce duplicates on replay; delivery is at least once.
 
-```json
-{
-  "autoCapture": false,
-  "autoRecall": false,
-  "enabledTools": ["resource_query"]
-}
-```
+The server applies the session's commit policy. Session end and compaction still trigger explicit commits. Server idle commits require `memory.session_auto_commit.enabled`. Extraction may complete after the triggering operation returns.
 
-註冊結果：
+## Sender identity
 
-- `ov_search`
-- `ov_read`
-- `ov_multi_read`
-- `ov_list`
+With `sender`, each persisted user message uses its own `__openclaw.senderId`; owner messages follow the same rule. Assistant and tool messages have no sender peer. Recall and tools use the current requester. Synthetic input without sender metadata stays unattributed.
 
-不會註冊：
+Actor-scoped automatic recall includes shared user memory plus the current peer and fails closed on server errors. Different channel sender IDs are separate peers; memory from another channel's peer is not automatically included. Changing peer mode does not move stored memory.
 
-- `memory_recall`
-- `memory_store`
-- `memory_forget`
-- 其他預設 tools
+With `assistant`, assistant messages and recall use the agent peer. The MCP resolver has no agent ID, so tools use user-level identity without an actor peer. With `none`, capture, recall, and tools send no peer.
 
-### 4.3 保留預設工具但停用記憶 Tools
+## MCP tools and policies
+
+The server provides the catalog and input schemas. OpenClaw exposes tools as `openviking__<server-tool>`, including `openviking__find`, `openviking__search`, `openviking__read`, `openviking__remember`, `openviking__rule_search`, and `openviking__session_history` where the server exposes them.
+
+`openviking__remember` takes `messages` containing `role` and `content`; it submits background extraction. Report its actual result rather than claiming extraction has completed. `openviking__session_history` requires an explicit `session`; use the ID in the injected context, not a guessed OpenClaw session key.
+
+The MCP catalog belongs to `bundle-mcp` / `group:plugins`. `coding` and `messaging` profiles include `bundle-mcp` in current OpenClaw. Explicit allow/deny rules, per-agent restrictions, and sandbox policy can still hide tools. An example host-level deny rule is:
 
 ```json
 {
-  "disabledTools": ["memory"]
+  "tools": {
+    "deny": ["openviking__add_resource", "openviking__add_skill"]
+  }
 }
 ```
 
-會停用：
+Alternatively configure `mcp.servers.openviking.toolFilter` using the schema in your OpenClaw version. A restrictive sandbox can allow this server specifically with `openviking__*`. Do not broaden unrelated tool permissions just to make memory tools visible.
 
-- `memory_recall`
-- `memory_store`
-- `memory_forget`
+Runs without a requester sender and CLI backends receive no requester-scoped MCP server. Automatic capture/recall can still run subject to their own configuration and event metadata. The plugin resolver takes over any existing server named `openviking`, including a user-defined `mcp.servers.openviking`; rename an independent connection to avoid that collision.
 
-保留預設工具中的資源查詢、歸檔、trace、tool result 能力。
+MCP import tools execute on the server. The plugin no longer packages/uploads OpenClaw-local files. Use server-accessible URLs or the server's documented upload workflow; do not pass a local path as if it were remotely accessible.
 
-### 4.4 啟用 `add_resource` Agent Tool
+## Upgrade from the legacy plugin
 
-`add_resource` 需要雙重 opt-in：
+1. Upgrade OpenClaw to at least 2026.8.1, then upgrade the plugin and restart the Gateway.
+2. Rerun setup to establish the context-engine slot and conversation-access grant. An explicit denial remains a denial.
+3. Review `peer_role`: an absent setting now means `sender`; an explicit `none` keeps the old shared-user behavior. Owners are treated like other senders.
+4. Replace old tool names and parameters in custom prompts and skills with the server's current `openviking__*` tools and schemas. For example, use `openviking__remember` for explicit memory submission, `openviking__search` for search, and `openviking__session_history` for original conversation content.
+5. Replace plugin tool selectors with host tool policy and review any pre-existing `mcp.servers.openviking` entry.
 
-```json
-{
-  "enabledTools": ["add_resource"],
-  "enableAddResourceTool": true
-}
-```
+The following legacy options are accepted for configuration compatibility but no longer enable their former behavior. The plugin emits migration notices:
 
-如果配置為：
-
-```json
-{
-  "enabledTools": ["all"]
-}
-```
-
-但沒有設定 `enableAddResourceTool=true`，`add_resource` 仍不會註冊。
-
-## 5. Setup / CLI 命令
-
-### 5.1 `openclaw openviking setup`
-
-用途：配置外掛連線 OpenViking Server，並激活 context-engine slot。
-
-```bash
-openclaw openviking setup [options]
-```
-
-引數：
-
-| 引數 | 說明 |
+| Retired option | Replacement or effect |
 | --- | --- |
-| `--reconfigure` | 強制重新錄入已有配置。 |
-| `--zh` | 使用中文提示。 |
-| `--base-url <url>` | OpenViking Server URL。傳入後進入非互動模式。 |
-| `--api-key <key>` | API Key。 |
-| `--peer-role <role>` | 記憶歸屬：`none`、`assistant` 或 `sender`；舊值 `person` 作為 `sender` 的別名相容。 |
-| `--peer-prefix <prefix>` | Peer 路由字首。 |
-| `--account-id <id>` | Root API Key 場景下的 Account ID。 |
-| `--user-id <id>` | Root API Key 場景下的 User ID。 |
-| `--recall-target-types <types>` | 逗號分隔的召回型別，例如 `resource` 或 `user,agent,resource`。 |
-| `--allow-offline` | 即使 Server 不可達也寫入配置。 |
-| `--force-slot` | 如果 contextEngine slot 已被其他外掛佔用，強制替換。 |
-| `--json` | 輸出 JSON。非互動模式下推薦使用；如果未傳 `--base-url`，`--json` 會報錯。 |
-
-常見示例：
-
-```bash
-openclaw openviking setup --base-url http://127.0.0.1:1933 --api-key sk-xxx --json
-```
-
-Root key 場景：
-
-```bash
-openclaw openviking setup \
-  --base-url http://127.0.0.1:1933 \
-  --api-key root-xxx \
-  --account-id acc_123 \
-  --user-id user_456 \
-  --json
-```
-
-只召回資源：
-
-```bash
-openclaw openviking setup \
-  --base-url http://127.0.0.1:1933 \
-  --api-key sk-xxx \
-  --recall-target-types resource \
-  --json
-```
-
-Server 暫不可達但仍寫配置：
-
-```bash
-openclaw openviking setup \
-  --base-url http://127.0.0.1:1933 \
-  --api-key sk-xxx \
-  --allow-offline \
-  --json
-```
-
-替換已有 context-engine slot owner：
-
-```bash
-openclaw openviking setup \
-  --base-url http://127.0.0.1:1933 \
-  --api-key sk-xxx \
-  --force-slot \
-  --json
-```
-
-### 5.2 `openclaw openviking status`
-
-用途：檢視當前配置、連線狀態、slot 是否啟用。
-
-```bash
-openclaw openviking status [--zh] [--json]
-```
-
-引數：
-
-| 引數 | 說明 |
-| --- | --- |
-| `--zh` | 使用中文輸出。 |
-| `--json` | 輸出 JSON。 |
-
-示例：
-
-```bash
-openclaw openviking status --json
-```
-
-### 5.3 Runtime Slash Alias
-
-Manifest 中聲明瞭 runtime slash alias：
-
-| Alias | CLI 對映 | 說明 |
-| --- | --- | --- |
-| `setup` | `openviking setup` | 開啟配置嚮導或執行配置。 |
-| `status` | `openviking status` | 檢視狀態。 |
-
-具體可用性取決於當前 OpenClaw runtime 是否支援該 alias 型別。
-
-## 6. Slash Commands
-
-### 6.1 `/add-resource`
-
-用途：手動把檔案、目錄、URL、Git 倉庫或 OpenClaw media attachment 匯入 OpenViking resources。
-
-```text
-/add-resource <source> [--to URI] [--parent URI] [--reason TEXT] [--instruction TEXT] [--wait]
-```
-
-引數：
-
-| 引數 | 必填 | 說明 |
-| --- | --- | --- |
-| `<source>` | 是 | 本地檔案、目錄、URL、Git URL 或 media attachment 路徑。 |
-| `--to URI` | 否 | 目標 resource URI。 |
-| `--parent URI` | 否 | 父目錄 URI。不能和 `--to` 同時使用。 |
-| `--reason TEXT` | 否 | 匯入原因。 |
-| `--instruction TEXT` | 否 | 匯入處理指令。 |
-| `--wait` | 否 | 等待服務端處理完成。 |
-
-示例：
-
-```text
-/add-resource ./README.md --to viking://resources/project-readme --reason "project docs" --wait
-```
-
-注意：`/add-resource` 是手動命令，不受 `enableAddResourceTool=false` 限制。
-
-### 6.2 `/add-skill`
-
-用途：手動匯入 `SKILL.md` 檔案或 skill 目錄。
-
-```text
-/add-skill <source> [--wait]
-```
-
-引數：
-
-| 引數 | 必填 | 說明 |
-| --- | --- | --- |
-| `<source>` | 是 | `SKILL.md` 檔案或 skill 目錄。 |
-| `--wait` | 否 | 等待服務端處理完成。 |
-
-示例：
-
-```text
-/add-skill ./skills/my-skill --wait
-```
-
-### 6.3 `/ov-search`
-
-用途：搜索 OpenViking resources 和 skills。
-
-```text
-/ov-search <query> [--uri URI] [--limit N]
-```
-
-引數：
-
-| 引數 | 必填 | 說明 |
-| --- | --- | --- |
-| `<query>` | 是 | 搜尋 query。支援多詞 query。 |
-| `--uri URI` | 否 | 搜尋目標 URI。未指定時預設搜尋 resources 和 agent skills。 |
-| `--limit N` | 否 | 每個搜尋範圍返回條數，預設 `10`。 |
-
-示例：
-
-```text
-/ov-search "OpenViking install" --uri viking://resources --limit 5
-```
-
-返回的 `viking://...` 是 OpenViking 虛擬 URI，不是本地檔案路徑。如需讀取完整內容，請使用 `ov_read` Agent Tool。
-
-### 6.4 `/ov-recall-trace`
-
-用途：查詢 recall trace，排查 auto-recall、`memory_recall`、`ov_search`、`ov_archive_search` 的召回鏈路。
-
-```text
-/ov-recall-trace [--turn latest|all] [--trace-id ID] [--session-id ID] [--session-key KEY] [--ov-session-id ID] [--source SOURCE] [--resource-types TYPES] [--since TS] [--until TS] [--include-content] [--limit N]
-```
-
-引數：
-
-| 引數 | 說明 |
-| --- | --- |
-| `--turn latest|all` | 查詢最近一輪或全部，預設通常為 latest。 |
-| `--trace-id ID` | 精確 trace id。 |
-| `--session-id ID` | OpenClaw session id。 |
-| `--session-key KEY` | OpenClaw session key。 |
-| `--ov-session-id ID` | OpenViking session id。 |
-| `--source SOURCE` | `auto_recall`、`memory_recall`、`ov_search`、`ov_archive_search`。 |
-| `--resource-types TYPES` | 逗號分隔資源型別，如 `resource,user`。 |
-| `--since TS` | 毫秒時間戳下界。 |
-| `--until TS` | 毫秒時間戳上界。 |
-| `--include-content` | 查詢時讀取 selected/displayed URI 內容預覽。 |
-| `--limit N` | 最大返回 trace 數量。 |
-
-示例：
-
-```text
-/ov-recall-trace --source ov_search --include-content --limit 10
-```
-
-## 7. Agent-visible Tools
-
-### 7.1 預設 Tools
-
-| Tool | 引數 | 用途 |
-| --- | --- | --- |
-| `add_skill` | `source?`、`data?`、`wait?` | 匯入或註冊 OpenViking agent skill。 |
-| `ov_search` | `query`、`uri?`、`limit?` | 搜尋 OpenViking resources 和 skills。 |
-| `ov_read` | `uri` | 讀取精確 `viking://...` OpenViking URI 的完整內容。 |
-| `ov_multi_read` | `uris` | 一次讀取多個精確 `viking://...` URI，適合 overview + 同級切片。 |
-| `ov_list` | `uri`、`recursive?`、`simple?`、`limit?` | 列出 OpenViking 目錄，用於補齊同級切片和 `.overview.md`。 |
-| `memory_recall` | `query`、`limit?`、`scoreThreshold?`、`targetUri?`、`resourceTypes?` | 顯式召回長期記憶或資源；session 歷史請用 archive 工具。 |
-| `ov_recall_trace` | `turn?`、`traceId?`、`sessionId?`、`sessionKey?`、`ovSessionId?`、`source?`、`resourceTypes?`、`since?`、`until?`、`includeContent?`、`limit?` | 查詢 recall trace。 |
-| `memory_store` | `text`、`role?`、`sessionId?` | 將文本寫入 session 並觸發記憶抽取。 |
-| `memory_forget` | `uri?`、`query?`、`targetUri?`、`limit?`、`scoreThreshold?` | 刪除記憶 URI，或先搜尋後刪除唯一高置信候選。 |
-| `ov_archive_search` | `query`、`archiveId?` | 在當前 session 的 archived 原始訊息中關鍵詞搜尋。 |
-| `ov_archive_expand` | `archiveId` | 展開某個 archive 的原始訊息。 |
-| `openviking_tool_result_read` | `tool_output_ref`、`offset?`、`limit?` | 讀取外接工具結果的完整或分頁內容。 |
-| `openviking_tool_result_search` | `tool_output_ref`、`query`、`limit?`、`context_chars?` | 在外接工具結果中搜索關鍵詞。 |
-| `openviking_tool_result_list` | `tool_name?`、`limit?` | 列出當前 session 中被外接的工具結果。 |
-
-### 7.2 Opt-in Tool：`add_resource`
-
-| Tool | 引數 | 預設 | 開啟方式 | 用途 |
-| --- | --- | --- | --- | --- |
-| `add_resource` | `source`、`to?`、`parent?`、`reason?`、`instruction?`、`wait?` | 不註冊 | `enableAddResourceTool=true`，且被 `enabledTools` 選中 | 允許 Agent 匯入資源。 |
-
-安全邊界：搜尋、讀取、trace 和資源消費路徑應優先使用 `ov_search` / `ov_read`，不要讓 Agent 在檢索階段自動匯入新資源，除非使用者明確授權。
-
-## 8. Gateway API
-
-### 8.1 `GET /api/openviking/recall-traces`
-
-用途：查詢 recall trace 列表。
-
-Query 引數：
-
-| 引數 | 型別 | 說明 |
-| --- | --- | --- |
-| `turn` | string | `latest` 或 `all`。 |
-| `traceId` | string | 精確 trace id。 |
-| `sessionId` | string | OpenClaw session id。 |
-| `sessionKey` | string | OpenClaw session key。 |
-| `ovSessionId` | string | OpenViking session id。 |
-| `source` | string | `auto_recall`、`memory_recall`、`ov_search`、`ov_archive_search`。 |
-| `resourceTypes` | string | 逗號分隔資源型別。 |
-| `since` | number | 毫秒時間戳下界。 |
-| `until` | number | 毫秒時間戳上界。 |
-| `includeContent` | boolean | 是否讀取 selected/displayed URI 內容預覽。 |
-| `limit` | number | 最大返回條數。 |
-
-示例：
-
-```bash
-curl 'http://127.0.0.1:<gateway-port>/api/openviking/recall-traces?source=ov_search&includeContent=true&limit=10'
-```
-
-### 8.2 `GET /api/openviking/recall-traces/:traceId`
-
-用途：按 trace id 查詢單條或相關 trace。
-
-示例：
-
-```bash
-curl 'http://127.0.0.1:<gateway-port>/api/openviking/recall-traces/ov_search-1780329600000-a1b2c3d4'
-```
-
-### 8.3 Gateway route 不可用時的替代方式
-
-如果當前 OpenClaw Gateway 沒有提供 route adapter，外掛會跳過 HTTP route 註冊。此時可使用：
-
-- Agent Tool：`ov_recall_trace`
-- Slash Command：`/ov-recall-trace`
-
-## 9. OpenViking 後端 API 封裝
-
-外掛通過 `OpenVikingClient` 呼叫 OpenViking Server。統一 Header：
-
-| Header | 來源 | 說明 |
-| --- | --- | --- |
-| `X-API-Key` | `apiKey` | API Key。 |
-| `X-OpenViking-Account` | `accountId` | 租戶 account。 |
-| `X-OpenViking-User` | `userId` | 租戶 user。 |
-| `X-OpenViking-Actor-Peer` | 當前解析出的 actor peer | Actor peer 資料面路由。 |
-
-後端 API 封裝清單：
-
-| Client 方法 | HTTP API | 用途 |
-| --- | --- | --- |
-| `healthCheck()` | `GET /health` | 健康檢查。 |
-| `getRuntimeIdentity()` | `GET /api/v1/system/status` | 獲取執行時使用者身份。 |
-| `find()` | `POST /api/v1/search/find` | 語義搜尋 memories/resources/skills。 |
-| `read()` | `GET /api/v1/content/read?uri=...` | 讀取 `viking://...` URI 內容。 |
-| `readToolResult()` | `GET /api/v1/sessions/{sessionId}/tool-results/{toolResultId}` | 讀取外接工具結果。 |
-| `searchToolResult()` | `GET /api/v1/sessions/{sessionId}/tool-results/{toolResultId}/search?q=...` | 搜尋外接工具結果。 |
-| `listToolResults()` | `GET /api/v1/sessions/{sessionId}/tool-results` | 列出外接工具結果。 |
-| `uploadTempFile()` | `POST /api/v1/resources/temp_upload` | 本地檔案或目錄上傳前的臨時上傳。 |
-| `addResource()` | `POST /api/v1/resources` | 匯入 resource。 |
-| `addSkill()` | `POST /api/v1/skills` | 匯入 skill。 |
-| `addSessionMessage()` | `POST /api/v1/sessions/{sessionId}/messages` | 寫入 session message。 |
-| `getSession()` | `GET /api/v1/sessions/{sessionId}` | 獲取 session 狀態。 |
-| `commitSession()` | `POST /api/v1/sessions/{sessionId}/commit` | 提交 session，觸發 archive / memory extraction。 |
-| `getTask()` | `GET /api/v1/tasks/{taskId}` | 輪詢非同步任務。 |
-| `getSessionContext()` | `GET /api/v1/sessions/{sessionId}/context?token_budget=...` | 讀取 session context。 |
-| `getSessionArchive()` | `GET /api/v1/sessions/{sessionId}/archives/{archiveId}` | 讀取 archive 詳情。 |
-| `grepSessionArchives()` | `POST /api/v1/search/grep` | 在 archive 中 grep。 |
-| `deleteSession()` | `DELETE /api/v1/sessions/{sessionId}` | 刪除 session。 |
-| `deleteUri()` | `DELETE /api/v1/fs?uri=...&recursive=false` | 刪除指定 URI，主要用於 `memory_forget`。 |
-
-## 10. 常見配置組合
-
-### 10.1 記憶與資源預設模式
-
-```json
-{
-  "autoCapture": true,
-  "autoRecall": true,
-  "recallTargetTypes": ["user", "agent"]
-}
-```
-
-### 10.2 自動召回資源庫，不啟用記憶寫入
-
-```json
-{
-  "autoCapture": false,
-  "autoRecall": true,
-  "recallTargetTypes": ["resource"],
-  "enabledTools": ["resource_query"]
-}
-```
-
-### 10.3 完全停用自動記憶，只保留手動資源查詢
-
-```json
-{
-  "autoCapture": false,
-  "autoRecall": false,
-  "enabledTools": ["resource_query"]
-}
-```
-
-### 10.4 開啟 Recall Trace 排障
-
-```json
-{
-  "traceRecall": true,
-  "traceRecallPersist": true,
-  "traceRecallDir": "~/.openclaw/openviking/recall-traces",
-  "traceRecallRetentionDays": 14,
-  "traceRecallMaxEntries": 1000,
-  "traceRecallMaxResultsPerSearch": 20,
-  "traceRecallPreviewChars": 240
-}
-```
-
-### 10.5 Root Key / Trusted 部署
-
-```json
-{
-  "baseUrl": "https://openviking.example.com",
-  "apiKey": "${OPENVIKING_API_KEY}",
-  "accountId": "${OPENVIKING_ACCOUNT_ID}",
-  "userId": "${OPENVIKING_USER_ID}"
-}
-```
-
-## 11. 注意事項
-
-1. `viking://...` 是 OpenViking 虛擬 URI，不是本地檔案路徑。
-2. 讀取 OpenViking 搜尋結果全文應使用 `ov_read` 或 `/api/v1/content/read`，不要交給本地檔案讀取工具。
-3. `add_resource` Agent Tool 預設停用；手動 `/add-resource` 始終可用。
-4. 如果只想保留資源查詢能力，優先設定 `autoCapture=false`、`autoRecall=false`、`enabledTools=["resource_query"]`。
-5. 如果要排查召回未命中，開啟 `traceRecall=true`，並使用 `/ov-recall-trace` 或 Gateway recall trace API。
-6. `logFindRequests` 會輸出路由、target URI、query 等資訊，但不會輸出 API Key。
-7. Root key 場景通常必須配置 `accountId` 和 `userId`，否則服務端可能無法確定租戶上下文。
+| `contextManagementMode: "openviking"` | Runs with native OpenClaw history and compaction. Stored archives remain available through `openviking__session_history`. |
+| `enabledTools`, `disabledTools`, `enableAddResourceTool` | Use host `tools.deny` or `mcp.servers.openviking.toolFilter`. The server catalog may contain additional write tools. |
+| `commitTokenThresholdRatio`, `commitRetentionMode`, `commitKeepRecentCount` | Server session policy controls normal commits; end/compaction commits remain. |
+| `recallTargetTypes`, `recallResources`, `recallMaxInjectedChars`, `targetUri` | Shared flow and server search control retrieval. |
+| `ingestReplyAssist*`, `agentExperience` | No plugin-local implementation. |
+| `traceRecall*`, `runtimeQueryConfigPath`, `logFindRequests` | Trace/query overrides are removed. Use debug logs. |
+
+Removed interfaces include `/add-resource`, `/add-skill`, `/ov-search`, `/ov-recall-trace`, `/ov-query-config`, the `ov_recall_trace` tool, and `/api/openviking/recall-traces*` HTTP routes. Runtime query override files are ignored. Existing outbox rows are delivered through the new capture path. No configuration cleanup is required before loading the new plugin.
+
+## Troubleshooting
+
+- **No recall:** confirm conversation access, `autoRecall`, peer identity, and server reachability. Actor-scoped failures return no context.
+- **No tools:** confirm a real requester, a supported backend, server `/mcp` reachability, and all host tool-policy layers.
+- **No new extracted memory:** distinguish successful capture/submission from completed extraction; check server session policy and extraction logs.
+- **Capture repeatedly retries:** inspect authentication and server errors before removing local queued data.
+- **Need diagnostics:** enable `OPENVIKING_DEBUG=1` for the Gateway process and inspect its logs. The former trace commands and query overrides are unavailable.
+
+With debug enabled, shared-flow diagnostics are written to `$OPENCLAW_STATE_DIR/openviking/debug.log` (default `~/.openclaw/openviking/debug.log`). Also inspect Gateway logs for plugin notices.

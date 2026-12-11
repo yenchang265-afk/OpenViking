@@ -68,8 +68,11 @@ OV_ACME_EMAIL=admin@your-domain.com   # 可選；推薦用於 Let's Encrypt
 ```caddyfile
 {$OPENVIKING_PUBLIC_BASE_URL} {
     reverse_proxy openviking:{$OPENVIKING_SERVER_PORT:1933}
-    # 繫結 ACME 註冊郵箱（可選）：
-    # tls {$OV_ACME_EMAIL}
+    # 站點證書使用 ECDSA P-384 金鑰，避開正被 Web PKI 淘汰的 P-256；
+    # 需要繫結 ACME 註冊郵箱時寫成單行：tls {$OV_ACME_EMAIL} { key_type p384 }
+    tls {
+        key_type p384
+    }
 }
 ```
 
@@ -164,6 +167,38 @@ ov.your-domain.com {
 ### Cloudflare / CDN
 
 配置驗證證書的 HTTPS 源站或私有源站隧道，限制源站只接受代理訪問。設定 `OPENVIKING_PUBLIC_BASE_URL=https://ov.your-domain.com`，轉發公網 host/protocol 請求頭，並核對代理能否保留流式響應、允許所需請求時長和上傳大小。
+
+## TLS 演算法與後量子（PQC）就緒檢查
+
+OpenViking 服務端本身不終結 TLS，公網 HTTPS 的演算法選擇完全取決於入口處的反代 / CDN。2026 年 12 月起生態正在加速後量子遷移，兩個時間點需要注意：
+
+- **2026-12**：Chrome 124+ 已預設使用 X25519MLKEM768 混合金鑰交換（TLS 1.3 + QUIC），企業退避策略將在 Chrome 146 移除；NSA 建議根信任金鑰最低 RSA-3072 或 P-384。
+- **2027-03-15**：Chrome 與 Edge 將**停止信任證書鏈中含有 ECDSA P-256 CA 金鑰的站點**（鏈上任意一層命中即受影響，與站點證書本身是否有效無關），受影響站點會看到整頁警告。約 27.5% 新簽發證書的鏈中含 P-256 CA 金鑰，不能預設自己不受影響。
+
+兩項檢查：
+
+```bash
+# 1. 檢查完整證書鏈：任何一層出現 "id-ecPublicKey" + "prime256v1" 都需要在
+#    2027-03-15 前更換證書（換到不含 P-256 CA 金鑰的鏈）。
+openssl s_client -connect ov.your-domain.com:443 -showcerts </dev/null 2>/dev/null \
+  | awk '/BEGIN CERT/{i++} /BEGIN CERT/,/END CERT/{print > ("/tmp/ov-cert" i ".pem")}'
+for c in /tmp/ov-cert*.pem; do
+  echo "== $c $(openssl x509 -in "$c" -noout -subject)"
+  openssl x509 -in "$c" -noout -text | grep -A1 "Public Key Algorithm"
+done
+
+# 2. 確認入口啟用 ML-KEM 混合金鑰交換（防先儲存後解密）。
+#    Compose 自帶 Caddy 時：映象固定為 caddy:2.10 及以上即預設開啟。
+docker exec openviking-caddy caddy version
+#    瀏覽器側可直接訪問 https://pq.cloudflareresearch.com/ 檢視協商結果。
+```
+
+要點：
+
+- 站點證書（leaf）建議使用 P-384 或 RSA-3072 金鑰，即上方 Caddyfile 示例中 `tls` 塊內的 `key_type p384`（注意 `key_type` 必須寫在 `tls` 塊或全域選項塊內，不能作為站點塊一級指令）；自動續期不要回退到 P-256 證書鏈。
+- X25519MLKEM768 只解決傳輸層機密性，**不能**修復證書鏈信任問題，兩者都要檢查。
+- P-384 是過渡方案而非後量子保護；Merkle Tree Certificates 等後量子證書方案預計 2027 年初起可用。
+- OpenViking 儲存的 Agent 記憶與上下文屬於長生命週期敏感資料，正是"先儲存、後解密"攻擊的目標，公網入口開啟 ML-KEM 混合金鑰交換可以顯著降低該風險。
 
 ## 告訴服務端公網 URL
 

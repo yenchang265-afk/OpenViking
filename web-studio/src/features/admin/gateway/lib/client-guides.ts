@@ -194,7 +194,7 @@ const builders: Record<
         `model = ${JSON.stringify(model)}`,
         '',
         '[model_providers.openviking]',
-        'name = "Business Context Platform Gateway"',
+        'name = "OpenViking Gateway"',
         `base_url = ${JSON.stringify(`${base}/v1`)}`,
         'wire_api = "responses"',
         `env_key = "${KEY_ENV}"`,
@@ -264,7 +264,7 @@ const builders: Record<
         provider: {
           openviking: {
             npm: OPENCODE_PACKAGES[protocol],
-            name: 'Business Context Platform',
+            name: 'OpenViking',
             options: { baseURL: `${base}/v1`, apiKey: `{env:${KEY_ENV}}` },
             models: { [model]: {} },
           },

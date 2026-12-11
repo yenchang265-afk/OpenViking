@@ -15,10 +15,19 @@
 
 舊版安裝器連線 BytePlus 時使用**自定義 URL**。
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
+
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
+```
+
+:::
 
 > **外掛更新**：Claude Code 2.1.224 及以上版本，安裝指令碼註冊的是 OpenViking 文件站託管的 marketplace 並開啟自動更新，新版外掛在後臺下載，重啟 Claude Code 後生效。更早的 Claude Code 註冊的是本地目錄 marketplace，無法自動更新——更新請重跑安裝指令碼。
 
@@ -95,6 +104,7 @@ Claude Code 具備外掛用到的全部事件：會話開始、提交提示、�
 | 外掛未生效 | 缺少 `ov.conf` 或 `ovcli.conf` | 執行[安裝指令碼](#安裝)，或設定 `OPENVIKING_MEMORY_ENABLED=1` 以及 URL/API_KEY 環境變數 |
 | MCP 工具連到 `127.0.0.1` 而不是遠端伺服器 | `~/.openviking/ovcli.conf` 中沒有 `url` | 修正 `ovcli.conf` 後重啟 Claude Code |
 | 遠端認證 401 / 403 | 憑據無效或許可權不足 | 檢查 `ovcli.conf` 中當前使用的 key；MCP 代理在認證失敗後會重新讀取它 |
+| Windows 上每個會話提示一次找不到 Git Bash、hook 改在 PowerShell 中執行 | 沒有安裝 Git for Windows，Claude Code 改用 PowerShell 執行 hook | 無需處理，OpenViking 的 hook 已正常執行；安裝 [Git for Windows](https://gitforwindows.org/) 後不再提示 |
 
 ## 參見
 

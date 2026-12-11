@@ -92,7 +92,9 @@
 
 若後端需要寫入 `content` 全文欄位，設定類屬性：
 
-- `USE_CONTENT_FIELD = True`（預設為 `False`）
+內容寫入獨立由 `USE_CONTENT_FIELD` 控制，預設值為 `False`，寫入時會跳過
+`content` 欄位。需要儲存正文的 Adapter 設定 `USE_CONTENT_FIELD = True`；
+只查詢已有全文索引的 Adapter 可以保持寫入關閉。
 
 預設 `False` 時，寫入時會自動跳過 `content` 欄位，新增後端無需額外程式碼。
 

@@ -60,7 +60,7 @@ description: 查詢 OpenViking 閘道器的配置欄位、環境變數、上下�
 | `openviking_breaker_failures` | 兩者 | `0` | 0 及以上 | 某個帳號的 OpenViking 呼叫連續這麼多次沒有應答後，它的請求在 `openviking_breaker_seconds` 內跳過 OpenViking，之後由一次試探呼叫決定是否恢復。`0` 表示關閉 |
 | `openviking_breaker_seconds` | 兩者 | `30` | 大於 0 | 一個帳號的 OpenViking 呼叫被跳過多久後進行試探呼叫 |
 | `health_interval_seconds` | 兩者 | `60` | 1 及以上 | 檢查 OpenViking 狀態的間隔秒數 |
-| `openviking_auto_commit` | 兩者 | `false` | `true`、`false` | 儲存的對話不由閘道器提交，改由 OpenViking 的會話自動提交按上下文配置的[儲存對話](#profile-saving)設定提交。空閒提交需要 OpenViking Server 開啟 `memory.session_auto_commit.enabled`；`false` 時由閘道器提交，任何 Server 都適用。見[儲存對話](08-context-profiles.md#save-conversations) |
+| `openviking_auto_commit` | 兩者 | `false` | `true`、`false` | 儲存的對話不由閘道器提交，改由 OpenViking 的會話自動提交按上下文配置的[儲存對話](#profile-saving)設定提交。空閒提交需要 OpenViking Server 開啟 `memory.session_auto_commit.enabled`；`false` 時由閘道器提交，任何 Server 都適用。開啟時，直接使用的 OpenViking 金鑰的記錄裡不存金鑰。見[儲存對話](08-context-profiles.md#save-conversations) |
 | `max_inflight_requests` | 兩者 | `0` | 0 及以上 | 一個程序同時處理的模型請求數上限，超出的請求得到 HTTP 503 `gateway_overloaded`。`0` 表示不限制，見[擴充套件](../guides/22-gateway-operations.md#scaling) |
 | `client_rules` | 兩者 | `{}`（只用內建規則） | 見[客戶端規則](#client-rules) | 在閘道器內建的輔助請求和客戶端插入訊息識別規則上增刪條目 |
 

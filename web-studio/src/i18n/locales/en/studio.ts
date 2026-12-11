@@ -1,64 +1,11 @@
 const studio = {
-  featureToggles: {
-    subtitle: 'Choose which features appear for all Studio users.',
-    rootOnly: 'Root only',
-    openSettings: 'Manage Studio features',
-    saving: 'Saving changes…',
-    saved: 'All changes saved',
-    loading: 'Loading features…',
-    requires: 'Turn on {{feature}} to use this.',
-    retry: 'Retry',
-    groups: {
-      workspace: 'Workspace',
-      extensions: 'Extensions',
-    },
-    descriptions: {
-      filesystem: 'Browse and edit stored files.',
-      directory: 'Explore the context directory.',
-      memories: 'Manage long-term context.',
-      retrieval: 'Search and explore knowledge.',
-      skills: 'Manage reusable agent skills.',
-      sessions: 'Review conversations.',
-      tasks: 'Track background work.',
-      home: 'View the workspace overview.',
-      arranger: 'Organize static knowledge and live data.',
-      vikingbot: 'Access the assistant workspace.',
-      compile: 'Build reusable knowledge.',
-      agentExperience: 'Review agent insights.',
-      requestLogs: 'Review requests and usage.',
-      watches: 'Manage automatic resource refreshes.',
-      monitoring: 'Inspect service health and activity.',
-      remoteResources:
-        'Import resources from URLs, Git repositories and web pages. Scheduled Sync also needs this.',
-    },
-    title: 'Studio features',
-    description:
-      'Control feature visibility for all Studio users. Changes apply without a restart. Service APIs remain available.',
-    error: 'Unable to load or save features. Try again.',
-    features: {
-      filesystem: 'Filesystem',
-      directory: 'Directory',
-      memories: 'Memories',
-      retrieval: 'Retrieval',
-      skills: 'Skills',
-      sessions: 'Sessions',
-      tasks: 'Task Center',
-      home: 'Home',
-      arranger: 'Arrange',
-      vikingbot: 'VikingBot',
-      compile: 'Compile',
-      agentExperience: 'Agent Experience',
-      requestLogs: 'Request Logs',
-      watches: 'Scheduled Sync',
-      monitoring: 'Monitoring',
-      remoteResources: 'Add Remote Resource',
-    },
-  },
   credentialStorage: {
     sessionOnly:
       'Connection changes cannot be saved in this environment and will be lost after refreshing or closing this page. Existing local records are preserved.',
     startError:
       'Cannot read encrypted local credentials. Use HTTPS or localhost, allow browser storage for this site, and reload. Existing credentials have not been cleared.',
+    conflictError:
+      'Another tab has updated the connection settings. Changes on this page have not been saved. Confirm the latest settings before reopening this page.',
     saveError:
       'Credentials have not been saved locally. Keep this page open, check browser storage permissions, and retry saving.',
   },
@@ -76,7 +23,7 @@ const studio = {
     identityMissing:
       'The service did not return the Account this administrator manages.',
     invalidService:
-      'The address did not return a valid Business Context Platform service response.',
+      'The address did not return a valid OpenViking service response.',
   },
   userKey: {
     title: 'Configure User API Key',
@@ -111,8 +58,6 @@ const studio = {
     details: 'Technical details',
 
     botHealth: 'Bot health check failed ({{status}})',
-    botSteer: 'Bot steer failed ({{status}})',
-    botInterrupt: 'Bot interrupt failed ({{status}})',
     expectedEventStream: 'Expected {{contentType}} response',
     sseFailed: 'SSE request failed ({{status}}): {{detail}}',
     imageLoadFailed: 'Image failed to load',
@@ -133,6 +78,7 @@ const studio = {
     modelResponseUnavailable: 'Model configuration response is unavailable',
     invalidTaskResponse: 'Invalid task response',
     invalidDirectoryResponse: 'Invalid fs/ls response',
+    invalidExperienceResponse: 'Invalid experience analysis response',
     emptyBlob: 'empty blob',
     invalidSvg: 'Mermaid returned invalid SVG markup.',
     invalidConfigObject: 'ov.conf must contain a JSON object',
@@ -141,7 +87,7 @@ const studio = {
     botAccountRequired: 'Select an account before managing bots',
     waitUsage: 'Usage: /wait [--timeout seconds]',
     unknown: 'Unknown error',
-    requestFailed: 'Business Context Platform request failed',
+    requestFailed: 'OpenViking request failed',
     sessionUriMissing: 'Session URI is missing',
     invalidFlag: 'Invalid --{{key}}: {{value}}',
     missingApiKeyHint: 'Please go to Settings and set X-API-Key.',
@@ -178,7 +124,7 @@ const studio = {
     replacedMatches: 'replaced $ matches',
   },
   oauthClient: 'MCP client',
-  localConnection: 'Local Business Context Platform',
+  localConnection: 'Local OpenViking',
   profiles: {
     managementHint:
       'Accepts a Root or Account Admin API Key. Root can manage all Accounts; Account Admin can manage only its own Account.',
@@ -190,6 +136,8 @@ const studio = {
     connectionChanged:
       'The connection changed. Select the identity again on the active connection.',
     identityPending: 'Identity unconfirmed',
+    typeHint:
+      'Select the service type for this profile. Save to apply changes to the active connection.',
     title: 'Connection profiles',
     hint: 'Enable one profile to use its service and credentials. To delete the active profile, enable another first.',
     add: 'Add profile',
@@ -222,6 +170,14 @@ const studio = {
   backToFiles: 'Back to files',
   showOverview: 'Show statistics and queues',
   hideOverview: 'Hide statistics and queues',
+  connectionSummary: {
+    opensource:
+      'The workspace is configured for an open-source service. Extensions and management require their own configuration and permissions.',
+    volcengine:
+      'The workspace is configured for a hosted service. Only verified extensions are shown; a user API key does not grant management access.',
+    unknown:
+      'Available features appear after connection verification. Select a service type for a custom address.',
+  },
 
   watchesReadDescription:
     'View configured synchronization tasks and their status.',
@@ -243,6 +199,10 @@ const studio = {
     unknown: 'Service type unconfirmed',
     checking: 'Checking connection…',
   },
+  serviceType: 'Service Type',
+  auto: 'Detect automatically',
+  serviceHint:
+    'Automatic detection uses Volcengine for official endpoints and open source for other addresses. For a hosted proxy, select Volcengine hosted. Features appear after connection verification.',
   cloudManagement:
     'Hosted management requires a separate management service. A data key does not enable management.',
   connectionSettings: 'Connection settings',
@@ -261,10 +221,6 @@ const studio = {
   directoryError:
     'Unable to open this directory. It may be missing or inaccessible to your identity.',
   states: {
-    featureDisabled: {
-      title: 'Feature disabled',
-      description: 'A root administrator has disabled this feature in Studio.',
-    },
     trustedCredentialRequired: {
       title: 'Configure trusted authentication',
       description:

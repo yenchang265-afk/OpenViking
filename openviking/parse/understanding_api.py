@@ -15,6 +15,7 @@ Workflow:
 import asyncio
 import json
 import mimetypes
+import os
 import tempfile
 import time
 import zipfile
@@ -42,6 +43,7 @@ from openviking.parse.parsers.media.constants import (
     VIDEO_EXTENSIONS,
 )
 from openviking.parse.temp import get_parser_download_temp_dir
+from openviking.server.dependencies import get_server_config
 from openviking.storage.viking_fs import get_viking_fs
 from openviking.utils.zip_safe import safe_extract_zip
 from openviking_cli.exceptions import InvalidArgumentError
@@ -341,6 +343,16 @@ class UnderstandingAPI(BaseParser):
             "Authorization": f"Bearer {self._api_key}",
             "x-kb-env": "snake",
         }
+        resource_id = os.environ.get("OV_RESOURCE_ID", "").strip()
+        if not resource_id:
+            # Managed deployments also set the knowledge base ID in the TTL adapter.
+            ttl = getattr(get_server_config(), "ttl_adapter", None)
+            if ttl is not None:
+                value = ttl.config.get("resource_id")
+                if isinstance(value, str):
+                    resource_id = value.strip()
+        if resource_id:
+            headers["X-OpenViking-Resource-Id"] = resource_id
         if extra:
             headers.update(extra)
         return headers
@@ -475,6 +487,7 @@ class UnderstandingAPI(BaseParser):
         payload = {
             "input": [{"role": "user", "content": [content]}],
             "tools": [{"type": "understanding"}],
+            "output_format": "zip",
             "store": True,
         }
         return await self._submit_response(payload)
@@ -496,6 +509,7 @@ class UnderstandingAPI(BaseParser):
         payload = {
             "input": [{"role": "user", "content": [content]}],
             "tools": [{"type": "understanding"}],
+            "output_format": "zip",
             "store": True,
         }
         return await self._submit_response(payload)
@@ -553,6 +567,11 @@ class UnderstandingAPI(BaseParser):
                     )
                     last_status = status
                 if status == "completed":
+                    from openviking.observability.reporting.runtime import (
+                        report_understanding_usage,
+                    )
+
+                    report_understanding_usage(response_id, body)
                     return body
                 if status == "failed":
                     raise RuntimeError(f"understanding failed: {self._error_message(body)}")

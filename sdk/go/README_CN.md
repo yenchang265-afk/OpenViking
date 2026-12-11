@@ -33,23 +33,24 @@ Go SDK 傳送的身份請求頭與 Python HTTP client 一致：
 
 Go SDK 不保留舊 `agent_id` 相容路徑。
 
-## 請求級 Request ID
+## 請求級配置
 
-複用基礎 client，併為每個需要串聯日誌的業務請求派生輕量檢視：
+複用基礎 client，併為每個業務請求派生輕量檢視，用於日誌串聯或在 `trusted` / 閘道器透傳場景下按請求切換 `User` 和 `ActorPeerID`：
 
 ```go
 requestClient := client.WithOptions(openviking.ClientOptions{
-    RequestID: businessRequestID,
+    RequestID:   businessRequestID,
+    User:        agentUserID,
+    ActorPeerID: actorPeerID,
 })
 
 results, err := requestClient.Find(ctx, "部署文件", nil)
 ```
 
-該檢視會在所有 OpenViking 呼叫中傳送 `X-Request-ID`。它與基礎 client 共享
-`http.Client` 和連線池，不修改基礎 client。只需在基礎 client 上呼叫
-`CloseIdleConnections`。
-`RequestID` 為空串或純空白時，不設定請求級覆蓋，並保留基礎 client 的
-`ExtraHeaders` 中已配置的 `X-Request-ID`。
+該檢視會在所有 OpenViking 呼叫中按需覆蓋 `X-Request-ID`、`X-OpenViking-User` 和
+`X-OpenViking-Actor-Peer`。它與基礎 client 共享 `http.Client` 和連線池，不修改基礎
+client。只需在基礎 client 上呼叫 `CloseIdleConnections`。
+欄位為空串或純空白時，不設定請求級覆蓋，保留基礎 client 原有配置（包括 `ExtraHeaders`）。
 
 ## 圖片檢索示例
 

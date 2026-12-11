@@ -1,22 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
-  ChevronDownIcon,
   ChevronRightIcon,
   ExternalLinkIcon,
   FileCode2Icon,
-  FileUpIcon,
   LoaderCircleIcon,
-  PencilLineIcon,
   PlusIcon,
   RefreshCwIcon,
   SparklesIcon,
-  Trash2Icon,
   UserRoundIcon,
 } from 'lucide-react'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 import { useAppConnection } from '#/features/connection/hooks/use-app-connection'
 import {
@@ -34,12 +29,6 @@ import {
   CardTitle,
 } from '#/shared/ui/card'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '#/shared/ui/dropdown-menu'
-import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -47,16 +36,13 @@ import {
   SheetTitle,
 } from '#/shared/ui/sheet'
 
-import { AddSkillSheet } from '#/features/workbench/skills/components/add-skill-sheet'
-import { CreateSkillDialog } from '#/features/workbench/skills/components/create-skill-dialog'
-import { DeleteSkillDialog } from '#/features/workbench/skills/components/delete-skill-dialog'
+import { ImportSkillDialog } from '#/features/workbench/skills/components/import-skill-dialog'
 import type { SkillScope } from '#/features/workbench/skills/components/skill-scope-tabs'
 import {
   SKILL_SCOPE_ICONS,
   SkillScopeTabs,
   getSkillsForScope,
 } from '#/features/workbench/skills/components/skill-scope-tabs'
-import { skillTargetUri } from '#/features/workbench/skills/lib/delete-skill'
 
 type SkillItem = {
   description: string
@@ -183,12 +169,13 @@ async function fetchSkills(): Promise<SkillItem[]> {
 }
 
 async function fetchSkillDetail(skill: SkillItem): Promise<SkillDetail> {
+  const targetUri = skill.uri.slice(0, skill.uri.lastIndexOf('/'))
   const result = await getOvResult<unknown>(
     ovClient.client.get({
       query: {
         include_content: true,
         include_files: true,
-        target_uri: skillTargetUri(skill.uri),
+        target_uri: targetUri,
       },
       url: `/api/v1/skills/${encodeURIComponent(skill.name)}`,
     }),
@@ -199,13 +186,10 @@ async function fetchSkillDetail(skill: SkillItem): Promise<SkillDetail> {
 export function SkillsRoute() {
   const { t } = useTranslation('skillsPage')
   const { identityScopeKey } = useAppConnection()
-  const queryClient = useQueryClient()
   const [selectedSkill, setSelectedSkill] = React.useState<SkillItem | null>(
     null,
   )
-  const [createOpen, setCreateOpen] = React.useState(false)
   const [addOpen, setAddOpen] = React.useState(false)
-  const [deleteOpen, setDeleteOpen] = React.useState(false)
   const skillsQuery = useQuery({
     queryFn: fetchSkills,
     queryKey: ['skills', identityScopeKey],
@@ -245,6 +229,10 @@ export function SkillsRoute() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
+            <PlusIcon />
+            {t('add.title')}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -257,11 +245,6 @@ export function SkillsRoute() {
             />
             {t('refresh')}
           </Button>
-          <AddSkillMenu
-            createDisabled={skillsQuery.isLoading || skillsQuery.isError}
-            onCreate={() => setCreateOpen(true)}
-            onImport={() => setAddOpen(true)}
-          />
         </div>
       </header>
 
@@ -306,10 +289,10 @@ export function SkillsRoute() {
               {t('emptyDescription')}
             </p>
           </div>
-          <AddSkillMenu
-            onCreate={() => setCreateOpen(true)}
-            onImport={() => setAddOpen(true)}
-          />
+          <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
+            <PlusIcon />
+            {t('add.title')}
+          </Button>
         </Card>
       ) : (
         <div className="grid gap-4">
@@ -408,24 +391,7 @@ export function SkillsRoute() {
         </div>
       )}
 
-      <CreateSkillDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        existingSkills={skills}
-        initialScope={activeScope}
-        getErrorMessage={getErrorMessage}
-        onCreated={(draft, replaced) => {
-          setActiveScope(draft.scope)
-          toast.success(
-            t(replaced ? 'create.replaced' : 'create.created', {
-              name: draft.name,
-            }),
-          )
-          void queryClient.invalidateQueries({ queryKey: ['skills'] })
-        }}
-      />
-
-      <AddSkillSheet
+      <ImportSkillDialog
         key={identityScopeKey}
         open={addOpen}
         onOpenChange={setAddOpen}
@@ -475,18 +441,6 @@ export function SkillsRoute() {
                 >
                   {t('openFilesystem')}
                   <ExternalLinkIcon />
-                </Button>
-              ) : null}
-              {selectedSkill ? (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  <Trash2Icon />
-                  {t('delete.open')}
                 </Button>
               ) : null}
             </div>
@@ -590,56 +544,7 @@ export function SkillsRoute() {
           </div>
         </SheetContent>
       </Sheet>
-
-      {selectedSkill ? (
-        <DeleteSkillDialog
-          open={deleteOpen}
-          onOpenChange={setDeleteOpen}
-          skill={selectedSkill}
-          getErrorMessage={getErrorMessage}
-          onDeleted={(skill) => {
-            setSelectedSkill(null)
-            toast.success(t('delete.deleted', { name: skill.name }))
-            queryClient.removeQueries({
-              queryKey: ['skill-detail', identityScopeKey, skill.uri],
-            })
-            void queryClient.invalidateQueries({ queryKey: ['skills'] })
-          }}
-        />
-      ) : null}
     </div>
-  )
-}
-
-function AddSkillMenu({
-  createDisabled = false,
-  onCreate,
-  onImport,
-}: {
-  createDisabled?: boolean
-  onCreate: () => void
-  onImport: () => void
-}) {
-  const { t } = useTranslation('skillsPage')
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" size="sm" />}>
-        <PlusIcon />
-        {t('add.title')}
-        <ChevronDownIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto">
-        <DropdownMenuItem disabled={createDisabled} onClick={onCreate}>
-          <PencilLineIcon />
-          {t('create.open')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={onImport}>
-          <FileUpIcon />
-          {t('add.import')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 

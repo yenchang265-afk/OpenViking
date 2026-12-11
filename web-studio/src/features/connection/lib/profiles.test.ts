@@ -10,7 +10,6 @@ import {
   readConnectionProfiles,
   removeConnectionProfile,
   savedDataIdentities,
-  settingsProfileConnection,
   updateActiveProfile,
 } from '#/features/connection/lib/profiles'
 import type { ConnectionDraft } from '#/features/connection/lib/types'
@@ -267,37 +266,6 @@ it('recovers missing or deleted active IDs, guards mutual deletions, and ignores
   ])
   expect(mergedMutual.activeId).toBe('second')
   expect(mergedMutual.deletedIds).toBeUndefined()
-})
-it('keeps a legacy hosted selection in Settings only while its address is unchanged', () => {
-  const hosted: ConnectionDraft = {
-    ...fallback,
-    baseUrl: 'https://proxy.example/openviking',
-    serviceSelection: 'volcengine',
-  }
-  expect(
-    settingsProfileConnection(
-      {
-        ...hosted,
-        baseUrl: 'https://proxy.example/openviking/',
-        apiKey: 'rotated',
-      },
-      hosted,
-    ),
-  ).toEqual({
-    ...hosted,
-    baseUrl: 'https://proxy.example/openviking/',
-    apiKey: 'rotated',
-  })
-  expect(
-    settingsProfileConnection(
-      { ...hosted, baseUrl: 'https://open-source.example/ov' },
-      hosted,
-    ).serviceSelection,
-  ).toBe('opensource')
-  const openSource = { ...fallback, serviceSelection: 'auto' as const }
-  expect(
-    settingsProfileConnection(openSource, openSource).serviceSelection,
-  ).toBe('opensource')
 })
 
 it('preserves identities on one endpoint and reuses an exact saved identity', () => {

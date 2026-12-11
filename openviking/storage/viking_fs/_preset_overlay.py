@@ -172,10 +172,17 @@ class PresetOverlayAGFSClient(AsyncAGFSClient):
     # -- reads -------------------------------------------------------------
 
     async def stat(
-        self, path: str, *, fs_ctx: Dict[str, str] | None = None, bypass_cache: bool = False
+        self,
+        path: str,
+        *,
+        fs_ctx: Dict[str, str] | None = None,
+        bypass_cache: bool = False,
+        refresh: bool = False,
     ) -> Dict[str, Any]:
         try:
-            return await super().stat(path, fs_ctx=fs_ctx, bypass_cache=bypass_cache)
+            return await super().stat(
+                path, fs_ctx=fs_ctx, bypass_cache=bypass_cache, refresh=refresh
+            )
         except Exception as exc:
             if not is_not_found_error(exc):
                 raise

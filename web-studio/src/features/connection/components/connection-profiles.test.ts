@@ -37,31 +37,24 @@ const connectionState = vi.hoisted(() => ({
   navigate: vi.fn(),
 }))
 const verify = vi.hoisted(() => vi.fn())
-const directoryConnections = vi.hoisted(
-  () => [] as Array<{ serviceSelection: string; baseUrl: string }>,
-)
 vi.mock('#/features/connection/lib/onboarding', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   verifyStudioSetup: verify,
 }))
 vi.mock('#/features/connection/components/setup-identity-directory', () => ({
   SetupIdentityDirectory: ({
-    connection,
     onSelect,
   }: {
-    connection: { serviceSelection: string; baseUrl: string }
     onSelect: (identity: { accountId: string; userId: string }) => void
-  }) => {
-    directoryConnections.push(connection)
-    return React.createElement(
+  }) =>
+    React.createElement(
       'button',
       {
         type: 'button',
         onClick: () => onSelect({ accountId: 'team', userId: 'bob' }),
       },
       'Select Bob',
-    )
-  },
+    ),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -103,7 +96,6 @@ const hosted = (
 
 beforeEach(() => {
   vi.clearAllMocks()
-  directoryConnections.length = 0
   verify.mockReset()
   connectionState.profiles = []
   connectionState.activeProfileId = 'active'
@@ -218,73 +210,6 @@ it('lets every record in an identical connection group be managed', () => {
   expect(connectionState.activateProfile).toHaveBeenCalledWith('duplicate')
 })
 
-it('edits a legacy hosted profile as an open-source connection', async () => {
-  verify.mockImplementation(async (connection: unknown) => connection)
-  connectionState.profiles = [
-    hosted('active', 'default'),
-    hosted('old', 'study'),
-  ]
-
-  render(React.createElement(ConnectionProfilesList, { editorId: 'old' }))
-  expect(screen.queryByLabelText('serviceType')).toBeNull()
-  fireEvent.change(screen.getByLabelText('profiles.fields.baseUrl'), {
-    target: { value: 'http://192.0.2.1:1933' },
-  })
-  fireEvent.change(screen.getByLabelText('profiles.fields.adminApiKey'), {
-    target: { value: 'root-key' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'profiles.save' }))
-
-  await waitFor(() => expect(connectionState.saveProfile).toHaveBeenCalled())
-  expect(connectionState.saveProfile).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: 'old',
-      connection: expect.objectContaining({
-        serviceSelection: 'opensource',
-        baseUrl: 'http://192.0.2.1:1933',
-        adminApiKey: 'root-key',
-        accountId: 'study',
-      }),
-    }),
-  )
-})
-
-it('lists identities for a re-pointed legacy hosted profile as open source', () => {
-  connectionState.profiles = [hosted('active', 'default')]
-
-  render(React.createElement(ConnectionProfilesList, { editorId: 'active' }))
-  fireEvent.change(screen.getByLabelText('profiles.fields.baseUrl'), {
-    target: { value: 'http://192.0.2.1:1933' },
-  })
-  fireEvent.change(screen.getByLabelText('profiles.fields.adminApiKey'), {
-    target: { value: 'root-key' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'onboarding:verify' }))
-
-  expect(directoryConnections.at(-1)).toEqual(
-    expect.objectContaining({
-      serviceSelection: 'opensource',
-      baseUrl: 'http://192.0.2.1:1933',
-    }),
-  )
-})
-
-it('shows only the address and user key for an official hosted address', () => {
-  connectionState.profiles = [hosted('active', 'default')]
-
-  render(React.createElement(ConnectionProfilesList, { editorId: 'active' }))
-  expect(screen.getByLabelText('profiles.fields.baseUrl')).toBeTruthy()
-  expect(screen.getByLabelText('profiles.fields.apiKey')).toBeTruthy()
-  expect(screen.queryByLabelText('profiles.fields.adminApiKey')).toBeNull()
-  expect(screen.queryByLabelText('profiles.fields.accountId')).toBeNull()
-  expect(screen.queryByLabelText('profiles.fields.userId')).toBeNull()
-
-  fireEvent.change(screen.getByLabelText('profiles.fields.baseUrl'), {
-    target: { value: 'http://192.0.2.1:1933' },
-  })
-  expect(screen.getByLabelText('profiles.fields.adminApiKey')).toBeTruthy()
-})
-
 it('routes adding a profile to its dedicated configuration page', () => {
   render(React.createElement(ConnectionProfilesList))
   expect(
@@ -299,7 +224,8 @@ it('preserves a saved hosted proxy address when editing its name', () => {
   profile.connection.baseUrl = 'https://hosted-proxy.example/openviking'
   connectionState.profiles = [profile]
   render(React.createElement(ConnectionProfilesList, { editorId: profile.id }))
-  expect(screen.getByDisplayValue(profile.connection.baseUrl)).toBeTruthy()
+  const address = screen.getByDisplayValue(profile.connection.baseUrl)
+  expect(address.hasAttribute('readonly')).toBe(true)
   fireEvent.change(screen.getByLabelText('profiles.name'), {
     target: { value: 'Renamed' },
   })

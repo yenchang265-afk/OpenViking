@@ -1,20 +1,31 @@
 import { NewCompile } from '#/features/workbench/compile/new'
-import type { NewCompileSearch } from '#/features/workbench/compile/new'
+import { isCompileName } from '#/features/workbench/compile/lib/api'
 import { createFileRoute } from '@tanstack/react-router'
 
-const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
-// Prefill only ever names Viking URIs; anything else in a link is dropped.
-const vikingUri = (value: unknown) =>
-  typeof value === 'string' && value.startsWith('viking://') ? value : undefined
+function resolveCompileName(search: Record<string, unknown>) {
+  const value = search.name ?? search.compileName
+  return typeof value === 'string' && isCompileName(value) ? value : undefined
+}
 
 export const Route = createFileRoute('/compile/new')({
-  validateSearch: (s: Record<string, unknown>): NewCompileSearch => ({
-    fromTask: text(s.fromTask),
-    name: text(s.name) || undefined,
-    // Prefill from the context tree's "Compile with" menu.
-    skill: vikingUri(s.skill),
-    from: vikingUri(s.from),
-    to: vikingUri(s.to),
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): {
+    fromTask?: string
+    from?: string
+    target?: string
+    compileName?: string
+  } => ({
+    compileName: resolveCompileName(s),
+    target:
+      typeof s.target === 'string' && s.target.startsWith('viking://')
+        ? s.target
+        : undefined,
+    fromTask: typeof s.fromTask === 'string' ? s.fromTask : undefined,
+    from:
+      typeof s.from === 'string' && s.from.startsWith('viking://')
+        ? s.from
+        : undefined,
   }),
   component: NewCompile,
 })

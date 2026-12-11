@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
 }))
+vi.mock('#/features/connection/components/admin-scope-filters', () => ({
+  AdminScopeFilters: () => null,
+}))
 vi.mock('#/features/resource-acl/hooks/use-acl-management', () => ({
   useAclManagement: () => ({
     allowed: mocks.allowed,
@@ -70,7 +73,7 @@ beforeEach(() => {
       uri === root
         ? ['im/', 'volcengine/']
         : uri === `${root}im/`
-          ? ['slack/']
+          ? ['feishu/']
           : [],
   }))
 })
@@ -115,7 +118,7 @@ it('allows management in every inheritance mode and browses directories', async 
   ).toBe(`${root}im/`)
   await user.keyboard('{Escape}')
   await user.click(within(row).getByRole('button', { name: 'im' }))
-  const child = (await screen.findByRole('button', { name: 'slack' })).closest(
+  const child = (await screen.findByRole('button', { name: 'feishu' })).closest(
     'tr',
   )!
   await user.click(
@@ -123,7 +126,7 @@ it('allows management in every inheritance mode and browses directories', async 
   )
   expect(
     within(screen.getByRole('dialog')).getByTestId('editor').textContent,
-  ).toBe(`${root}im/slack/`)
+  ).toBe(`${root}im/feishu/`)
 })
 
 it('opens management even when the row ACL report is denied', async () => {
@@ -145,11 +148,11 @@ it('opens management even when the row ACL report is denied', async () => {
 it('refreshes ACL reports without a local directory cache', async () => {
   const { user, refresh } = mount()
   await user.click(await screen.findByRole('button', { name: 'im' }))
-  await screen.findByRole('button', { name: 'slack' })
+  await screen.findByRole('button', { name: 'feishu' })
   mocks.get.mockClear()
   await user.click(screen.getByRole('button', { name: 'actions.refresh' }))
   await waitFor(() =>
-    expect(mocks.get).toHaveBeenCalledWith(`${root}im/slack/`),
+    expect(mocks.get).toHaveBeenCalledWith(`${root}im/feishu/`),
   )
   mocks.accountId = 'other'
   refresh()

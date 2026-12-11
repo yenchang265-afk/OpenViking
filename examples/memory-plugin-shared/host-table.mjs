@@ -50,6 +50,8 @@
 //                                      (baseline: at session start)
 //   historySession    "explicit"      the model passes session_history's session itself
 //                                      (baseline: the plugin fills it in)
+//   peer              "counterpart" the host supplies each message and read actor
+//                                      (baseline: workspace peer)
 //   guard             guard.level     when it is not "full"
 //   writes            "inHook"        writes finish inside the hook (baseline: may detach)
 //                     "inProcess"     writes run inside the agent's process; there is no hook to detach from
@@ -70,6 +72,9 @@ const IN_PROCESS = ["opencode-plugin", "dsh-memory-plugin", "pi-coding-agent-ext
 const MODULES = [
   ...HOOK_HOSTS.map((dir) => ({ path: join(HOOK_PLUGIN, "hosts", dir, "host.mjs"), dir })),
   ...IN_PROCESS.map((dir) => ({ path: join(EXAMPLES, dir, "host.mjs"), dir: null })),
+  { path: join(EXAMPLES, "magpie-memory-plugin", "host.mjs"), dir: null },
+  { path: join(EXAMPLES, "openclaw-plugin", "host.mjs"), dir: null },
+  { path: join(EXAMPLES, "hermes-plugin", "node", "host.mjs"), dir: null, runs: "hook" },
 ];
 const NAMES = {
   "claude-code": "Claude Code",
@@ -86,10 +91,13 @@ const NAMES = {
   opencode: "OpenCode",
   dsh: "DSH",
   pi: "pi",
+  magpie: "Magpie",
+  openclaw: "OpenClaw",
+  hermes: "Hermes",
 };
 const STAGES = ["start", "prompt", "turnEnd", "compactSoon", "end", "toolCall"];
 const ALL_STAGES = ["start", "prompt", "turnEnd", "compactSoon", "compacted", "end", "toolCall", "toolResult"];
-const DELTA_KEYS = ["sessionEnd", "compaction", "profileAt", "historySession", "guard", "writes"];
+const DELTA_KEYS = ["sessionEnd", "compaction", "profileAt", "historySession", "peer", "guard", "writes"];
 const DELTA_COLUMNS = DELTA_KEYS.filter((key) => key !== "writes");
 // Hosts whose session-end event is mapped but never reaches the plugin. Not a
 // host fact the flow uses, so it is kept here: Cursor fires sessionEnd only as
@@ -98,32 +106,36 @@ const END_NEVER_RUNS = new Set(["cursor"]);
 
 const WORDS = {
   en: {
-    header: ["Host", "Session start", "Prompt", "Turn end", "Before compaction", "Session end", "Tool call", "Writes may detach"],
+    header: ["Host", "Session start", "Prompt", "Turn end", "Before compaction", "Session end", "Tool call", "Peer", "Writes may detach"],
     yes: "yes",
     no: "no",
     inProcess: "in-process",
     after: "after compaction",
+    peer: { workspace: "workspace", counterpart: "counterpart" },
     deltas: {
-      header: ["Host", "Commit at session end", "Commit before compaction", "Profile injected", "`session_history`", "`viking://` guard"],
+      header: ["Host", "Commit at session end", "Commit before compaction", "Profile injected", "`session_history`", "Peer", "`viking://` guard"],
       sessionEnd: { none: "no end event", neverRuns: "never runs" },
       compaction: { afterOnly: "no, post-compaction event only", none: "no compaction event" },
       profileAt: { firstPrompt: "first prompt" },
       historySession: { explicit: "session required" },
+      peer: { counterpart: "counterpart" },
       guard: { none: "none", readOnly: "file reads only", noWrite: "no write guard", noShellNotice: "no shell notice" },
     },
   },
   zh: {
-    header: ["宿主", "會話開始", "提問", "輪次結束", "壓縮前", "會話結束", "工具呼叫", "寫入可脫離程序"],
+    header: ["宿主", "會話開始", "提問", "輪次結束", "壓縮前", "會話結束", "工具呼叫", "Peer", "寫入可脫離程序"],
     yes: "是",
     no: "否",
     inProcess: "程序內",
     after: "壓縮後",
+    peer: { workspace: "工作區", counterpart: "對話物件" },
     deltas: {
-      header: ["宿主", "會話結束時提交", "壓縮前提交", "profile 注入", "`session_history`", "`viking://` 防護"],
+      header: ["宿主", "會話結束時提交", "壓縮前提交", "profile 注入", "`session_history`", "Peer", "`viking://` 防護"],
       sessionEnd: { none: "無結束事件", neverRuns: "實際不觸發" },
       compaction: { afterOnly: "無，只有壓縮後事件", none: "無壓縮事件" },
       profileAt: { firstPrompt: "首次提問時" },
       historySession: { explicit: "需指定會話" },
+      peer: { counterpart: "對話物件" },
       guard: { none: "無", readOnly: "僅攔讀取", noWrite: "不攔寫入", noShellNotice: "無 shell 提示" },
     },
   },
@@ -131,10 +143,10 @@ const WORDS = {
 
 async function loadEntries() {
   const entries = [];
-  for (const { path, dir } of MODULES) {
+  for (const { path, dir, runs } of MODULES) {
     const module = await import(pathToFileURL(path).href);
     for (const host of Object.values(module.hosts || { [module.default.id]: module.default })) {
-      entries.push({ host, dir });
+      entries.push({ host, dir, runs: runs || (dir ? "hook" : "inProcess") });
     }
   }
   return entries;
@@ -279,7 +291,7 @@ function guardOf(host, dir) {
 
 const sortKeys = (object) => Object.fromEntries(Object.keys(object || {}).sort().map((key) => [key, object[key]]));
 
-function describe({ host, dir }) {
+function describe({ host, dir, runs }) {
   const stages = {};
   for (const stage of ALL_STAGES) {
     const events = Object.keys(host.events).filter((event) => host.events[event] === stage);
@@ -294,13 +306,14 @@ function describe({ host, dir }) {
   if (!stages.compactSoon) deltas.compaction = stages.compacted ? "afterOnly" : "none";
   if (facts.profileAt === "firstPrompt") deltas.profileAt = "firstPrompt";
   if (facts.historySession === "explicit") deltas.historySession = "explicit";
+  if (facts.peer === "counterpart") deltas.peer = "counterpart";
   if (guard.level !== "full") deltas.guard = guard.level;
-  if (!detach) deltas.writes = dir ? "inHook" : "inProcess";
+  if (!detach) deltas.writes = runs === "hook" ? "inHook" : "inProcess";
   return {
     id: host.id,
     name: NAMES[host.id] || host.id,
     sessionPrefix: host.sessionPrefix,
-    runs: dir ? "hook" : "inProcess",
+    runs,
     stages,
     guard,
     facts,
@@ -334,7 +347,7 @@ function eventsRow(summary, w) {
     return text || "—";
   });
   const writes = summary.deltas.writes === "inProcess" ? w.inProcess : summary.detach ? w.yes : w.no;
-  return [summary.id, ...cells, writes];
+  return [summary.id, ...cells, w.peer[summary.facts.peer || "workspace"], writes];
 }
 
 export async function hostTable(lang = "en") {

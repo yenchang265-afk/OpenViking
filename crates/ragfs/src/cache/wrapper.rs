@@ -29,6 +29,8 @@ use tracing::{error, warn};
 use uuid::Uuid;
 use xxhash_rust::xxh3::xxh3_128;
 
+// V2 retains millisecond modification times; V1 payloads only stored seconds.
+const QUERY_CACHE_FORMAT_VERSION: u32 = 2;
 const QUERY_INDEX_GC_TRIGGER_THRESHOLD: u64 = 64;
 const UNLINK_MAX_RETRIES: u32 = 3;
 const UNLINK_RETRY_BASE_MS: u64 = 10;
@@ -783,7 +785,10 @@ impl CachedFileSystem {
     }
 
     fn query_index_key(&self) -> String {
-        format!("{{{}}}:ov:cacheidx:v1", self.service_name)
+        format!(
+            "{{{}}}:ov:cacheidx:v{QUERY_CACHE_FORMAT_VERSION}",
+            self.service_name
+        )
     }
 }
 
@@ -896,6 +901,9 @@ impl FileSystem for CachedFileSystem {
     }
 
     async fn stat(&self, path: &str) -> Result<FileInfo> {
+        if crate::core::context::FsContextView::current().bypass_cache() {
+            return self.backend.stat(path).await;
+        }
         let normalized = normalize_path(path);
         if is_internal_cache_path(&normalized) {
             self.metrics.operation_bypass(CacheOperation::Stat);
@@ -1186,7 +1194,7 @@ fn current_time_ms() -> u64 {
 fn query_bucket_key(service_name: &str, path: &str, op: &str) -> String {
     let normalized = normalize_path(path);
     format!(
-        "{{{}}}:ov:cache:v1:{}:{}",
+        "{{{}}}:ov:cache:v{QUERY_CACHE_FORMAT_VERSION}:{}:{}",
         service_name,
         encode_path_key(&normalized),
         op
@@ -1197,10 +1205,13 @@ fn query_bucket_key(service_name: &str, path: &str, op: &str) -> String {
 fn query_descendant_pattern(service_name: &str, path: &str) -> String {
     let normalized = normalize_path(path);
     if normalized == "/" {
-        return format!("{{{}}}:ov:cache:v1:*", service_name);
+        return format!(
+            "{{{}}}:ov:cache:v{QUERY_CACHE_FORMAT_VERSION}:*",
+            service_name
+        );
     }
     format!(
-        "{{{}}}:ov:cache:v1:{}/*:*",
+        "{{{}}}:ov:cache:v{QUERY_CACHE_FORMAT_VERSION}:{}/*:*",
         service_name,
         encode_path_key(&normalized)
     )

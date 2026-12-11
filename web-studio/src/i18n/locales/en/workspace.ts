@@ -1,7 +1,78 @@
 const workspace = {
   appShell: {
+    adminNavigation: {
+      gateway: 'Gateway',
+      loadingUsers: 'Loading users…',
+      userScopeUnavailable:
+        'The selected User identity is unavailable. Check its API Key or select another User.',
+      userFilter: 'Filter by User',
+      allUsers: 'All users in this space',
+      currentTaskUser: 'Current management identity',
+      userKeyUnavailable: 'No usable User API Key is available',
+
+      spaces: 'Data spaces',
+      generalConfiguration: 'General configuration',
+      modelConfiguration: 'Model configuration',
+      accountAdminUnavailable:
+        'No usable Admin API Key was found for this space. Check the administrator credentials in User & API Keys.',
+      accountAdminLookupFailed:
+        'Unable to retrieve or verify the Admin API Key for this space. Check the connection and try again.',
+      scopeUnavailable:
+        'The current management credential cannot query this space.',
+      spaceScope: 'This page shows data for this space only.',
+      overview: 'Overview',
+      currentSpace: 'Current space: {{space}}',
+      dashboard: 'Dashboard',
+      members: 'Spaces and members',
+      users: 'User & API Keys',
+      usersTrusted: 'Users',
+      spaceConfiguration: 'Space configuration',
+      permissions: 'Directory permissions',
+      extraction: 'Memory extraction rules',
+      services: 'Service configuration',
+      operations: 'Operations',
+      monitoring: 'Monitoring',
+      tasks: 'Task monitoring',
+      extensions: 'Extensions',
+    },
+    userManagement: {
+      userId: 'User ID',
+      apiKeys: 'API Keys',
+      help: 'Manage members, API keys, and memory policies in this data space.',
+      keyNotice:
+        'API keys provide long-term access to OpenViking. Keep them private to prevent unauthorized access, security risks, or unexpected charges.',
+      agentNotice:
+        'An Agent configured with a member’s API key can access everything that member can see. Manage external sharing and cross-border access carefully.',
+      search: 'Search...',
+      addMember: 'Add member',
+      members: 'Members · {{total}}',
+      groups: 'Groups · {{total}}',
+      userActions: 'Actions for {{user}}',
+      makeAdmin: 'Make administrator',
+      makeMember: 'Make member',
+    },
+    spaces: {
+      createDescription:
+        'Create a data space with its initial administrator, then switch to it.',
+      title: 'Data spaces',
+      description: 'Manage data spaces and their members.',
+      count: '{{count}} spaces',
+      search: 'Search...',
+      create: 'Create space',
+      name: 'Space name',
+      members: 'Members',
+      createdAt: 'Created at',
+      actions: 'Actions',
+      memberCount: '{{count}} members',
+      empty: 'No data spaces yet',
+      noResults: 'No matching data spaces',
+      unavailable: 'Only Root administrators can manage data spaces.',
+      loading: 'Loading data spaces…',
+      retry: 'Retry',
+    },
     apiKey: {
       title: 'API Key',
+      trustedTitle: 'Root Key',
       userId: 'User ID',
       account: 'Account',
       credentialType: 'Credential type',
@@ -16,6 +87,8 @@ const workspace = {
       copied: 'Copied',
     },
     studioSettings: {
+      switchAccount: 'Switch account',
+      apiKeySignIn: 'Signed in with API Key',
       connections: 'Saved connections',
       addConnection: 'Add connection',
       manageConnections: 'Manage connections',
@@ -23,16 +96,15 @@ const workspace = {
       accountAdmin: 'Account Admin',
       dualCredential: 'Management + User',
       controlCredential: 'Management key',
-      brand: 'Business Context Platform',
+      brand: 'OpenViking',
       open: 'Studio settings',
       settings: 'Settings',
-      defaultEntry: 'Default entry',
-      workbench: 'Workbench',
-      management: 'Administration',
       language: 'Language',
       theme: 'Theme',
       light: 'Light',
       dark: 'Dark',
+      switchToLegacy: 'Classic UI',
+      switchToLegacyTitle: 'Switch back to the classic Web Studio UI',
     },
     modes: {
       botManagement: 'VikingBot management',
@@ -41,8 +113,10 @@ const workspace = {
       workbench: 'Workbench',
       managementDescription:
         'Manage accounts, users, permissions and service configuration. Select a user to open their workbench.',
+      back: 'Back',
       enterWorkbench: 'Open workbench',
-      returnManagement: 'Admin console',
+      returnManagement: 'Manage team',
+      gatewayManagement: 'Gateway',
       selectUser: 'Select a user',
       selectUserDescription:
         'Select a user with a valid data credential before opening the workbench.',
@@ -57,7 +131,7 @@ const workspace = {
       isDefault: 'Default entry',
       configuration: 'Configuration',
       configurationDescription:
-        'Manage Business Context Platform features for the current Account.',
+        'Manage OpenViking features for the current Account.',
       accountConfiguration: 'Account {{account}}',
       serverConfiguration: 'Server configuration',
       serverConfigurationHint:
@@ -98,7 +172,7 @@ const workspace = {
         userId: 'User ID',
         userIdPlaceholder: 'Enter a User ID',
       },
-      defaultTitle: 'Business Context Platform',
+      defaultTitle: 'OpenViking Studio',
     },
     navigation: {
       arranger: { title: 'Arrange' },
@@ -106,17 +180,11 @@ const workspace = {
       home: {
         title: 'Home',
       },
-      crossDeviceVerify: {
-        title: 'OAuth verify',
-      },
       operations: {
         title: 'Operations',
       },
       requestLogs: {
         title: 'Request Logs',
-      },
-      approvals: {
-        title: 'Approvals',
       },
       monitoring: {
         title: 'Monitoring',
@@ -154,13 +222,12 @@ const workspace = {
       },
       loadingSessions: 'Loading...',
       noSessions: 'No sessions',
-      workspaceGroupLabel: 'Business Context Platform',
+      workspaceGroupLabel: 'OpenViking Studio',
     },
   },
   monitoringPage: {
-    title: 'Monitoring',
-    description:
-      'View real-time health for Business Context Platform components.',
+    title: 'Component monitoring',
+    description: 'View real-time health for OpenViking components.',
     version: 'v{{version}}',
     refresh: 'Refresh',
     updatedAt: 'Updated at {{time}}',
@@ -175,7 +242,6 @@ const workspace = {
       healthy: 'All components are healthy',
       unhealthy: 'Some components need attention',
       components: '{{healthy}} of {{total}} components healthy',
-      attention: 'Needs attention:',
     },
     queue: {
       title: 'Task queue',
@@ -205,48 +271,6 @@ const workspace = {
       filesystem: 'Filesystem',
       lock: 'Locks',
       retrieval: 'Retrieval',
-      cache: 'Cache',
-    },
-    cache: {
-      backendSaved: 'Backend reads coalesced',
-      bypasses: 'Bypassed',
-      bytesFromBackend: 'Loaded from backend',
-      bytesFromCache: 'Served from cache',
-      byKind: 'By object type',
-      byOperation: 'By operation',
-      disabled:
-        'CacheFS is not enabled. Set storage.agfs.cachefs.backend to "cache" to turn it on.',
-      errors: 'Cache errors',
-      hitRate: 'Hit rate',
-      hits: 'Hits',
-      kind: 'Object type',
-      kinds: {
-        query: 'Queries and file reads',
-      },
-      loadFailed: 'Could not load cache statistics',
-      lookups: 'Lookups',
-      misses: 'Misses',
-      noLookups: 'No cache lookups yet',
-      operation: 'Operation',
-      operations: {
-        glob: 'Glob',
-        grep: 'Grep',
-        read: 'Read file',
-        read_dir: 'List directory',
-        stat: 'Stat',
-        tree: 'Tree',
-      },
-      operationHints: {
-        glob: 'Glob results',
-        grep: 'Grep results',
-        read: 'Full-file reads; ranged and oversized reads are bypassed',
-        read_dir: 'Directory listings (ls)',
-        stat: 'File and directory metadata',
-        tree: 'Tree results',
-      },
-      overall: 'Overall hit rate',
-      sinceStart:
-        'Counters cover all cached mounts since the server started. Hit rate excludes bypassed queries.',
     },
     detail: {
       noData: 'No monitoring data',
@@ -276,10 +300,9 @@ const workspace = {
         queue: 'Resource processing, semantic generation, and session queues.',
         vikingdb: 'Vector storage and indexing service.',
         models: 'VLM, embedding, and rerank model services.',
-        filesystem: 'Business Context Platform filesystem and mount services.',
+        filesystem: 'OpenViking filesystem and mount services.',
         lock: 'Transaction locks and concurrency control.',
         retrieval: 'Context retrieval service.',
-        cache: 'CacheFS hit rates by filesystem operation.',
       },
       metrics: {
         averageLatency: 'Avg Latency (ms)',
@@ -298,7 +321,6 @@ const workspace = {
         zeroResultRate: 'Zero-Result Rate',
       },
       statusText: {
-        activeErrors: 'Errors affecting health (newest first):',
         activeLocks: 'Active locks: {{count}}',
         conflicts: 'Conflicts: {{count}}',
         embeddingModels: 'Embedding Models:',
@@ -326,20 +348,18 @@ const workspace = {
       },
     },
     offline: {
-      title: 'Business Context Platform is not connected',
+      title: 'OpenViking is not connected',
       description:
         'Configure the server URL and credentials to view monitoring data.',
       action: 'Open connection settings',
     },
   },
   agentExperiencePage: {
-    pageCount: '{{count}} experiences on this page',
-    searchCount: '{{count}} search results shown',
     setup: {
       expand: 'Expand steps',
       collapse: 'Collapse',
       title: 'Give your Agent experience and evolution capabilities',
-      connect: 'Connect Business Context Platform to your Agent',
+      connect: 'Connect OpenViking to your Agent',
       docs: 'View integration guide',
       install: 'Install the experience Skill for your Agent',
       hint: 'Run this command in your terminal and select your Agent when prompted.',
@@ -352,45 +372,9 @@ const workspace = {
         'Ask an account administrator to enable Agent Evolution so future session commits can generate experiences.',
     },
     title: 'Agent Experience',
-    description:
-      'Track experiences distilled from committed sessions, along with the trajectories and outcomes produced after they are applied.',
     refresh: 'Refresh',
     searchPlaceholder: 'Search experiences',
-    searchClear: 'Clear',
     searchNoResults: 'No matching experiences',
-    searchNoResultsDescription: 'Clear the search to continue browsing.',
-    loading: 'Loading experiences...',
-    loadFailed: 'Could not load experiences',
-    networkError:
-      'Could not connect to the Business Context Platform service. Check the server URL and connection status.',
-    connectionSettings: 'Open connection settings',
-    empty: 'No Agent experiences yet',
-    emptyDescription:
-      'Experiences are distilled automatically from committed sessions. Once a session is committed, reusable experiences will appear here.',
-    emptyAction: 'Go to Sessions',
-    directoryHint: 'memories / experiences',
-    updated: 'Updated {{time}}',
-    updatedBadge: 'Updated',
-    columnFile: 'Experience file',
-    columnUpdated: 'Updated',
-    columnActions: 'Actions',
-    viewAnalysis: 'Impact',
-    openDetail: 'View impact for {{name}}',
-    pagination: {
-      summary: 'Page {{page}}',
-      pageSize: 'Rows per page',
-      pageSizeValue: '{{count}} / page',
-      previous: 'Previous',
-      next: 'Next',
-    },
-    help: {
-      title: 'No experiences yet? Check:',
-      reasonConnected:
-        'Whether the Agent is connected to Business Context Platform',
-      reasonSessions: 'Whether new sessions ran after connecting',
-      reasonCommit:
-        'Whether those sessions were committed to Business Context Platform',
-    },
     settings: {
       toggleLabel: 'Experience extraction',
       toggleHint:
@@ -415,60 +399,7 @@ const workspace = {
     },
     detail: {
       back: 'Back',
-      copyUri: 'Copy URI',
-      openFilesystem: 'Open in Filesystem',
-      copied: 'Copied',
-      copyFailed: 'Copy failed',
-      contentTitle: 'Experience content',
       contentLoading: 'Loading experience content...',
-      contentLoadFailed: 'Could not load experience content',
-      analysisTitle: 'Application impact',
-      analysisDescription:
-        'Trajectories and task outcomes produced by commits that read this experience.',
-      tabImpact: 'Impact',
-      tabSource: 'Source',
-      sourceTitle: 'Source trace',
-      sourceDescription:
-        'Trajectories that generated and evolved this experience, via experience relations.',
-      sourceLoading: 'Loading source relations...',
-      sourceLoadFailed: 'Could not load source relations',
-      sourceEmpty:
-        'No source relations yet. Links are established as later commits evolve this experience.',
-      rangeLabel: 'Time range',
-      rangeAll: 'All time',
-      range7d: 'Last 7 days',
-      range30d: 'Last 30 days',
-      rangeCustom: 'Custom',
-      rangeStart: 'Start date (UTC)',
-      rangeEnd: 'End date (UTC)',
-      rangeApply: 'Apply',
-      rangeCancel: 'Cancel',
-      rangeOrderError: 'Start date must not be after end date',
-      rangeInvalidError: 'Invalid date format, expected YYYY-MM-DD',
-      rangeUtcHint: 'Filtered by UTC date',
-      outcomeTitle: 'Outcome distribution',
-      outcomeTotal: '{{count}} trajectories',
-      outcomeEmpty: 'No applied trajectories in this time range',
-      outcomeEmptyDescription:
-        'This experience has not been applied yet, or its trajectories carry no outcome tags. Switch to “All time” to see historical trajectories.',
-      trajectoriesTitle: 'Applied trajectories',
-      trajectoriesLoadFailed: 'Could not load trajectories',
-      trajectoryView: 'View trajectory {{name}}',
-      loadMore: 'Load more',
-      loadingMore: 'Loading...',
-      noMore: 'All {{count}} trajectories shown',
-      previewTitle: 'Trajectory content',
-      previewLoading: 'Loading trajectory content...',
-      previewLoadFailed: 'Could not load trajectory content',
-      totalApplied: 'Applied {{count}} times',
-      successRate: '{{rate}}% success',
-    },
-    outcomes: {
-      success: 'Success',
-      failure: 'Failure',
-      partial: 'Partial',
-      unknown: 'Unknown',
-      unfinished: 'Unfinished',
     },
   },
   skillsPage: {
@@ -476,23 +407,38 @@ const workspace = {
     description:
       'View Agent skills available to the current user and workspace.',
     add: {
-      title: 'Add Skill',
-      import: 'Import SKILL.md',
-      description:
-        'Import a SKILL.md for agents to find and read. Execution is controlled by the agent using it.',
-      scope: 'Add to',
-      scopeDescription: {
-        user: 'Available only to the current user',
-        agent: 'Shared with this account; requires permission',
-      },
-      content: 'SKILL.md content',
-      placeholder:
-        '---\nname: my-skill\ndescription: What this skill does\n---\n\n# My skill',
-      contentHint:
-        'Paste the complete content or select a local SKILL.md file. This imports one file only.',
-      upload: 'Choose SKILL.md',
+      title: 'Import Skill',
+      scope: 'Save to directory',
+      targets: { user: 'Personal', agent: 'Shared' },
+      upload: 'Upload file',
+      uploadTab: 'Upload file',
+      githubTab: 'GitHub link',
+      dropzone: 'Click or drag a Skill file here to upload',
+      invalidFile: 'Choose one non-empty Markdown file.',
+      invalidGithub: 'Enter a GitHub repository or Skill directory URL.',
+      noSkills: 'No Skills found at this URL.',
+      selectSkill: 'Select a Skill to import',
+      ambiguousSkill:
+        'Use a direct link to the Skill directory to distinguish duplicate folder names.',
+      cancel: 'Cancel',
+      submit: 'Confirm',
+      processingButton: 'Processing…',
       removeFile: 'Remove file {{fileName}}',
       warnings: 'Validation notes',
+      validation: {
+        yaml_format: 'Check the YAML frontmatter in SKILL.md.',
+        yaml_format_detail:
+          'Check the YAML frontmatter in SKILL.md: {{detail}}',
+        name_required: 'Add a name to the YAML frontmatter.',
+        description_required: 'Add a description to the YAML frontmatter.',
+        name_matches_directory: 'The name must match the Skill directory name.',
+        name_max_length: 'The name must be 64 characters or fewer.',
+        name_allowed_characters:
+          'The name can only contain letters, numbers, underscores, and hyphens.',
+        description_max_length:
+          'The description must be 1,024 characters or fewer.',
+        body_max_lines: 'The body of SKILL.md exceeds 500 lines.',
+      },
       failed: 'Could not add Skill',
       processingFailed: 'Background processing failed',
       processing: 'Submitted and processing in the background',
@@ -502,7 +448,6 @@ const workspace = {
       another: 'Add another',
       validating: 'Validating…',
       adding: 'Submitting…',
-      submit: 'Add Skill',
     },
     refresh: 'Refresh',
     loading: 'Loading skills...',
@@ -514,78 +459,8 @@ const workspace = {
       'Skills in this scope will appear here after they are added.',
     loadFailed: 'Could not load skills',
     networkError:
-      'Could not connect to the Business Context Platform service. Check the server URL and connection status.',
+      'Could not connect to the OpenViking service. Check the server URL and connection status.',
     connectionSettings: 'Open connection settings',
-    create: {
-      open: 'Write a new skill',
-      title: 'Create a skill',
-      description:
-        'Write a SKILL.md for agents to use. You can add more files to it later in the Filesystem.',
-      scopeLabel: 'Save to',
-      scopeHint: {
-        user: 'Only you can use it. Saved under {{uri}}.',
-        agent: 'Shared with everyone in this workspace. Saved under {{uri}}.',
-      },
-      nameLabel: 'Name',
-      namePlaceholder: 'pr-review',
-      nameHint:
-        'Up to {{max}} characters: letters, numbers, hyphens, and underscores.',
-      nameExists:
-        'A skill with this name already exists in {{scope}}. Creating it will replace that skill.',
-      descriptionLabel: 'Description',
-      descriptionPlaceholder:
-        'What the skill does and when an agent should use it.',
-      descriptionHint:
-        'Agents read this to decide when to use the skill, so say when it applies.',
-      instructionsLabel: 'Instructions',
-      instructionsPlaceholder: '# Steps\n\n1. ...\n2. ...',
-      instructionsHint:
-        'Markdown body of SKILL.md. Name and description become its frontmatter.',
-      errors: {
-        name: {
-          required: 'Enter a name.',
-          tooLong: 'Use {{max}} characters or fewer.',
-          invalid: 'Use only letters, numbers, hyphens, and underscores.',
-        },
-        description: {
-          required: 'Enter a description.',
-          tooLong: 'Use {{max}} characters or fewer.',
-        },
-      },
-      cancel: 'Cancel',
-      submit: 'Create skill',
-      creating: 'Creating...',
-      created: 'Created skill {{name}}',
-      replaced: 'Replaced skill {{name}}',
-      replace: {
-        title: 'Replace {{name}}?',
-        description:
-          'A skill with this name already exists in {{scope}}. Its SKILL.md will be overwritten with this one. Other files in the skill are kept. This cannot be undone.',
-        back: 'Back',
-        confirm: 'Replace skill',
-        replacing: 'Replacing...',
-      },
-      failed: 'Could not create the skill: {{error}}',
-    },
-    delete: {
-      open: 'Delete',
-      title: 'Delete {{name}}?',
-      description:
-        'This removes {{uri}} with SKILL.md and every other file in it. Agents can no longer use this skill. This cannot be undone.',
-      cancel: 'Cancel',
-      confirm: 'Delete skill',
-      deleting: 'Deleting...',
-      deleted: 'Deleted skill {{name}}',
-      failed: 'Could not delete the skill: {{error}}',
-      backupHint:
-        'Download a backup first. To restore the skill, open {{parent}} in Filesystem and import the backup with OVPack. Privacy config values are not included.',
-      backup: 'Download backup',
-      backingUp: 'Preparing backup...',
-      backedUp: 'Backup downloaded',
-      backupFailed: 'Could not download the backup: {{error}}',
-      typeName:
-        'This shared skill is removed for everyone. Type {{name}} to confirm.',
-    },
     detail: 'Details',
     openFilesystem: 'Open in Filesystem',
     viewDetail: 'View {{name}} details',
@@ -616,6 +491,7 @@ const workspace = {
     },
   },
   tasksPage: {
+    backToWorkbench: 'Back to workbench',
     labels: {
       timing: 'Duration',
       totalDuration: 'Total Time',
@@ -782,8 +658,6 @@ const workspace = {
       connector_import: 'Connector import',
       admin_reindex: 'Reindex',
       snapshot_restore_reindex: 'Snapshot reindex',
-      account_delete: 'Account deletion',
-      user_delete: 'User deletion',
     },
   },
   watchesPage: {
@@ -815,11 +689,6 @@ const workspace = {
       nextRun: 'Next sync',
       actions: 'Actions',
     },
-    proxy: {
-      badge: 'Proxy',
-      hint: 'Fetched through a proxy configured by the platform admin.',
-      hostHint: 'Fetched through the proxy at {{host}}.',
-    },
     status: {
       active: 'Enabled',
       disabled: 'Disabled',
@@ -845,7 +714,7 @@ const workspace = {
     addDialog: {
       title: 'Add scheduled sync',
       description:
-        'Add a remote resource and configure how often Business Context Platform checks for updates.',
+        'Add a remote resource and configure how often OpenViking checks for updates.',
     },
     editDialog: {
       title: 'Edit scheduled sync',
@@ -895,10 +764,16 @@ const workspace = {
       assertedIdentity:
         'The current identity is supplied by the server authentication mode.',
       savedAccounts: 'Saved Accounts',
+      devAccounts: 'Switch Account',
+      devAccountPlaceholder: 'Enter or select Account ID',
+      useDevAccount: 'Switch to {{account}}',
+      devIdentityHint:
+        'Development mode accepts any Account and User ID via request headers.',
       savedAccountsHint: 'Accounts with API Keys saved on this device.',
       savedUsersHint: 'Only User API Keys saved on this device are listed.',
       noSavedUsers: 'No saved User API Key for this Account.',
       addUserKey: 'Configure User API Key',
+      userKeyRejected: 'The saved User API Key for {{user}} is invalid.',
       userCredential: 'User API Key',
       createDescription:
         'Create an Account and its first administrator, then switch to that Account for management.',
@@ -1014,7 +889,6 @@ const workspace = {
         'An unhandled exception occurred while rendering the route. Try again first; if it persists, inspect the error details below.',
       reload: 'Reload Page',
       retry: 'Retry',
-      unknownError: 'Unknown error',
       title: 'Something went wrong',
     },
     language: {
@@ -1078,16 +952,16 @@ const workspace = {
   },
   settings: {
     gatewayConnection: {
-      title: 'Sign in to Business Context Platform Gateway',
-      openvikingUrl: 'This gateway uses Business Context Platform at {{url}}',
-      apiKey: 'Business Context Platform API key',
+      title: 'Sign in to OpenViking Gateway',
+      openvikingUrl: 'This gateway uses OpenViking at {{url}}',
+      apiKey: 'OpenViking API key',
       keyHint: 'A user, account admin or root API key all work.',
       wrongKey:
-        "Gateway keys (ovgw_) and gateway management keys (ovgm_) can't be used to sign in. Enter a Business Context Platform API key.",
+        "Gateway keys (ovgw_) and gateway management keys (ovgm_) can't be used to sign in. Enter an OpenViking API key.",
       invalidKey:
-        'Business Context Platform rejected this API key. Check the key and try again.',
+        'OpenViking rejected this API key. Check the key and try again.',
       unreachable:
-        "The gateway can't reach Business Context Platform ({{url}}). Make sure Business Context Platform is running and the gateway's openviking_url (in gateway.conf or OPENVIKING_GATEWAY_OPENVIKING_URL) points to it, then try again.",
+        "The gateway can't reach OpenViking ({{url}}). Make sure OpenViking is running and the gateway's openviking_url (in gateway.conf or OPENVIKING_GATEWAY_OPENVIKING_URL) points to it, then try again.",
       gatewayUnreachable:
         "Can't reach this gateway. Make sure it is running, then try again.",
       connect: 'Sign in',
@@ -1096,6 +970,31 @@ const workspace = {
     pageTitle: 'Settings',
     tabs: { connection: 'Connection', configuration: 'Server configuration' },
     models: {
+      vlmSection: 'VLM models',
+      embeddingSection: 'Embedding models',
+      editAction: 'Edit',
+      deleteAction: 'Delete',
+      categoryCount: '{{category}} ({{count}})',
+      designDescription:
+        'OpenViking uses VLM models to understand content and generate summaries, and Embedding models to build indexes. Models in each category are tried in order; drag to change priority.',
+      thinkingColumn: 'Thinking',
+      statusColumn: 'Status',
+      thinkingOn: 'On',
+      thinkingOff: 'Off',
+      rowUntested: 'Not tested',
+      rowTesting: 'Testing',
+      rowHealthy: 'Healthy',
+      rowFailed: 'Failed',
+      providerNames: {
+        volcengine: 'Volcengine Ark',
+        openai: 'OpenAI',
+        azure: 'Azure OpenAI',
+        kimi: 'Kimi',
+        glm: 'GLM',
+        litellm: 'LiteLLM',
+        'openai-codex': 'OpenAI Codex',
+      },
+
       editMode: 'Editing mode',
       formMode: 'Form editor',
       fileMode: 'File editor',
@@ -1163,11 +1062,11 @@ const workspace = {
       connectionTest: {
         action: 'Test connection',
         testing: 'Testing…',
-        hint: 'Sends a small model request from the Business Context Platform server and may incur usage. Does not save the draft or switch running models.',
+        hint: 'Sends a small model request from the OpenViking server and may incur usage. Does not save the draft or switch running models.',
         unsupported: 'Connection testing is unavailable for this provider.',
         success: 'Connected: model returned a valid result ({{ms}} ms).',
         network:
-          'The Business Context Platform server could not reach the model service. Check the URL, network or TLS.',
+          'The OpenViking server could not reach the model service. Check the URL, network or TLS.',
         timeout:
           'Test timed out after 25 seconds. Check the network and model response time.',
         invalidResponse: 'The model service did not return a valid result.',
@@ -1199,6 +1098,13 @@ const workspace = {
       moveDown: 'Move down',
       view: 'View model',
       edit: 'Edit model',
+      editorTitle: '{{action}} {{kind}} model',
+      addAction: 'Add',
+      vlmDescription:
+        'VLM models understand images and documents, and generate summaries and memories.',
+      embeddingDescription: 'Embedding models build content indexes.',
+      inputPlaceholder: 'Enter a value',
+      defaultAddressHint: 'Leave blank to use the provider’s default address',
       addModel: 'Add model',
       serverSource: 'ov.conf',
       unsaved: 'Unsaved',
@@ -1255,6 +1161,13 @@ const workspace = {
           'Could not load permissions for the current directory. Changes to subdirectory permissions are unavailable until you retry.',
         emptyDirectory: 'No subdirectories here.',
         nameColumn: 'Name',
+        controlTitle: 'Directory access control',
+        inheritanceHint:
+          'Directories inherit their parent’s permissions unless configured separately. Space administrators always have access.',
+        directoryColumn: 'Shared directory',
+        accessColumn: 'Who can access',
+        permissionColumn: 'Permission',
+        groupName: '{{name}} group',
         ruleColumn: 'Permission rule',
         granteesColumn: 'Grants on this directory',
         actionsColumn: 'Actions',
@@ -1429,6 +1342,10 @@ const workspace = {
       confirmEveryoneGrant: 'Grant {{level}} access to all users',
     },
     groups: {
+      userLabel: 'User ({{total}})',
+      groupLabel: 'Group ({{total}})',
+      memberColumn: 'Members',
+      total: '{{count}} groups',
       navigation: 'Users & Permissions',
       usersTab: 'Users',
       title: 'User groups',
@@ -1436,7 +1353,7 @@ const workspace = {
       id: 'Group ID',
       count: 'Members',
       actions: 'Actions',
-      create: 'Create group',
+      create: 'Create Group',
       idHint:
         'A unique ID within this Account. It cannot be renamed after creation.',
       manage: 'Manage members',
@@ -1445,7 +1362,7 @@ const workspace = {
         'Delete {{group}} and remove its memberships? User accounts are kept. Existing resource ACL references are not removed. Recreating this ID may reactivate those grants.',
       empty: 'No user groups yet.',
       notJoined: 'No groups',
-      search: 'Search groups',
+      search: 'Search Group ID',
       members: 'Members of {{group}}',
       memberHint:
         'Membership changes affect subsequent requests. Other grants may still allow access after removal.',
@@ -1511,7 +1428,7 @@ const workspace = {
             'Regular users should request a User API Key from their Account admin.',
           secondary:
             'Deployment admins can find the Root API Key at server.root_api_key in the server-side ov.conf. Add it here, then create or regenerate a User Key in Users & Permissions.',
-          title: 'No Business Context Platform API Key yet?',
+          title: 'No OpenViking API Key yet?',
         },
         learnMore: 'Learn how to get an API Key',
         trusted: {
@@ -1538,7 +1455,7 @@ const workspace = {
     },
     connectionPage: {
       description:
-        'Configure the Business Context Platform server connection, control credential, and active data credential.',
+        'Configure the OpenViking server connection, control credential, and active data credential.',
       title: 'Connection settings',
     },
     dialogs: {
@@ -1620,7 +1537,7 @@ const workspace = {
     },
     keyResult: {
       description:
-        'Copy it now. Business Context Platform may only show a prefix after you leave this state.',
+        'Copy it now. OpenViking may only show a prefix after you leave this state.',
       dismiss: 'Dismiss',
       title: 'New API key',
     },
@@ -1662,9 +1579,9 @@ const workspace = {
     },
     page: {
       adminDescription:
-        'Configure the active Business Context Platform identity and manage accounts, users, and API keys.',
+        'Configure the active OpenViking Studio identity and manage accounts, users, and API keys.',
       description:
-        'Configure the Business Context Platform server URL and API key, then view data for the current identity.',
+        'Configure the OpenViking Studio server URL and API key, then view data for the current identity.',
       title: 'Connection & Identity',
     },
     placeholders: {
@@ -1719,6 +1636,13 @@ const workspace = {
     },
   },
   home: {
+    myUsage: 'My usage',
+    workspaceUsage: 'Workspace usage',
+    personalUsageAccessRequired:
+      'The current connection has no verified User identity for personal usage.',
+    personalUsageManagementScope:
+      'The current user ({{userId}}) is connected with management permissions. The statistics API returns workspace usage for this role, so individual usage is unavailable.',
+    viewWorkspaceUsage: 'View workspace statistics',
     contextCommits: {
       description:
         'Groups resource, skill, session message, and session commit writes into 4-hour buckets. Hover a cell for details.',
@@ -1762,58 +1686,11 @@ const workspace = {
     page: {
       description:
         'Aligned with the product overview: menu entries, context data volume, today tokens, today retrievals, agent access, token trend, and context commit stats.',
-      eyebrow: 'Business Context Platform',
+      eyebrow: 'OpenViking Studio',
       settings: 'Connection & Settings',
       title: 'Overview',
     },
     requestFailed: 'Request failed',
-    staleData: 'Refresh failed. Showing the last loaded data.',
-    refresh: 'Refresh',
-    updatedAt: 'Updated at {{time}}',
-    requestHealth: {
-      coverage: '{{requests}} requests since {{time}}',
-      empty: 'No audited requests in the last 24 hours',
-    },
-    requestErrors: {
-      clientErrors: 'Client errors (4xx)',
-      description:
-        'Share of audited requests in the last 24 hours that returned a 5xx status.',
-      details: 'View request logs',
-      serverErrors: 'Server errors (5xx)',
-      title: 'Server Error Rate',
-    },
-    latency: {
-      description:
-        '95th-percentile response time of audited requests in the last 24 hours.',
-      p50: 'p50, all requests',
-      retrievalCount: 'Retrieval requests',
-      retrievalP95: 'p95, retrieval',
-      title: 'Latency (p95)',
-      value: '{{value}} ms',
-    },
-    failedTasks: {
-      active: 'Running or queued',
-      checked: 'Of the {{tasks}} newest tasks',
-      description:
-        'Background tasks that failed in the last 24 hours, among the newest tasks.',
-      details: 'View tasks',
-      title: 'Failed Tasks (24h)',
-    },
-    summaryError: {
-      requestId: 'Request ID',
-      retry: 'Retry',
-      status: 'HTTP {{status}}',
-      title: 'Could not load dashboard metrics',
-    },
-    cacheHitRate: {
-      bypasses: 'Bypassed',
-      description:
-        'Share of CacheFS lookups served from cache since the server started.',
-      details: 'By operation',
-      hits: 'Hits',
-      misses: 'Misses',
-      title: 'Cache Hit Rate',
-    },
     todayRetrievals: {
       description:
         'Shows successful semantic retrieval calls for find() and search() today. Resets at midnight.',
@@ -1822,66 +1699,12 @@ const workspace = {
       title: 'Retrievals Today',
     },
     todayTokens: {
-      botInput: 'Bot input tokens',
-      botOutput: 'Bot output tokens',
       description:
         'Shows real-time token consumption today. Resets at midnight.',
       embeddingInput: 'Embedding input tokens',
       title: 'Tokens Today',
       vlmInput: 'VLM input tokens',
       vlmOutput: 'VLM output tokens',
-    },
-    tokensPerMinute: {
-      botInput: 'Bot input / min',
-      botOutput: 'Bot output / min',
-      description:
-        'Average tokens per minute over the last {{minutes}} minutes (since the start of the previous UTC hour).',
-      embeddingInput: 'Embedding input / min',
-      title: 'Tokens / Minute',
-      vlmInput: 'VLM input / min',
-      vlmOutput: 'VLM output / min',
-      window: 'Average over the last {{minutes}} min',
-    },
-    rpmTrend: {
-      averageRpm: 'Average RPM',
-      averageRps: 'Average RPS',
-      description:
-        "Model calls per minute (RPM) or per second (RPS), by model type. Every call counts, including failed ones. Tiles show each model's average over the range; on 24h and 7d ranges the dashed line is the busiest minute in each bucket.",
-      empty:
-        'No model calls recorded in this range yet. They are counted from this version onwards.',
-      models: {
-        bot: 'Bot',
-        embedding: 'Embedding',
-        rerank: 'Rerank',
-        vlm: 'VLM',
-      },
-      peakRpm: 'Peak RPM (busiest minute)',
-      peakRps: 'Peak RPS (busiest minute avg)',
-      title: 'Model Requests Rate',
-      unit: 'Rate unit',
-      units: {
-        rpm: 'RPM',
-        rps: 'RPS',
-      },
-      window: 'Request rate time range',
-    },
-    tpmTrend: {
-      average: 'Average TPM',
-      description:
-        'Tokens per minute, recorded per minute. Wider ranges average each bucket; the dashed line is the busiest minute inside it.',
-      empty:
-        'No per-minute token data in this range yet. It is recorded from this version onwards.',
-      peak: 'Peak TPM (busiest minute)',
-      peakLine: 'Busiest minute',
-      rerank: 'Rerank tokens',
-      title: 'Tokens per Minute Trend',
-      window: 'Time range',
-      windows: {
-        '1h': '1h',
-        '6h': '6h',
-        '24h': '24h',
-        '7d': '7d',
-      },
     },
     tokenTrend: {
       description:

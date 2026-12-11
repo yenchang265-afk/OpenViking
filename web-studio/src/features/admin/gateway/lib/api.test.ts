@@ -188,12 +188,9 @@ describe('toGatewayError', () => {
     [
       'unknown wording without a reason',
       503,
-      {
-        detail:
-          'Business Context Platform Gateway management token is not configured',
-      },
+      { detail: 'OpenViking Gateway management token is not configured' },
       'other',
-      'Business Context Platform Gateway management token is not configured',
+      'OpenViking Gateway management token is not configured',
     ],
   ])('reads %s', async (_, status, body, reason, detail) => {
     request.mockRejectedValue(failure(status, body))

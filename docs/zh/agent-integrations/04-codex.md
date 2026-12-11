@@ -15,12 +15,21 @@
 
 舊版安裝器連線 BytePlus 時使用**自定義 URL**。
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
 
-Codex 從隨每個 OpenViking 版本釋出的 git 倉庫安裝，保留遠端更新能力。TraeCode CLI 2.0 直接接受這個 Codex 格式外掛：安裝指令碼詢問要安裝的 harness 時選擇 **TraeCode CLI 2.0**，然後用 `trae-cli` 啟動。
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
+```
+
+:::
+
+Codex 從隨每個 OpenViking 版本釋出的 git 倉庫安裝，保留遠端更新能力。在沒有 Git 的 Windows 上，它改從下載的安裝包安裝，需重新執行安裝指令碼來更新。TraeCode CLI 2.0 直接接受這個 Codex 格式外掛：安裝指令碼詢問要安裝的 harness 時選擇 **TraeCode CLI 2.0**，然後用 `trae-cli` 啟動。
 
 ### 首次啟動：信任 hooks
 

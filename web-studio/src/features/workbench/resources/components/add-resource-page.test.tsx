@@ -38,55 +38,9 @@ vi.mock('#/features/workbench/resources/hooks/use-resource-upload', () => ({
   }),
 }))
 
-const featureState = vi.hoisted(() => ({ remoteResources: true }))
-
-vi.mock('#/features/connection/hooks/use-studio-feature-toggles', () => ({
-  useStudioFeatureToggles: () => ({
-    isEnabled: (id: string) =>
-      id !== 'remoteResources' || featureState.remoteResources,
-  }),
-}))
-
 afterEach(() => {
   cleanup()
-  featureState.remoteResources = true
   vi.clearAllMocks()
-})
-
-describe('AddResourceForm remote resource switch', () => {
-  function renderForm(props: Parameters<typeof AddResourceForm>[0] = {}) {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <AddResourceForm {...props} />
-      </QueryClientProvider>,
-    )
-  }
-
-  it('offers the remote URL mode when enabled', () => {
-    renderForm()
-    expect(screen.getByRole('button', { name: 'mode.remote' })).toBeTruthy()
-  })
-
-  it('hides the remote URL mode and falls back to upload when disabled', () => {
-    featureState.remoteResources = false
-    renderForm({ initialMode: 'remote' })
-    expect(screen.queryByRole('button', { name: 'mode.remote' })).toBeNull()
-    expect(screen.queryByRole('textbox', { name: 'remoteUrl' })).toBeNull()
-    expect(screen.getByTestId('folder-input')).toBeTruthy()
-  })
-
-  it('keeps the watch creation flow governed by its own switch', () => {
-    featureState.remoteResources = false
-    renderForm({
-      initialMode: 'remote',
-      initialWatchEnabled: true,
-      watchRequired: true,
-    })
-    expect(screen.getByRole('textbox', { name: 'remoteUrl' })).toBeTruthy()
-  })
 })
 
 describe('AddResourceForm watch options', () => {
@@ -112,19 +66,6 @@ describe('AddResourceForm watch options', () => {
         }),
       ).toBeTruthy()
     }
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /sourcePicker.remoteFile/ }),
-    )
-    expect(remoteUrlInput.getAttribute('placeholder')).toBe(
-      'sourcePicker.remoteFileExample',
-    )
-    expect(screen.getByText('sourcePicker.remoteFileHint')).toBeTruthy()
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /sourcePicker.remoteFile/ }),
-    )
-    expect(screen.queryByText('sourcePicker.remoteFileHint')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: /sourcePicker.git/ }))
     expect(remoteUrlInput.getAttribute('placeholder')).toBe(
@@ -159,7 +100,7 @@ describe('AddResourceForm watch options', () => {
     )
 
     fireEvent.click(
-      screen.getByRole('button', { name: /sourcePicker.remoteFile/ }),
+      screen.getByRole('button', { name: /sourcePicker.webPage/ }),
     )
     fireEvent.change(screen.getByRole('textbox', { name: 'remoteUrl' }), {
       target: { value: 'https://github.com/volcengine/OpenViking' },
@@ -189,7 +130,7 @@ describe('AddResourceForm watch options', () => {
       </QueryClientProvider>,
     )
 
-    expect(screen.queryByRole('button', { name: 'mode.upload' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'mode.upload' })).toBeNull()
     expect(
       screen.queryByRole('button', { name: /sourcePicker.tos/ }),
     ).toBeNull()
@@ -373,7 +314,7 @@ describe('AddResourceForm watch options', () => {
     })
     expect(screen.getByText('destination.tosHint')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'mode.upload' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'mode.upload' }))
 
     expect(screen.getByText('destination.parentHint')).toBeTruthy()
     expect(screen.queryByText('destination.tosHint')).toBeNull()
@@ -455,6 +396,9 @@ describe('AddResourceForm watch options', () => {
       target: { value: 'server decides this format' },
     })
     fireEvent.click(screen.getByRole('checkbox', { name: 'waitForProcessing' }))
+    fireEvent.change(screen.getByLabelText('timeout'), {
+      target: { value: '-1' },
+    })
 
     const submit = screen.getByRole('button', { name: 'startProcessing' })
     expect(submit.hasAttribute('disabled')).toBe(false)
@@ -464,6 +408,7 @@ describe('AddResourceForm watch options', () => {
       commonBody: expect.objectContaining({
         args: expect.objectContaining({ depth: -1 }),
         tags: ['server decides this format'],
+        timeout: -1,
       }),
       onAccepted: undefined,
       onCompleted: undefined,
@@ -594,64 +539,5 @@ describe('AddResourceForm watch options', () => {
     expect(commonBody).not.toHaveProperty('watch_interval')
     expect(commonBody).not.toHaveProperty('args')
     expect(commonBody).not.toHaveProperty('preserve_structure')
-  })
-})
-
-describe('AddResourceForm folder filters', () => {
-  function pickFolder(paths: Record<string, string>) {
-    const files = Object.entries(paths).map(([path, content]) => {
-      const file = new File([content], path.split('/').pop() ?? path)
-      Object.defineProperty(file, 'webkitRelativePath', { value: path })
-      return file
-    })
-    fireEvent.change(screen.getByTestId('folder-input'), {
-      target: { files },
-    })
-  }
-
-  it('lets an upload keep only included files and skip excluded ones, like the CLI', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <AddResourceForm initialMode="upload" />
-      </QueryClientProvider>,
-    )
-
-    // Visible next to the drop zone, not only under remote advanced options.
-    fireEvent.change(screen.getByLabelText('directoryScan.include'), {
-      target: { value: '*.md, *.ts' },
-    })
-    fireEvent.change(screen.getByLabelText('directoryScan.exclude'), {
-      target: { value: '*.test.ts, drafts/' },
-    })
-    fireEvent.change(screen.getByLabelText('directoryScan.ignoreDirs'), {
-      target: { value: 'vendor' },
-    })
-    pickFolder({
-      'repo/.gitignore': 'dist/\n',
-      'repo/README.md': 'a',
-      'repo/src/app.ts': 'b',
-      'repo/src/app.test.ts': 'c',
-      'repo/src/logo.png': 'd',
-      'repo/drafts/idea.md': 'e',
-      'repo/vendor/lib.ts': 'f',
-      'repo/dist/app.md': 'g',
-    })
-    await waitFor(() => expect(screen.getByText('repo/')).toBeTruthy())
-
-    fireEvent.click(screen.getByRole('button', { name: 'startProcessing' }))
-
-    expect(uploadMocks.enqueueUploads).toHaveBeenCalledOnce()
-    const { files, commonBody } = uploadMocks.enqueueUploads.mock.calls[0][0]
-    expect(
-      files[0].folder.entries.map((entry: { path: string }) => entry.path),
-    ).toEqual(['repo/README.md', 'repo/src/app.ts'])
-    expect(commonBody).toMatchObject({
-      exclude: '*.test.ts, drafts/',
-      ignore_dirs: 'vendor',
-      include: '*.md, *.ts',
-    })
   })
 })

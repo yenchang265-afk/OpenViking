@@ -11,6 +11,7 @@ export function Panel({
 }) {
   return (
     <section
+      data-slot="usage-panel"
       className={cn(
         'animate-home-panel-in rounded-2xl border border-border/70 bg-card p-6 dark:border-[#363638] dark:bg-[#262628]',
         className,
@@ -53,15 +54,6 @@ export function DetailRow({ label, value }: { label: string; value: string }) {
         {value}
       </span>
     </div>
-  )
-}
-
-/** Shown when a refetch failed but the last loaded data is still on screen. */
-export function StaleNotice({ message }: { message: string }) {
-  return (
-    <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
-      {message}
-    </p>
   )
 }
 

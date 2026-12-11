@@ -88,18 +88,18 @@ const requests = {
       secret_seal_failed: {
         label: '封存失敗',
         happened:
-          '已開啟封存金鑰，但這個請求沒能封存：Business Context Platform 低於 0.5.7 或不可達，或者封存呼叫失敗、超時，或需要登記超過 1024 個新值。閘道器以 HTTP 503 拒絕了請求，未封存的內容沒有發給模型。',
+          '已開啟封存金鑰，但這個請求沒能封存：OpenViking 低於 0.5.7 或不可達，或者封存呼叫失敗、超時，或需要登記超過 1024 個新值。閘道器以 HTTP 503 拒絕了請求，未封存的內容沒有發給模型。',
         streamed:
-          '回覆已經開始流式輸出時，為 Business Context Platform 工具發起的後續模型呼叫沒能封存：Business Context Platform 不可達，或者封存呼叫失敗、超時，或需要登記超過 1024 個新值。流以錯誤事件結束，狀態碼仍是上游返回的。這次後續呼叫沒有發給模型。',
+          '回覆已經開始流式輸出時，為 OpenViking 工具發起的後續模型呼叫沒能封存：OpenViking 不可達，或者封存呼叫失敗、超時，或需要登記超過 1024 個新值。流以錯誤事件結束，狀態碼仍是上游返回的。這次後續呼叫沒有發給模型。',
         action:
-          '升級 Business Context Platform 或恢復與它的連線，或者減少單個請求的內容；也可以在上下文配置中關閉封存金鑰。',
+          '升級 OpenViking 或恢復與它的連線，或者減少單個請求的內容；也可以在上下文配置中關閉封存金鑰。',
       },
       secret_seal_invalid_request: {
         label: '無法封存',
         happened:
           '已開啟封存金鑰，但這個請求本身無法封存：某段文本過大，請求體經過壓縮或無法解析，或者工具呼叫無法啟封（在閘道器不認識的介面上帶工具定義、使用舊版 functions，或帶 background: true 的 Responses 請求）。閘道器以 HTTP 400 拒絕了請求，未封存的內容沒有發給模型。',
         streamed:
-          '回覆已經開始流式輸出時，為 Business Context Platform 工具發起的後續模型呼叫無法封存：其中某段文本（例如工具結果）過大。流以錯誤事件結束，狀態碼仍是上游返回的。這次後續呼叫沒有發給模型。',
+          '回覆已經開始流式輸出時，為 OpenViking 工具發起的後續模型呼叫無法封存：其中某段文本（例如工具結果）過大。流以錯誤事件結束，狀態碼仍是上游返回的。這次後續呼叫沒有發給模型。',
         action:
           '減少單個請求的內容，傳送未壓縮的合法 JSON，在支援的介面上使用 tools 且不帶 background；也可以在上下文配置中關閉封存金鑰。',
       },
@@ -109,7 +109,7 @@ const requests = {
           '回覆中工具呼叫裡的引用無法解析，或者回復無法讀取，客戶端收到的是 HTTP 502，而不是工具呼叫。',
         streamed:
           '回覆已經開始流式輸出時，其中的工具呼叫無法啟封，所以流以錯誤事件結束，沒有交出工具呼叫；狀態碼仍是上游返回的。',
-        action: '檢查 Business Context Platform 是否可達，或者在上下文配置中關閉封存金鑰。',
+        action: '檢查 OpenViking 是否可達，或者在上下文配置中關閉封存金鑰。',
       },
     },
   },
@@ -134,10 +134,8 @@ const requests = {
       '輸入 {{input}} · 快取命中 {{cached}} · 快取寫入 {{cacheWrite}} · 輸出 {{output}}',
     noUsage: '上游沒有返回 Token 用量',
     firstCall: '首次模型呼叫',
-    toolCalls_one:
-      '使用 Business Context Platform 工具之後的呼叫（{{count}} 次）',
-    toolCalls_other:
-      '使用 Business Context Platform 工具之後的呼叫（{{count}} 次）',
+    toolCalls_one: '使用 OpenViking 工具之後的呼叫（{{count}} 次）',
+    toolCalls_other: '使用 OpenViking 工具之後的呼叫（{{count}} 次）',
     cache: '提示詞快取',
     cacheEligible: '長度足夠，可以快取（至少 {{min}} Token）',
     cacheIneligible: '長度不足，無法快取（需要 {{min}} Token）',
@@ -153,12 +151,12 @@ const requests = {
     compactionStillOver: '摘要已保留，但用量仍達到壓縮時機（{{reason}}）',
     window: '第 {{number}} 個視窗，由模型管理',
     windowReset: '模型開啟了新視窗',
-    saving: '儲存到 Business Context Platform',
+    saving: '儲存到 OpenViking',
     savedMessages_one: '寫入了 {{count}} 條訊息',
     savedMessages_other: '寫入了 {{count}} 條訊息',
-    openvikingSession: 'Business Context Platform 工作階段',
-    copyOpenvikingSession: '複製 Business Context Platform 工作階段 ID',
-    tools: 'Business Context Platform 工具',
+    openvikingSession: 'OpenViking 會話',
+    copyOpenvikingSession: '複製 OpenViking 會話 ID',
+    tools: 'OpenViking 工具',
     toolsSkipped: '未提供：{{reason}}',
     toolRounds:
       '輪數 {{rounds}} · 額外模型呼叫 {{calls}} 次 · 約增加 {{tokens}} Token',
@@ -171,11 +169,11 @@ const requests = {
   },
   resync: {
     action: '重新同步對話…',
-    hint: '為這段對話開啟新的 Business Context Platform 工作階段，下一輪結束時把完整歷史寫入新工作階段。需要一份乾淨的對話副本時使用。',
+    hint: '為這段對話開啟新的 OpenViking 會話，下一輪結束時把完整歷史寫入新會話。需要一份乾淨的對話副本時使用。',
     keyRevoked: '這段對話使用的閘道器金鑰已被吊銷，無法重新同步。',
-    title: '為這段對話開啟新的 Business Context Platform 工作階段？',
+    title: '為這段對話開啟新的 OpenViking 會話？',
     description:
-      '這段對話的下一輪結束時，閘道器會把完整歷史寫入新工作階段。已儲存的內容仍留在舊工作階段中，因此 Business Context Platform 可能會重複提取部分記憶。',
+      '這段對話的下一輪結束時，閘道器會把完整歷史寫入新會話。已儲存的內容仍留在舊會話中，因此 OpenViking 可能會重複提取部分記憶。',
     confirm: '重新同步',
     done: '這段對話會在下一輪結束時重新儲存。',
   },

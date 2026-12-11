@@ -38,6 +38,12 @@ OpenCode 與其他 OpenViking 外掛共用同一個安裝器。它會詢問要�
 curl -fsSL https://openviking.ai/install | bash
 ```
 
+Windows 上（Beta）在 PowerShell 中執行：
+
+```powershell
+irm https://openviking.ai/install.ps1 | iex
+```
+
 安裝器會把外掛作為本地檔案外掛複製到 `~/.config/opencode/plugins/`，把 `openviking` MCP server 條目寫進 `~/.config/opencode/opencode.json`，並配置 `~/.openviking/ovcli.conf`。
 
 ## 安裝方式二：釋出包安裝

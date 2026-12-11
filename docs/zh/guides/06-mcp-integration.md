@@ -12,6 +12,8 @@ OpenViking Server 內建 [MCP (Model Context Protocol)](https://modelcontextprot
 
 MCP 端點位於 `http://<server>:1933/mcp`，與 REST API 同進程、同埠。
 
+端點通過 Python SDK v2 支援 MCP `2026-07-28`，併兼容 `2024-11-05`、`2025-03-26`、`2025-06-18` 和 `2025-11-25`。舊客戶端繼續使用初始化握手；`2026-07-28` 請求無狀態，不需要初始化握手。
+
 ## 客戶端接入
 
 下表列出已有接入配置。連線後，用當前客戶端版本確認能發現工具，並讀取一項有許可權的資料：
@@ -120,6 +122,12 @@ claude mcp add --transport http openviking \
 - Token 模型（`ovat_` / `ovrt_` / `ovac_` 字首）與撤銷
 
 
+### 向上遊 MCP 傳遞 Peer
+
+客戶端可通過請求頭 `X-OpenViking-Actor-Peer: alice` 指定當前互動物件。執行已註冊的 MCP 工具時，OpenViking 將請求上下文中的 Peer 作為同名 HTTP Header 傳送給上游 MCP；讀取即時上下文觸發的工具呼叫也遵循此規則。註冊配置中的同名 Header（不區分大小寫）會被覆蓋；請求未指定 Peer 時，不傳送該 Header。
+
+Peer 不改變 OpenViking 的認證使用者，也不會自動從會話訊息推導。若上游 MCP 使用該 Header 判斷許可權，應由可信 Bot 後端根據實際呼叫者設定 Peer，並由上游認證 OpenViking 的服務身份。
+
 ## 可用的 MCP 工具
 
 以下列出內建 MCP 工具。實際可用工具以所連線服務的 `tools/list` 響應為準：
@@ -135,7 +143,7 @@ claude mcp add --transport http openviking \
 | `find` | 無 session 上下文的快速語義檢索。只傳 `context_type="skill"` 時改走包級 skill 檢索：每個 skill 包只返回一條命中，URI 指向該包的 `SKILL.md`，摘要取自 skill 本身，即使命中的是包內輔助檔案也是如此；不傳 `target_uri` 時同時檢索自己的 skill 和帳戶共享的 `viking://agent/skills`。`skill` 與其它 context_type 混用時仍走通用檢索路徑 | `query`, `target_uri`(可選), `limit`, `min_score`, `level`(可選), `context_type`(可選), `tags`(可選——只保留帶有全部所列 `k=v` 標籤的命中；格式不合法的標籤會被拒絕), `read_content`(可選——直接內聯每條命中的內容), `events_time_decay_protection`(可選)。每條命中行末尾以 `tags=[...]` 給出該條目的標籤 |
 | `search` | 深度語義檢索；`mode="context"` 組裝可直接注入的上下文，並替代原 `recall` 工具。`list` 模式下每個 skill 包也只出一條命中，URI 指向 `SKILL.md`、摘要取自包本身，但 `limit` 在合併之前生效，所以一個包在多個檔案上命中時會佔掉多個名額，返回條數少於 `limit` | `query`, `mode`（`list` 或 `context`）, `target_uri`（僅 list 模式）, `session_id`(可選), `limit`, `min_score`, `level`（list 模式）, `context_type`(可選), `tags`（兩種模式均可選；list 模式的命中行末尾帶 `tags=[...]`）, `events_time_decay_protection`（兩種模式均可選），以及 context 模式的 `quotas`, `purpose`, `max_tokens`, `detail` 或 `detail_by_category`, `dedup_turns`, `exclude_uris`, `peer_scope`, 標量 `other_peer_penalty` 或按類別設定的 `other_peer_penalties`, `rewrite`（`off` 或 `auto`） |
 | `rule_search` | 檢索適用於具體任務上下文的已啟用 Rule。呼叫方仍需依據已知事實判斷每條 Rule 的 `applies_when` 與 `exception` | `task_context`, `rule_probability_threshold`（可選，預設 `0.65`） |
-| `read` | 讀取一個或多個 `viking://` URI 的內容。PNG、JPEG、GIF、WebP 返回 MCP 原生圖片內容；WAV、MP3、FLAC、OGG、M4A 返回原生音訊內容。MCP 沒有標準影片內容塊，因此暫不支援影片；需要原始位元組時用 `download` | `uri`（讀一個檔案）或 `uris`（陣列，一次讀多個檔案）, `offset`, `limit`（文本行數）, `raw`（可選——返回已儲存文本，不過濾記憶欄位，也不執行即時工具） |
+| `read` | 讀取一個或多個 `viking://` URI 的內容。PNG、JPEG、GIF、WebP 返回 MCP 原生圖片內容；WAV、MP3、FLAC、OGG、M4A 返回原生音訊內容。影片及其他常見二進位制檔案（如 PDF、Office 文件、壓縮包）會被攔截並提示改用 `download` 或 `ov get` | `uri`（讀一個檔案）或 `uris`（陣列，一次讀多個檔案）, `offset`, `limit`（文本行數）, `raw`（可選——返回已儲存文本，不過濾記憶欄位，也不執行即時工具） |
 | `download` | 返回一個短時有效、只能使用一次的 URL，用 `curl` 獲取單個檔案的原始位元組（任意型別，包括 PDF、圖片、壓縮包、音訊和影片）；不返回檔案內容。不支援目錄 | `uri` |
 | `list` | 列出 `viking://` 目錄下的條目，附帶已有的檔案和目錄摘要（每條最多 256 字元） | `uri`, `recursive`, `offset`, `limit`, `sort_by`, `sort_order`(可選), `tags`(可選——只保留帶有全部所列 `k=v` 標籤的條目), `include_tags`(可選——在每個條目後追加 `tags=[...]`) |
 | `tree` | 以縮排形式展示 `viking://` URI 下的遞迴目錄樹——當需要全面瞭解檔案樹結構時使用（單層列表用 `list`，按檔名查詢用 `glob`） | `uri`(可選), `level_limit`(預設 3), `node_limit`(預設 1000), `offset`, `limit`, `include_abstract`(可選——同時展示檔案和目錄的摘要；skill 目錄的摘要就是它的名字和描述), `tags`(可選——只保留匹配的條目，且每條按相對 `uri` 的路徑輸出而不再縮排，因為命中項的上級目錄通常已被過濾掉), `include_tags`(可選) |
@@ -282,7 +290,7 @@ services:
 
 ### 下載原始檔案
 
-`read` 返回文本，小體積的圖片和音訊返回 MCP 原生內容。要拿到任意檔案的原始位元組（例如 PDF、壓縮包、影片或大圖），用檔案的 `uri` 呼叫 `download`。工具先確認檔案存在且呼叫方有讀許可權，再返回一條 `curl -fL -o <本地路徑> <url>` 命令。URL 指向 `GET /api/v1/content/download`，內嵌一次性 token（預設 10 分鐘過期，與上傳共用 `upload_signed_ttl_seconds`），無需 API Key。
+`read` 返回文本，小體積的圖片和音訊返回 MCP 原生內容，其餘常見二進位制檔案（如 PDF、Office 文件、壓縮包、影片）會被攔截並提示改用下載介面。要拿到任意檔案的原始位元組（例如 PDF、壓縮包、影片或大圖），用檔案的 `uri` 呼叫 `download`。工具先確認檔案存在且呼叫方有讀許可權，再返回一條 `curl -fL -o <本地路徑> <url>` 命令。URL 指向 `GET /api/v1/content/download`，內嵌一次性 token（預設 10 分鐘過期，與上傳共用 `upload_signed_ttl_seconds`），無需 API Key。
 
 token 繫結呼叫方身份和這一個檔案，帶 token 的請求會忽略 `uri` 查詢引數。取檔案時會再次校驗許可權，所以簽發連結後撤銷訪問許可權，下載同樣會失敗。角色處理與上傳一致：在 `api_key` 模式下，使用者已不存在、身份正在刪除或角色已降級時，下載會被拒絕。下載失敗或連結已用過時，重新呼叫 `download` 獲取新連結。帶 API Key 的請求仍走原有路徑，`ov get` 不受影響。
 

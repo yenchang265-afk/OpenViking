@@ -3,12 +3,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
-  canDeleteResourceUri,
   createIdentityStorageKey,
   readFilesystemAgentSessionIds,
-  readFilesystemExpandedUris,
   registerFilesystemAgentSessionId,
-  writeFilesystemExpandedUris,
 } from '#/features/workbench/filesystem/lib/utils'
 
 beforeEach(() => {
@@ -34,34 +31,6 @@ describe('createIdentityStorageKey', () => {
   })
 })
 
-describe('Filesystem expanded directory persistence', () => {
-  it('restores normalized expanded URIs for the same identity', () => {
-    const legacyKey = createIdentityStorageKey(
-      'openviking.playground.expandedUris',
-      'account-a\u0000alice',
-    )
-    localStorage.setItem(legacyKey, JSON.stringify(['viking://resources/old']))
-    expect(readFilesystemExpandedUris('account-a\u0000alice')).toEqual([
-      'viking://resources/old/',
-    ])
-
-    writeFilesystemExpandedUris('account-a\u0000alice', [
-      'viking://user/default',
-      'viking://resources/',
-    ])
-
-    expect(readFilesystemExpandedUris('account-a\u0000alice')).toEqual([
-      'viking://user/default/',
-      'viking://resources/',
-    ])
-    expect(readFilesystemExpandedUris('account-a\u0000bob')).toEqual([])
-    expect(JSON.parse(localStorage.getItem(legacyKey)!)).toEqual([
-      'viking://user/default',
-      'viking://resources/',
-    ])
-  })
-})
-
 it('preserves legacy Agent history without sharing it across identities', () => {
   const legacyKey = createIdentityStorageKey(
     'openviking.playground.agentSessions',
@@ -78,21 +47,4 @@ it('preserves legacy Agent history without sharing it across identities', () => 
     'existing-session',
   ])
   expect(readFilesystemAgentSessionIds('account-a\u0000bob')).toEqual([])
-})
-
-describe('canDeleteResourceUri', () => {
-  it.each(['viking://', 'viking://resources/', 'viking://user'])(
-    'protects the root and top-level namespace %s',
-    (uri) => {
-      expect(canDeleteResourceUri(uri)).toBe(false)
-    },
-  )
-
-  it.each([
-    'viking://resources/demo/',
-    'viking://resources/demo.md',
-    'viking://user/default/memories/first.md',
-  ])('allows deleting nested resource %s', (uri) => {
-    expect(canDeleteResourceUri(uri)).toBe(true)
-  })
 })

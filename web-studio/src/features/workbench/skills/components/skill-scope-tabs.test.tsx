@@ -11,7 +11,7 @@ import {
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => {
-      if (key === 'tabs.user') return '用户技能'
+      if (key === 'tabs.user') return '使用者技能'
       if (key === 'tabs.agent') return '共享技能'
       return key
     },
@@ -42,7 +42,7 @@ describe('SkillScopeTabs', () => {
       />,
     )
 
-    const userTab = screen.getByRole('tab', { name: /用户技能1/ })
+    const userTab = screen.getByRole('tab', { name: /使用者技能1/ })
     const sharedTab = screen.getByRole('tab', { name: /共享技能1/ })
 
     expect(userTab.getAttribute('aria-selected')).toBe('true')

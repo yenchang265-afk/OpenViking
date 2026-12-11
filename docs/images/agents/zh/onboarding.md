@@ -32,8 +32,8 @@
 - **狀態說明只在它改變使用者下一步操作時講。** 例如「重啟後才生效」要講，因為他要去重啟；「記憶提取狀態尚未驗證」這類說明留到收尾統一交代一次，不要每條訊息結尾都附一句。
 - **用他自己的內容舉例。** 能說「你在 Gateway 專案裡定下的演示主線」，就不要說「你之前的決定」。
 - **一次只問一個決定。** 匯入範圍、是否正式匯入、協作約定各自單獨一輪，等他回答後再進入下一步。
-- **三處決定都用選項工具問。** 選匯入範圍（3a）、確認正式匯入（3b）、協作約定（步驟 4）這三處，只要宿主有讓使用者從選項裡選答案的工具（見[附錄 A](#附錄-a各宿主說明)下的「選項工具」），就一定用它問，不要把選項寫成文字列表。步驟裡標著「**問題（選項工具）**」的地方就是呼叫點。工具裡只放一個問題和兩到三個選項，選項標籤要短，補充說明放進選項描述，推薦的放第一個、標「（推薦）」。工具自帶自由輸入，不要再加「其他」。只有工具列表裡沒有這類工具，或者呼叫報錯時，才用文字列出同樣的選項，不要重試。問選項的那條回覆，正文最後一句用兩種介面都通用的話收尾，例如「選一個，或者直接回復你的選擇」：有的介面把選項顯示成可以點的卡片，有的（例如 Codex CLI）只把選項作為文字印在正文上方。不要寫「點下方卡片」這類只在某種介面成立的說法。
-- **要他看的內容放在他一定看得到的地方。** 問題文字要能單獨看懂：把做決定要用的要點（試執行找到了什麼、約定的摘要和檔案路徑）寫進問題裡，不要只寫「按上面的……」。有的宿主（例如 Codex 桌面版）在本輪結束後會把呼叫工具前後的過程訊息摺疊起來，只留下最後一條回覆和選項。所以讀回、約定摘要這些要他讀的內容，寫在本輪最後一條回覆的正文裡；選項裡的問題只放一兩句摘要和要他決定的事，不要把讀回整段塞進問題。用 `request_user_input_async` 這類不等回答的工具時，先呼叫工具，再寫最後一條回覆。這類工具在 CLI（TUI）裡一呼叫就把問題印出來，排在正文前面；桌面版則把問題固定在輸入框上方。為了兩邊都讀得通，讓問題本身做這一輪的開頭，正文接著它往下講：上一步只有一句結果時，把它寫進問題的第一句（例如「品牌資料已經放進團隊目錄你的資料夾。要把這份約定寫入 ~/.codex/AGENTS.md，對所有專案生效嗎？」），正文不再重複；上一步的結果有好幾行（例如讀回）時，仍放在正文開頭，問題用一句話接上（例如「看完讀回後，要不要把 <專案> 的方案貢獻給團隊？」）。問題和正文都不要用「上面」「下面」指代對方，寫「這份」。會等回答的選項工具（例如 Claude Code 的 `AskUserQuestion`）照常先寫正文再問。
+- **三處決定都用選項工具問。** 選匯入範圍（3a）、確認正式匯入（3b）、協作約定（步驟 4）這三處，只要宿主有讓使用者從選項裡選答案的工具（見[附錄 A](#附錄-a各宿主說明)下的「選項工具」），就一定用它問，不要把選項寫成文字列表。步驟裡標著「**問題（選項工具）**」的地方就是呼叫點。工具裡只放一個問題和兩到三個選項，選項標籤要短，補充說明放進選項描述，推薦的放第一個、標「（推薦）」。工具自帶自由輸入，不要再加「其他」。只有工具列表裡沒有這類工具，或者呼叫報錯時，才用文字列出同樣的選項，不要重試。問選項的那條回覆，正文最後一句用兩種介面都通用的話收尾，例如「選一個，或者直接回復你的選擇」：有的介面把選項顯示成可以點的卡片，有的只把選項作為文字印在正文上方。不要寫「點下方卡片」這類只在某種介面成立的說法。例外：Codex 不用選項工具，把問題和編號選項寫在這一輪最後一條回覆的末尾（例如『回覆 1、2 或 3：…』），見附錄 A。
+- **要他看的內容放在他一定看得到的地方。** 問題文字要能單獨看懂：把做決定要用的要點（試執行找到了什麼、約定的摘要和檔案路徑）寫進問題裡，不要只寫「按上面的……」。有的宿主（例如 Codex 桌面版）在本輪結束後會把呼叫工具前後的過程訊息摺疊起來，只留下最後一條回覆和選項。所以讀回、約定摘要這些要他讀的內容，寫在本輪最後一條回覆的正文裡；選項裡的問題只放一兩句摘要和要他決定的事，不要把讀回整段塞進問題。
 - 不提本指南的步驟編號，不提當前宿主用不上的步驟，不逐條轉述本指南。
 
 ## 基本規則
@@ -86,7 +86,7 @@
 
 **你來做**
 
-- 查[附錄 A](#附錄-a各宿主說明)裡當前宿主的三件事：要不要信任 hook（以及能不能在重啟前先信任）、使用者在哪裡能看到 OpenViking 起作用、重啟後回原會話還是開新會話。
+- 查[附錄 A](#附錄-a各宿主說明)裡當前宿主的三件事：要不要信任 hook（需要的話在這一步就請他信任）、使用者在哪裡能看到 OpenViking 起作用、重啟後回原會話還是開新會話。
 - 不用問使用者要不要開啟自動記憶，安裝本身就是他的請求。
 - 使用者問起怎麼在某個專案裡關掉時，再告訴他：在該專案裡放一個 `.openviking/config.json`，內容為 `{"version": 1, "capture": {"enabled": false}, "recall": {"enabled": false}}`。只告訴他方法，不替他建立。
 
@@ -96,9 +96,10 @@
 
 1. V1：以後每次提問前，相關的背景會自動帶給 Agent；每輪對話也會自動存進他的 OpenViking，慢慢積累成背景。用他當前的專案或請求舉一個例子。
 2. 在哪裡能看到它起作用，用附錄 A 裡使用者能直接看到的樣子說，例如「回答下面會多一行 OV-Usage」。
-3. 重啟後才生效時，說一句「重啟之後就開始生效，最後我會告訴你怎麼做」。需要信任 hook 的宿主，補一句「最後會請你確認一次 OpenViking 的 hooks」。具體操作留到步驟 5。
+3. 重啟後才生效時，說一句「重啟之後就開始生效，最後我會告訴你怎麼做」。具體操作留到步驟 5。
+4. 需要信任 hook 的宿主（Codex、TraeCode CLI 2.0），請他現在就信任：Codex 開啟設定 → Hooks（或點輸入框下方的 hooks 圖示；CLI 在會話裡輸入 `/hooks`），在 OpenViking 那一項（OpenViking Context，舊版本叫 OpenViking Memory）點 **Trust all**；TraeCode CLI 在會話裡輸入 `/hooks`，信任 OpenViking 的全部 hooks。說一句好處：信任之後每次提問才會自動帶上背景、對話才會自動積累。附錄 A 裡寫了信任後要告訴使用者的事（Codex 會儲存這段安裝對話，包括 key），一併用一句話說清。
 
-這條訊息末尾接上 3a 的價值一句，然後用選項工具發出 3a 的問題。這條訊息不講 hook 的事件名、儲存和提取的先後、怎麼關閉。
+信任 hooks 的請求放在前面，這條訊息末尾仍接上 3a 的價值一句，然後用選項工具發出 3a 的問題。這條訊息不講 hook 的事件名、儲存和提取的先後、怎麼關閉。
 
 ## 步驟 3：帶入已有工作
 
@@ -302,8 +303,10 @@ ov add-resource ./docs/design.md --parent-auto-create viking://user/<user_id>/re
 
 **你來做**
 
-- 當前宿主已經生效、本次也沒有新裝外掛時，跳過這一步，直接進入[重啟之後](#重啟之後)。
+- 當前宿主已經生效、本次也沒有新裝外掛時，跳過這一步，直接進入[重啟之後](#重啟之後)。當前對話裡 hooks 已經起作用也不能跳過：本次新裝了外掛，OpenViking 的工具（例如 `mcp__openviking_memory…`）要重啟後才會載入。
 - 查[附錄 A](#附錄-a各宿主說明)當前宿主的「重啟或信任」和「重啟後」兩列，以及安裝器輸出裡其他工具的 `下一步：`（英文 `Next:`）。
+- 寫重啟訊息之前，重新讀一遍這一節和附錄 A 裡當前宿主那一行，照著寫。回原會話還是開新會話按那一行定；Codex 那一行已經寫了要告訴使用者的 key 的事，照著說就好。
+- Codex：只讀檢視 `~/.codex/config.toml`，以 `[hooks.state."openviking-memory@openviking:` 開頭的小節裡有 `trusted_hash`，說明 hooks 已信任。不要修改這個檔案。
 - 準備續接訊息。網址用你實際開啟成功的那個；本指南是本地檔案時，用它的絕對路徑。尖括號換成實際結果：
 
 ```text
@@ -313,7 +316,7 @@ ov add-resource ./docs/design.md --parent-auto-create viking://user/<user_id>/re
 **對使用者說**
 
 1. 現狀，用肯定的說法：連上了、帶進了哪項工作。協作約定寫了的話，把那三條摘要再列一遍，帶上規則檔案的路徑，告訴他以後想看或想改，開啟這個檔案或直接讓你改；沒寫就說沒寫。
-2. **需要信任 hook 的宿主（Codex、TraeCode CLI 2.0），請他在退出前先信任**：Codex 桌面版點輸入框下方的 hooks 圖示，Codex CLI 和 TraeCode CLI 在會話裡輸入 `/hooks`，信任 OpenViking 的全部 hooks。說一句好處：這樣重啟後不會再停在審閱提示上，回來就能接著工作。附錄 A 裡寫了信任後要告訴使用者的事（Codex 會儲存這段安裝對話，包括 key），一併用一句話說清。重啟後如果還是出現「Hooks need review」，照舊選 **Trust all and continue**。
+2. **需要信任 hook 的宿主（Codex、TraeCode CLI 2.0），hooks 還沒信任時，請他在退出前再信任一次**：Codex 是 OpenViking 的 `[hooks.state]` 小節裡沒有 `trusted_hash`，TraeCode CLI 是步驟 2 裡他還沒確認信任過。做法和要說明的事同步驟 2，信任 OpenViking 的全部 hooks。說一句好處：這樣重啟後不會再停在審閱提示上，回來就能接著工作。TraeCode CLI 重啟後如果還是出現「Hooks need review」，照舊選 **Trust all and continue**。
 3. 當前宿主怎麼重啟。
 4. 安裝器還裝進了其他 Agent 時，加一行點出名字：各自重啟後生效，具體看安裝器輸出裡的「下一步」。
 5. 回來之後做什麼：
@@ -329,7 +332,7 @@ ov add-resource ./docs/design.md --parent-auto-create viking://user/<user_id>/re
 
 **你來做**
 
-1. **確認外掛在執行。** 當前對話裡有 `<openviking-context>` 塊，或者 OpenViking 工具可用。呼叫 `health` 工具（名字可能帶字首，例如 `mcp__openviking__health`、`openviking_health`）。都沒有時，見故障排查的「重啟後沒有召回」。有注入塊才說明自動召回在執行；沒有相關記憶，可能只是庫裡還沒有相關內容。
+1. **確認外掛在執行。** 當前對話裡有 `<openviking-context>` 塊，或者 OpenViking 工具可用。呼叫 `health` 工具（名字可能帶字首，例如 `mcp__openviking__health`、`openviking_health`）。都沒有時，見故障排查的「重啟後沒有召回」。有注入塊才說明自動召回在執行；沒有相關記憶，可能只是庫裡還沒有相關內容。Codex：再只讀檢視一次 `~/.codex/config.toml`，OpenViking 的 `[hooks.state]` 小節裡沒有 `trusted_hash` 時，提醒他再信任一次（做法同步驟 2）。不要修改這個檔案。
 2. **補上缺的選擇。** 從這段對話或續接訊息裡確認匯入和協作約定是否已經做完。缺了就補做那一步，做過的不要重問。
 3. **取回背景。** 先用注入的上下文；不夠再用 `search`（`mode="context"`）查，必要時 `read` 原文。記憶還在整理時，可以用 `read` 讀匯入的原對話（`viking://user/<user_id>/sessions/<會話 id>/history/archive_001/messages.jsonl`），但要說明這是讀的原記錄。
 
@@ -347,7 +350,7 @@ ov add-resource ./docs/design.md --parent-auto-create viking://user/<user_id>/re
 
 **收尾**，最多三行，接在他選完方向之後或這條訊息末尾：
 
-- 已經在起作用的，以及還在後臺進行的（例如記憶整理）。還沒確認的狀態在這裡統一說一次。
+- 已經在起作用的，以及還在後臺進行的（例如記憶整理）。還沒確認的狀態在這裡統一說一次。Codex 上提一句：升級外掛後如果自動召回沒生效，到 Hooks 面板重新確認信任；桌面端可能不會提示。
 - 在這個宿主上哪裡能看到 OpenViking 的作用（附錄 A 的「在哪裡能看到」）。
 - 以後可以說的話，挑一兩條和他相關的：「把 <專案> 的會話匯入 OpenViking」「儲存這份文件，之後按它繼續」「換一個 OpenViking 帳號」（按[從哪一步開始](#從哪一步開始)裡「更換」的做法處理）。裝進了其他 Agent 時提一句：在那邊接著這項工作，背景還在（V3）。
 
@@ -356,8 +359,8 @@ ov add-resource ./docs/design.md --parent-auto-create viking://user/<user_id>/re
 | 宿主 | `--harness` | 重啟或信任 | 重啟後 | 在哪裡能看到 | 歷史匯入 | 使用者級規則檔案 |
 |---|---|---|---|---|---|---|
 | Claude Code | `claude` | 退出後重新執行 `claude`；不要用 `/reload-plugins` | 開新會話。不要用 `claude --continue` / `--resume` 回到安裝對話：外掛會把整段安裝對話連同裡面的 key 補存到 OpenViking | 用到 OpenViking 的回答下方有來源卡片（Claude Code 2.1.286 及以上）；`/openviking-memory:ov` 檢視狀態 | 支援 | `~/.claude/CLAUDE.md` |
-| Codex | `codex` | **退出前先信任 hooks**：桌面版點輸入框下方的 hooks 圖示，CLI 在會話裡輸入 `/hooks`，信任 OpenViking 的全部 hooks；信任記錄存在 `~/.codex/config.toml`，重啟後不會再提示。然後退出：CLI 執行 `codex resume --last` 回到這段對話；桌面版退出後重新開啟，回到這段對話。重啟後如果仍出現「Hooks need review」，選 **Trust all and continue**。要告訴使用者：信任之後，這段安裝對話會儲存到他自己的 OpenViking 帳號裡，包括安裝命令裡的 API key 和匯入時列出的會話摘要，回到原會話或開新會話都一樣；介意的話，之後在控制台換一個新 key | 回到原會話（就是左邊那條命令），發「已重啟」 | 回答後有一行 OV-Usage，例如 `OpenViking · 3 sources · 1 past event · 2 team docs · 1 read` | 支援 | `~/.codex/AGENTS.md`；同目錄有 `AGENTS.override.md` 時 Codex 讀的是它 |
-| TraeCode CLI 2.0 | `trae-cli` | **退出前先信任 hooks**：在會話裡輸入 `/hooks`，信任 OpenViking 的全部 hooks。然後退出，重新執行 `trae-cli`（或 `traecli`）；仍出現「Hooks need review」時選 **Trust all and continue** | 開新會話 | 回答後有一行 OV-Usage，與 Codex 相同 | 轉成 JSONL；會話在 `~/.trae/cli/sessions/`，和 Codex 相同的 rollout 格式 | 未確認 |
+| Codex | `codex` | **步驟 2 就請他信任 hooks**：桌面版開啟設定 → Hooks（或點輸入框下方的 hooks 圖示），在 OpenViking 那一項（OpenViking Context，舊版本叫 OpenViking Memory）點 **Trust all**；CLI 在會話裡輸入 `/hooks`，信任 OpenViking 的全部 hooks。信任記錄存在 `~/.codex/config.toml` 的 `[hooks.state]` 裡（以 `openviking-memory@openviking:` 開頭的小節裡的 `trusted_hash`），重啟後不會再提示；這個檔案只讀不改。然後退出：CLI 執行 `codex resume --last` 回到這段對話；桌面版退出後重新開啟，回到這段對話。CLI 重啟後如果仍出現「Hooks need review」，選 **Trust all and continue**。要告訴使用者：信任之後，這段安裝對話會儲存到他自己的 OpenViking 帳號裡，包括安裝命令裡的 API key 和匯入時列出的會話摘要，回到原會話或開新會話都一樣；介意的話，之後在控制台換一個新 key | 回到原會話（就是左邊那條命令），發「已重啟」 | 回答後有一行 OV-Usage，例如 `OpenViking · 3 sources · 1 past event · 2 team docs · 1 read` | 支援 | `~/.codex/AGENTS.md`；同目錄有 `AGENTS.override.md` 時 Codex 讀的是它 |
+| TraeCode CLI 2.0 | `trae-cli` | **步驟 2 就請他信任 hooks**：在會話裡輸入 `/hooks`，信任 OpenViking 的全部 hooks。然後退出，重新執行 `trae-cli`（或 `traecli`）；仍出現「Hooks need review」時選 **Trust all and continue** | 開新會話 | 回答後有一行 OV-Usage，與 Codex 相同 | 轉成 JSONL；會話在 `~/.trae/cli/sessions/`，和 Codex 相同的 rollout 格式 | 未確認 |
 | Cursor | `cursor` | 完全退出 Cursor 後重新開啟 | 開新會話（**+**），不要在恢復出來的安裝對話裡繼續 | 設定 → Hooks 裡的 OpenViking hook；設定 → Tools & MCPs 裡 `openviking` 顯示已連線 | 轉成 JSONL；會話位置未確認 | Cursor 設定裡的 User Rules，請使用者貼上 |
 | TRAE / TRAE CN | `trae` / `trae-cn` | 完全退出應用後重新開啟；無需批准 hook | 開新會話 | MCP 設定裡 `openviking` 顯示已連線 | 轉成 JSONL；會話位置未確認 | 應用設定裡的個人規則，請使用者貼上 |
 | ZCode | `zcode` | 重啟 ZCode | 開新會話 | 無文件說明 | 轉成 JSONL；會話位置未確認 | 應用設定裡的個人規則，請使用者貼上 |
@@ -369,11 +372,9 @@ ov add-resource ./docs/design.md --parent-auto-create viking://user/<user_id>/re
 - **Codex 的審批。** Codex 執行需要聯網的命令前會請求批准，包括這裡讀回用的 `ov find` 和 `ov read`。執行帶 key 的安裝命令時選 **Yes, proceed**，不要選「以後以這個字首開頭的命令不再詢問」，那條規則會把 key 存下來。OpenViking 的 `search` 工具第一次執行時，Codex 會請求允許，選 **Always allow** 即可。Hooks 信任和命令批准是兩件事。
 - **選項工具。**
   - Claude Code：`AskUserQuestion`。
-  - Codex：有兩個，工具列表裡有哪個用哪個，優先 `request_user_input_async`。
-    - `request_user_input_async`：gpt-6 系列等模型在 Default 模式下也有（例如 Codex 桌面版 0.164）。它發出問題和選項、不等回答，使用者的選擇會作為下一條訊息回來。桌面版把選項顯示成可以點的卡片；CLI（TUI）裡只把選項作為文字印在正文上方，使用者要打字回覆，所以正文最後一句要告訴他可以直接回複選擇。Codex 桌面版會在本輪結束後摺疊過程訊息，所以呼叫它之後，把要他讀的內容寫進本輪最後一條回覆。
-    - `request_user_input`：只在 Plan 模式下可用（使用者開了 `default_mode_request_user_input` 時 Default 模式也能用），否則呼叫會返回 `request_user_input is unavailable in Default mode`。
-    - Codex 的 Default 模式指令也要求不要把多選題寫成文本訊息。兩個都不可用時才用文本問。
-  - 這些工具都會自動加一個「Other」讓使用者自己輸入，不要在選項裡再放「其他」。其他宿主有同類工具就用，沒有就用文本。
+  - Codex：不用選項工具。`request_user_input_async` 發出的卡片在這一輪結束時就會關閉，使用者來不及選；`request_user_input` 只能在 Plan 模式用。這三處決定都用文字問，這是 Codex Default 模式「不要把多選題寫成文字」的例外。
+  - 其他宿主：有同類工具就用，但只用會等使用者回答的工具；只發出問題、不等回答的工具不用，改成文字問。沒有工具也用文字問。
+  - 這些工具都會自動加一個「Other」讓使用者自己輸入，不要在選項裡再放「其他」。
 - **無文件說明。** 在這些宿主上，使用者可以直接問你收到了哪些 OpenViking 上下文，也可以執行故障排查裡的診斷。
 
 各宿主的詳細說明：https://docs.openviking.net/zh/agent-integrations/01-overview

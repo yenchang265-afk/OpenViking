@@ -27,7 +27,7 @@ Item Search 僅商業版 VikingDB 支援，且需要配置 Item 欄位。本地�
 
 Item Search 按宣告的目錄歸併檔案命中。字幕和鏡頭說明同時命中時，同一影片目錄只出現一次。
 
-通過 [`mkdir`](03-filesystem.md#mkdir) 或 [`add_resource`](02-resources.md#add-resource) 的 `as_item=true` 宣告目錄。`item_attrs` 可附加根目錄的字串鍵值對。支援 Item 的後端會預設宣告首次安裝的 Skill。Item 重導或在可索引目錄之間移動時保留 UUID，移入 `viking://system` 時清理源子樹的宣告。
+通過 [`mkdir`](03-filesystem.md#mkdir) 或 [`add_resource`](02-resources.md#add-resource) 的 `as_item=true` 宣告目錄。`item_attrs` 可附加根目錄的字串鍵值對。[首次安裝 Skill](04-skills.md) 預設不宣告為 Item，需顯式傳入 `as_item=true`。Item 重導或在可索引目錄之間移動時保留 UUID，移入 `viking://system` 時清理源子樹的宣告。
 
 HTTP、SDK 和 MCP 的 `find` 或列表模式 `search` 傳 `search_as_item=true`，CLI 用 `--search-as-item` 和 `--aggregation`。宣告影片目錄並索引字幕和鏡頭說明後，可向 `POST /api/v1/search/find` 傳送以下請求體。
 
@@ -40,13 +40,9 @@ HTTP、SDK 和 MCP 的 `find` 或列表模式 `search` 傳 `search_as_item=true`
 }
 ```
 
-`level: [2]` 匹配正文檔案，結果返回 `level=0` 的 Item 根。`args.aggregation` 預設取最高成員分（`max`），也可以求和（`sum`）。文本和圖片查詢在聚合後應用 `score_threshold`，純過濾結果為 0 分。Item 檢索直接使用引擎分數，跳過會話上下文，`read_content`、`include_provenance` 和 `events_time_decay_protection` 使用預設值。
+`level: [2]` 匹配正文檔案，結果返回 `level=0` 的 Item 根。`args.aggregation` 預設取最高成員分（`max`），也可以求和（`sum`）。`score_threshold` 在聚合後生效。Item 檢索要求提供 `query` 或 `image_url`（暫不支援純標量過濾），直接使用引擎分數，跳過會話上下文，`read_content`、`include_provenance` 和 `events_time_decay_protection` 使用預設值。
 
-Item 模式下，每個 tag 可以命中正文的檢索標籤或本組 Item 根上的屬性，多個 tag 同時滿足才返回該 Item。根屬性用寫入時的 `key=value` 原文匹配。VikingDB 的純過濾已支援根屬性，向量和 BM25 的根屬性匹配依賴平臺分組支援。
-
-VikingDB 集合需按 `account_id` 分片，`uri` 為 path 型別。兩個 Item 欄位均為 `list<string>`，`item_uuids` 按 `uri` 以 `union` 模式繼承，`item_attrs` 僅存根。首次以 Item 匯入需用 `semantic_and_vectors` 構建 L0。顯式傳 `filter` 的 `item_attrs` 條件時，值用 `key=value`。VikingDB 檢查候選記錄，按根屬性篩選時可能漏掉命中的 L2 檔案。
-
-VikingDB 純過濾 Item 檢索會分頁掃描所有匹配成員，`limit` 只限制最終返回的 Item 數。即使 `limit=1`，匹配成員跨越更多頁時，請求數也會增加。
+VikingDB 集合需按 `account_id` 分片，`uri` 為 path 型別。兩個 Item 欄位均為 `list<string>`，`item_uuids` 按 `uri` 以 `union` 模式繼承，`item_attrs` 僅存根。首次以 Item 匯入需用 `semantic_and_vectors` 構建 L0。顯式傳 `filter` 或 `tags` 匹配根屬性時，值用 `key=value`；VikingDB 在候選記錄級過濾，按根屬性篩選時可能漏掉命中的 L2 檔案。
 
 ## 檢索流程
 
@@ -744,7 +740,7 @@ Agent 外掛每輪注入上下文時，過去需要按型別逐個檢索、再�
 | `quotas` | object | None | 各桶首輪條數上限，總和即候選上限；某個桶用不滿的名額會讓給其他桶剩餘的最佳命中，`0` 表示關閉該桶。鍵取 `events`/`entities`/`preferences`/`experiences`/`resources`/`skills`。顯式傳入後忽略 `limit` |
 | `purpose` | `chat` \| `coding` | None | 按下表的分類配額啟用六域分桶取樣；僅在未顯式傳 `quotas` 時生效 |
 | `detail` | `abstract` \| `overview` \| `full` \| object | None | 為每條結果請求同一個起始檔和最高檔；請求檔不可用或裝不進預算時仍逐檔退檔而不截斷。省略時按類別取預設檔（見下）。也可傳按類別的物件，如 `{"events":"overview","preferences":"abstract"}`，未列出的類別仍取預設檔。`"auto"` 是已廢棄的寫法，等價於省略 |
-| `dedup_turns` | int | 0 | 跨輪冷卻輪數，需要 `session_id`；帳本存在 `{session_uri}/.recall_log.json` |
+| `dedup_turns` | int | 0 | 冷卻視窗，按該會話的召回次數計算（共享流程每次使用者提問召回一次）：某次召回返回的 URI 在接下來 N 次召回中跳過；需要 `session_id`；帳本存在 `{session_uri}/.recall_log.json` |
 | `exclude_uris` | string[] | [] | 無狀態去重兜底，最多 200 條，與 `dedup_turns` 取並集。目錄 URI 會排除整棵子樹；只想排除已返回的目錄節點本身時，回傳它的 `.abstract.md` 和 `.overview.md` URI；`dedup_turns` 只冷卻原樣返回過的 URI |
 | `peer_scope` | `actor` \| `all` | `all` | `actor` 排除其他 peer，但仍保留全域、User 自有和當前 Actor Peer 內容 |
 | `other_peer_penalty` | number \| object | 按型別預設值 | 對其他 peer 結果施加的分數折損 |
@@ -915,6 +911,7 @@ curl -X POST http://localhost:1933/api/v1/search/search \
 | include_tags | bool | 否 | `false` | 不過濾時也在每條命中中返回檢索標籤 |
 | before_context | int | 否 | 0 | 每條匹配行之前返回的上下文行數；僅 HTTP API 和 CLI 支援 |
 | after_context | int | 否 | 0 | 每條匹配行之後返回的上下文行數；僅 HTTP API 和 CLI 支援 |
+| strict | bool | 否 | `false` | 跳過全文候選召回，搜尋檔案系統原文。HTTP API、Python SDK、CLI 和 MCP grep 工具支援；仍受返回數量、目錄深度和訪問許可權限制 |
 
 環視、反向引用等超出支援範圍的寫法屬於無效正則。
 
@@ -927,6 +924,12 @@ curl -X POST http://localhost:1933/api/v1/search/search \
 原生檔案系統 grep 在 ACL 許可權過濾前應用 `node_limit`，並返回布林欄位 `limit_reached`。該欄位為 true 時，即使 `matches` 少於 `node_limit` 條或為空，結果仍可能不完整。該標記不保證還存在更多可見匹配；可提高 `node_limit` 或縮小範圍、調整模式後重試。返回的匹配及其數量仍經過許可權過濾。其他 grep 實現及舊版服務可能省略該欄位；欄位缺失不代表結果完整。
 
 grep 使用 BM25 召回檔案再執行正則匹配時，候選返回數量達到本次請求的上限會返回 `candidate_limit_reached: true`。即使 `matches` 為空，仍可能有檔案未進入正則掃描。可縮小 URI 範圍或直接讀取有希望的檔案核驗證據。
+
+使用索引候選檢索的結果返回 `result.notice`，包括空結果和候選未達到上限的情況。檔案系統檢索及索引出錯後回退到檔案系統的結果省略這句提示：
+
+> This search used index-based candidate retrieval, so results may be incomplete. For strict search, call grep again with the same parameters and set strict=true.
+
+MCP grep 工具和 CLI 表格輸出把這句提示放在結果文本開頭，CLI JSON 輸出保留 notice 欄位。重試時，在相同 HTTP 請求中增加 `"strict": true`，使用 Python `client.grep(uri, pattern, strict=True)`，在相同 CLI 命令中增加 `--strict`，或在 MCP 工具引數中增加 `"strict": true`。嚴格檢索保留原來的搜尋範圍、過濾條件、大小寫選項及上限；達到返回數量上限時，仍可能存在更多匹配。
 
 #### 3. 使用示例
 
@@ -1000,6 +1003,9 @@ fmt.Println(result["count"])
 ```bash
 # 基礎搜尋
 ov grep "authentication" --uri viking://resources
+
+# 嚴格檢索：跳過索引候選召回
+ov grep "authentication" --uri viking://resources --strict
 
 # 在兩個範圍內搜尋
 ov grep "authentication" --uri viking://resources/docs --uri viking://resources/sdk

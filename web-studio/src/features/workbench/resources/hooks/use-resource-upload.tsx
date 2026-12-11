@@ -3,23 +3,31 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import i18n from '#/i18n'
-import { getOvResult, getTasks } from '#/shared/api/ov-client/index'
-import type { FolderGroup } from '#/features/workbench/resources/lib/folder-upload'
-import type { ResourceImportCommonBody } from '#/features/workbench/resources/lib/resource-import-types'
+import { postResourceImport } from '#/features/workbench/resources/lib/resource-import-api'
+import {
+  buildRemoteResourceRequest,
+  buildUploadedResourceRequest,
+} from '#/features/workbench/resources/lib/resource-import-request'
+import type {
+  ResourceImportCommonBody,
+  ResourceImportResult,
+  TempUploadResult,
+} from '#/features/workbench/resources/lib/resource-import-types'
 import {
   isUploadStatusActive,
   mergeServerTasks,
-  needsTaskPolling,
   normalizeTaskList,
-  upsertServerTask,
 } from '#/features/workbench/resources/lib/resource-upload-tasks'
-import { watchTaskEvents } from '#/features/workbench/resources/lib/task-event-stream'
+import { parseUploadError } from '#/features/workbench/resources/lib/upload'
+import i18n from '#/i18n'
 import {
-  INITIAL_REMOTE_STATE,
-  acquireUploadScope,
-  selectRemoteState,
-} from '#/features/workbench/resources/lib/upload-scope'
+  createOvClient,
+  getOvResult,
+  getTasks,
+  isOvClientError,
+  ovClient,
+  postResourcesTempUpload,
+} from '#/shared/api/ov-client/index'
 import type { TaskListResult } from '@ov-server/api/v1/tasks'
 
 export type ResourceUploadTaskStatus =
@@ -28,7 +36,6 @@ export type ResourceUploadTaskStatus =
   | 'uploading'
   | 'processing'
   | 'success'
-  | 'pending_approval'
   | 'failed'
 
 export type ResourceUploadTask = {
@@ -47,8 +54,6 @@ export type ResourceUploadTask = {
   errorMessage: string | null
   errorMessageOrigin?: 'fallback' | 'server' | undefined
   rootUri: string | null
-  /** Server `updated_at` of the last applied record, to drop stale ones. */
-  serverUpdatedAt?: number | null
 }
 
 export type RemoteUploadPhase = 'idle' | 'processing' | 'done'
@@ -62,11 +67,8 @@ export type RemoteUploadState = {
 }
 
 export type UploadBatchItem = {
-  /** The file to upload; for a folder, only a label carrying its name. */
   file: File
   fileType: string | null
-  /** Set for a folder, uploaded file by file through a chunked session. */
-  folder?: FolderGroup
 }
 
 export type UploadBatchParams = {
@@ -91,8 +93,6 @@ type ResourceUploadContextValue = {
   tasks: ResourceUploadTask[]
   remoteState: RemoteUploadState
   enqueueUploads: (params: UploadBatchParams) => void
-  /** Stop a local upload still queued or sending data. */
-  cancelUpload: (taskId: string) => void
   startRemote: (params: RemoteStartParams) => void
   resetRemote: () => void
   refreshTasks: () => Promise<void>
@@ -106,6 +106,14 @@ type RefreshTasksOptions = {
   silent?: boolean
 }
 
+const INITIAL_REMOTE_STATE: RemoteUploadState = {
+  phase: 'idle',
+  skippedFiles: [],
+  error: null,
+  remoteUrl: '',
+  taskId: null,
+}
+
 const RESOURCE_ADD_TASK_TYPE = 'add_resource'
 const TASK_REFRESH_INTERVAL_MS = 3_000
 const TASK_REFRESH_LIMIT = 50
@@ -113,33 +121,76 @@ const TASK_REFRESH_LIMIT = 50
 const ResourceUploadContext =
   React.createContext<ResourceUploadContextValue | null>(null)
 
-function getFallbackMessages(): { failed: string; cancelled: string } {
+function captureUploadConnection() {
+  const options = ovClient.getOptions()
+  const connection = ovClient.getConnection()
+  const client = createOvClient({
+    ...options,
+    apiKeyStorageKey: '',
+    connection,
+  }).client
+
   return {
-    failed: i18n.t('resources:processingTasks.errors.failed'),
-    cancelled: i18n.t('resources:processingTasks.errors.cancelled'),
+    client,
+    isCurrent() {
+      const currentOptions = ovClient.getOptions()
+      const current = ovClient.getConnection()
+      return (
+        currentOptions.baseUrl === options.baseUrl &&
+        currentOptions.apiKeyAuth === options.apiKeyAuth &&
+        current.accountId === connection.accountId &&
+        current.userId === connection.userId &&
+        current.apiKey === connection.apiKey &&
+        current.adminApiKey === connection.adminApiKey &&
+        current.identityHeaders === connection.identityHeaders
+      )
+    },
   }
 }
 
-function usePageVisible(): boolean {
-  const [visible, setVisible] = React.useState(
-    () => typeof document === 'undefined' || !document.hidden,
-  )
-  React.useEffect(() => {
-    const onChange = () => setVisible(!document.hidden)
-    document.addEventListener('visibilitychange', onChange)
-    return () => document.removeEventListener('visibilitychange', onChange)
-  }, [])
-  return visible
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** Run a page callback only while the page that passed it is still mounted. */
-function whileMounted<TArgs extends unknown[]>(
-  mountedRef: { readonly current: boolean },
-  callback: ((...args: TArgs) => void) | undefined,
-): ((...args: TArgs) => void) | undefined {
-  if (!callback) return undefined
-  return (...args: TArgs) => {
-    if (mountedRef.current) callback(...args)
+function getErrorMessage(error: unknown): string {
+  if (isOvClientError(error)) {
+    return `${error.code}: ${error.message}`
+  }
+  if (error instanceof Error) {
+    return error.message
+  }
+  return String(error)
+}
+
+function createTaskId(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID()
+  }
+  return `upload-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function createRemoteTaskName(url: string): string {
+  const trimmed = url.trim()
+  const sshMatch = trimmed.match(/^git@[^:]+:([^/]+\/[^/]+?)(?:\.git)?$/)
+  if (sshMatch) {
+    return sshMatch[1]
+  }
+
+  try {
+    const parsed = new URL(trimmed)
+    const parts = parsed.pathname.split('/').filter(Boolean)
+    if (parts.length >= 2 && parsed.hostname.includes('github.com')) {
+      return `${parts[0]}/${parts[1].replace(/\.git$/, '')}`
+    }
+    if (parts.length > 0) {
+      return parts[parts.length - 1].replace(/\.git$/, '')
+    }
+    return parsed.hostname
+  } catch {
+    return trimmed
   }
 }
 
@@ -154,45 +205,32 @@ export function useResourceUpload(): ResourceUploadContextValue {
   return context
 }
 
-/**
- * Shows the uploads of the current connection and keeps their server tasks in
- * sync. Uploads run in the connection's upload scope, so unmounting the provider
- * (leaving the page) stops only its task reads, never an upload in progress.
- */
 export function ResourceUploadProvider({
   children,
   enabled = true,
-  remoteOwner = 'default',
 }: {
   children: React.ReactNode
   enabled?: boolean
-  /**
-   * The page whose remote-import form this provider serves. Each page sees and
-   * resets only its own import; the shared task list shows all of them.
-   */
-  remoteOwner?: string
 }) {
   const { t } = useTranslation('resources', { i18n })
-  const [scope] = React.useState(acquireUploadScope)
-  const snapshot = React.useSyncExternalStore(
-    scope.subscribe,
-    scope.getSnapshot,
-    scope.getSnapshot,
-  )
-  const tasks = snapshot.tasks
-  const remoteState = selectRemoteState(snapshot, remoteOwner)
-  const setTasks = scope.setTasks
+  const [tasks, setTasks] = React.useState<ResourceUploadTask[]>([])
+  const [remoteState, setRemoteState] =
+    React.useState<RemoteUploadState>(INITIAL_REMOTE_STATE)
   const [isRefreshingTasks, setIsRefreshingTasks] = React.useState(false)
+  const [source] = React.useState(captureUploadConnection)
   const mountedRef = React.useRef(true)
   const operationsRef = React.useRef(new Set<AbortController>())
+  const remoteAbortRef = React.useRef<AbortController | null>(null)
   const refreshAbortRef = React.useRef<AbortController | null>(null)
-  const refreshQueuedRef = React.useRef(false)
-  const [liveTaskEvents, setLiveTaskEvents] = React.useState(false)
-  const isPageVisible = usePageVisible()
+  const notifiedServerTaskIdsRef = React.useRef<Set<string>>(new Set())
+  const remoteCompletionCallbacksRef = React.useRef(
+    new Map<string, { onCompleted?: () => void; onFailed?: () => void }>(),
+  )
+  const uploadQueueRef = React.useRef<Promise<void>>(Promise.resolve())
 
   const isSourceCurrent = React.useCallback(
-    () => mountedRef.current && scope.isCurrent(),
-    [scope],
+    () => mountedRef.current && source.isCurrent(),
+    [source],
   )
 
   const beginOperation = React.useCallback(() => {
@@ -214,27 +252,34 @@ export function ResourceUploadProvider({
 
   React.useEffect(() => {
     mountedRef.current = true
-    // A page that comes back resumes an import still running, but not the
-    // result or error of one that already finished.
-    scope.setRemoteState(remoteOwner, (previous) =>
-      previous.phase === 'processing' ? previous : INITIAL_REMOTE_STATE,
-    )
     const operations = operationsRef.current
+    const callbacks = remoteCompletionCallbacksRef.current
     return () => {
-      // Task reads belong to this page; uploads belong to the scope and go on.
+      // Promise queues outlive React; abort requests and stop their continuations.
       mountedRef.current = false
       for (const controller of operations) controller.abort()
       operations.clear()
-      refreshAbortRef.current = null
+      callbacks.clear()
+      remoteAbortRef.current = null
     }
-  }, [remoteOwner, scope])
+  }, [])
+
+  const updateTask = React.useCallback(
+    (
+      taskId: string,
+      updater: (task: ResourceUploadTask) => ResourceUploadTask,
+    ) => {
+      if (!isSourceCurrent()) return
+      setTasks((prev) =>
+        prev.map((task) => (task.id === taskId ? updater(task) : task)),
+      )
+    },
+    [isSourceCurrent],
+  )
 
   const refreshTasks = React.useCallback(
     async (options: RefreshTasksOptions = {}) => {
       if (refreshAbortRef.current && !refreshAbortRef.current.signal.aborted) {
-        // The read in flight may predate what the caller needs (e.g. a fresh
-        // stream subscription), so read again once it settles.
-        refreshQueuedRef.current = true
         return
       }
       const controller = beginOperation()
@@ -246,32 +291,29 @@ export function ResourceUploadProvider({
       }
 
       try {
-        let rerun = true
-        while (rerun) {
-          refreshQueuedRef.current = false
-          try {
-            const result = await getOvResult<TaskListResult>(
-              getTasks({
-                client: scope.client,
-                signal: controller.signal,
-                query: {
-                  limit: TASK_REFRESH_LIMIT,
-                  task_type: RESOURCE_ADD_TASK_TYPE,
-                },
-              }),
-            )
-            if (!isOperationCurrent(controller)) return
-            const serverTasks = normalizeTaskList(result)
-            setTasks((prev) =>
-              mergeServerTasks(prev, serverTasks, getFallbackMessages()),
-            )
-          } catch (error) {
-            if (!isOperationCurrent(controller)) return
-            if (options.notifyOnError !== false) {
-              showErrorToast(error)
-            }
-          }
-          rerun = refreshQueuedRef.current
+        const result = await getOvResult<TaskListResult>(
+          getTasks({
+            client: source.client,
+            signal: controller.signal,
+            query: {
+              limit: TASK_REFRESH_LIMIT,
+              task_type: RESOURCE_ADD_TASK_TYPE,
+            },
+          }),
+        )
+        if (!isOperationCurrent(controller)) return
+        const serverTasks = normalizeTaskList(result)
+        const fallbackMessages = {
+          failed: i18n.t('resources:processingTasks.errors.failed'),
+          cancelled: i18n.t('resources:processingTasks.errors.cancelled'),
+        }
+        setTasks((prev) =>
+          mergeServerTasks(prev, serverTasks, fallbackMessages),
+        )
+      } catch (error) {
+        if (!isOperationCurrent(controller)) return
+        if (options.notifyOnError !== false) {
+          showErrorToast(error)
         }
       } finally {
         operationsRef.current.delete(controller)
@@ -283,89 +325,353 @@ export function ResourceUploadProvider({
         }
       }
     },
-    [beginOperation, isOperationCurrent, scope, setTasks],
+    [beginOperation, isOperationCurrent, source],
   )
 
-  // An import that hands its work to a server task asks for a fresh task list.
-  React.useEffect(
-    () =>
-      scope.onRefreshRequested(() => {
-        void refreshTasks({ notifyOnError: false, silent: true })
-      }),
-    [refreshTasks, scope],
+  const processFileUpload = React.useCallback(
+    async (
+      taskId: string,
+      params: UploadBatchItem,
+      commonBody: ResourceImportCommonBody,
+      controller: AbortController,
+    ) => {
+      try {
+        if (!isOperationCurrent(controller)) return
+        updateTask(taskId, (task) => ({
+          ...task,
+          status: 'uploading',
+          progress: 0,
+        }))
+
+        const uploadResult = await getOvResult<TempUploadResult>(
+          postResourcesTempUpload({
+            client: source.client,
+            signal: controller.signal,
+            body: {
+              file: params.file,
+              telemetry: true,
+            },
+            onUploadProgress: (event: { loaded: number; total?: number }) => {
+              if (!isOperationCurrent(controller)) return
+              const total = event.total
+              if (!total) return
+              updateTask(taskId, (task) => ({
+                ...task,
+                status: 'uploading',
+                progress: Math.round((event.loaded / total) * 100),
+              }))
+            },
+          }),
+        )
+        if (!isOperationCurrent(controller)) return
+
+        const tempFileId = isRecord(uploadResult)
+          ? uploadResult.temp_file_id
+          : undefined
+        if (typeof tempFileId !== 'string' || !tempFileId.trim()) {
+          throw new Error(
+            i18n.t('resources:processingTasks.errors.tempUploadMissingId'),
+          )
+        }
+
+        updateTask(taskId, (task) => ({
+          ...task,
+          status: 'processing',
+          progress: null,
+        }))
+
+        const addResult = await getOvResult<ResourceImportResult>(
+          postResourceImport(
+            buildUploadedResourceRequest(
+              tempFileId,
+              params.file.name,
+              commonBody,
+            ),
+            { client: source.client, signal: controller.signal },
+          ),
+        )
+        if (!isOperationCurrent(controller)) return
+
+        if (addResult.status === 'error') {
+          const errors = Array.isArray(addResult.errors) ? addResult.errors : []
+          throw new Error(
+            errors.join('; ') ||
+              i18n.t('resources:processingTasks.errors.failed'),
+          )
+        }
+
+        const rootUri =
+          typeof addResult.root_uri === 'string' ? addResult.root_uri : null
+        const serverTaskId =
+          typeof addResult.task_id === 'string' && addResult.task_id.trim()
+            ? addResult.task_id
+            : null
+
+        if (serverTaskId) {
+          updateTask(taskId, (task) => ({
+            ...task,
+            serverTaskId,
+            status: 'processing',
+            progress: null,
+            rootUri,
+          }))
+          void refreshTasks({ notifyOnError: false, silent: true })
+          return
+        }
+
+        updateTask(taskId, (task) => ({
+          ...task,
+          status: 'success',
+          progress: 100,
+          finishedAt: Date.now(),
+          rootUri,
+        }))
+        toast.success(params.file.name)
+      } catch (error) {
+        if (!isOperationCurrent(controller)) return
+        const { errorCode, errorMessage } = parseUploadError(
+          getErrorMessage(error),
+        )
+        updateTask(taskId, (task) => ({
+          ...task,
+          status: 'failed',
+          progress: null,
+          finishedAt: Date.now(),
+          errorCode,
+          errorMessage,
+        }))
+        toast.error(errorMessage, { duration: 5000 })
+      }
+    },
+    [isOperationCurrent, refreshTasks, source, updateTask],
   )
 
   const enqueueUploads = React.useCallback(
     (params: UploadBatchParams) => {
-      if (!isSourceCurrent()) return
-      scope.enqueueUploads(params)
-    },
-    [isSourceCurrent, scope],
-  )
+      if (params.files.length === 0) return
+      const controller = beginOperation()
+      if (!controller) return
 
-  const cancelUpload = React.useCallback(
-    (taskId: string) => {
-      if (!isSourceCurrent()) return
-      scope.cancelUpload(taskId)
+      const createdAt = Date.now()
+      const nextTasks = params.files.map((item, index) => ({
+        id: createTaskId(),
+        source: 'local' as const,
+        serverTaskId: null,
+        fileName: item.file.name,
+        fileSize: item.file.size,
+        fileType: item.fileType,
+        status: 'pending' as const,
+        progress: 0,
+        createdAt: createdAt + index,
+        finishedAt: null,
+        errorCode: null,
+        errorMessage: null,
+        rootUri: null,
+      }))
+
+      setTasks((prev) => [...nextTasks, ...prev])
+
+      for (const [index, item] of params.files.entries()) {
+        const task = nextTasks[index]
+        uploadQueueRef.current = uploadQueueRef.current.then(() =>
+          processFileUpload(task.id, item, params.commonBody, controller),
+        )
+      }
+      void uploadQueueRef.current.finally(() => {
+        operationsRef.current.delete(controller)
+      })
     },
-    [isSourceCurrent, scope],
+    [beginOperation, processFileUpload],
   )
 
   const startRemote = React.useCallback(
     (params: RemoteStartParams) => {
-      if (!isSourceCurrent()) return
-      // The import itself goes on after this page unmounts; its callbacks
-      // update this page, so they stop with it.
-      scope.startRemote(remoteOwner, {
-        ...params,
-        onAccepted: whileMounted(mountedRef, params.onAccepted),
-        onCompleted: whileMounted(mountedRef, params.onCompleted),
-        onFailed: whileMounted(mountedRef, params.onFailed),
+      if (remoteAbortRef.current) return
+
+      const controller = beginOperation()
+      if (!controller) return
+      remoteAbortRef.current = controller
+      const taskId = createTaskId()
+
+      setTasks((prev) => [
+        {
+          id: taskId,
+          source: 'remote',
+          serverTaskId: null,
+          fileName: createRemoteTaskName(params.url),
+          fileSize: null,
+          fileType: null,
+          status: 'processing',
+          progress: null,
+          createdAt: Date.now(),
+          finishedAt: null,
+          errorCode: null,
+          errorMessage: null,
+          rootUri: null,
+        },
+        ...prev,
+      ])
+
+      setRemoteState({
+        phase: 'processing',
+        skippedFiles: [],
+        error: null,
+        remoteUrl: params.url,
+        taskId: null,
       })
+
+      void (async () => {
+        try {
+          const result = await getOvResult<ResourceImportResult>(
+            postResourceImport(
+              buildRemoteResourceRequest(params.url, params.commonBody),
+              { client: source.client, signal: controller.signal },
+            ),
+          )
+          if (!isOperationCurrent(controller)) return
+
+          if (result.status === 'error') {
+            const errors = Array.isArray(result.errors) ? result.errors : []
+            throw new Error(
+              errors.join('; ') ||
+                i18n.t('resources:processingTasks.errors.failed'),
+            )
+          }
+
+          const warnings = Array.isArray(result.warnings) ? result.warnings : []
+          const rootUri =
+            typeof result.root_uri === 'string' ? result.root_uri : null
+          const serverTaskId =
+            typeof result.task_id === 'string' && result.task_id.trim()
+              ? result.task_id
+              : null
+
+          params.onAccepted?.({ rootUri, taskId: serverTaskId })
+          if (!isOperationCurrent(controller)) return
+
+          if (serverTaskId) {
+            if (params.onCompleted || params.onFailed) {
+              remoteCompletionCallbacksRef.current.set(serverTaskId, {
+                onCompleted: params.onCompleted,
+                onFailed: params.onFailed,
+              })
+            }
+            updateTask(taskId, (task) => ({
+              ...task,
+              serverTaskId,
+              status: 'processing',
+              progress: null,
+              rootUri,
+            }))
+
+            setRemoteState({
+              phase: 'processing',
+              skippedFiles: warnings,
+              error: null,
+              remoteUrl: params.url,
+              taskId: serverTaskId,
+            })
+            void refreshTasks({ notifyOnError: false, silent: true })
+            return
+          }
+
+          params.onCompleted?.()
+          if (!isOperationCurrent(controller)) return
+
+          updateTask(taskId, (task) => ({
+            ...task,
+            status: 'success',
+            progress: 100,
+            finishedAt: Date.now(),
+            rootUri,
+          }))
+
+          setRemoteState({
+            phase: 'done',
+            skippedFiles: warnings,
+            error: null,
+            remoteUrl: params.url,
+            taskId: null,
+          })
+          toast.success(params.url)
+        } catch (error) {
+          if (!isSourceCurrent()) return
+          if (controller.signal.aborted) {
+            params.onFailed?.()
+            updateTask(taskId, (task) => ({
+              ...task,
+              status: 'failed',
+              progress: null,
+              finishedAt: Date.now(),
+              errorCode: 'CANCELED',
+              errorMessage: i18n.t(
+                'resources:processingTasks.errors.cancelled',
+              ),
+            }))
+            return
+          }
+          const message = getErrorMessage(error)
+          const { errorCode, errorMessage } = parseUploadError(message)
+          params.onFailed?.()
+
+          updateTask(taskId, (task) => ({
+            ...task,
+            status: 'failed',
+            progress: null,
+            finishedAt: Date.now(),
+            errorCode,
+            errorMessage,
+          }))
+
+          setRemoteState({
+            phase: 'idle',
+            skippedFiles: [],
+            error: message,
+            remoteUrl: params.url,
+            taskId: null,
+          })
+          toast.error(errorMessage, { duration: 5000 })
+        } finally {
+          operationsRef.current.delete(controller)
+          if (remoteAbortRef.current === controller) {
+            remoteAbortRef.current = null
+          }
+        }
+      })()
     },
-    [isSourceCurrent, remoteOwner, scope],
+    [
+      beginOperation,
+      isOperationCurrent,
+      isSourceCurrent,
+      refreshTasks,
+      source,
+      updateTask,
+    ],
   )
 
   const resetRemote = React.useCallback(() => {
     if (!isSourceCurrent()) return
-    scope.resetRemote(remoteOwner)
-  }, [isSourceCurrent, remoteOwner, scope])
-
-  // Load on mount and language change; catch up when the tab shows again,
-  // since fallback polling pauses while it is hidden.
-  React.useEffect(() => {
-    if (enabled && isPageVisible) {
-      void refreshTasks({ notifyOnError: false, silent: true })
+    if (remoteAbortRef.current) {
+      remoteAbortRef.current.abort()
+      remoteAbortRef.current = null
     }
-  }, [enabled, isPageVisible, refreshTasks, t])
+    setRemoteState(INITIAL_REMOTE_STATE)
+  }, [isSourceCurrent])
 
   React.useEffect(() => {
-    if (!enabled) return undefined
-    return watchTaskEvents({
-      taskType: RESOURCE_ADD_TASK_TYPE,
-      onLiveChange: setLiveTaskEvents,
-      onEvent: (event) => {
-        if (event.type === 'task') {
-          setTasks((prev) =>
-            upsertServerTask(prev, event.record, getFallbackMessages()),
-          )
-          return
-        }
-        // Subscribed (or changes were dropped): re-read the list so nothing
-        // that changed before the subscription is missed.
-        void refreshTasks({ notifyOnError: false, silent: true })
-      },
-    })
-  }, [enabled, refreshTasks, setTasks])
+    if (enabled) void refreshTasks({ notifyOnError: false, silent: true })
+  }, [enabled, refreshTasks, t])
 
-  // Polling is only the fallback while pushes are unavailable or partial.
-  const shouldPollTasks = React.useMemo(
-    () => !liveTaskEvents && isPageVisible && needsTaskPolling(tasks),
-    [isPageVisible, liveTaskEvents, tasks],
+  const hasActiveServerTasks = React.useMemo(
+    () =>
+      tasks.some(
+        (task) => task.serverTaskId && isUploadStatusActive(task.status),
+      ),
+    [tasks],
   )
 
   React.useEffect(() => {
-    if (!shouldPollTasks) {
+    if (!hasActiveServerTasks) {
       return undefined
     }
 
@@ -374,7 +680,7 @@ export function ResourceUploadProvider({
     }, TASK_REFRESH_INTERVAL_MS)
 
     return () => window.clearInterval(interval)
-  }, [shouldPollTasks, refreshTasks])
+  }, [hasActiveServerTasks, refreshTasks])
 
   React.useEffect(() => {
     if (!isSourceCurrent()) return
@@ -389,11 +695,8 @@ export function ResourceUploadProvider({
       return
     }
 
-    if (
-      remoteTask.status === 'success' ||
-      remoteTask.status === 'pending_approval'
-    ) {
-      scope.setRemoteState(remoteOwner, (prev) =>
+    if (remoteTask.status === 'success') {
+      setRemoteState((prev) =>
         prev.taskId === remoteTask.serverTaskId
           ? { ...prev, phase: 'done', error: null }
           : prev,
@@ -402,7 +705,7 @@ export function ResourceUploadProvider({
     }
 
     if (remoteTask.status === 'failed') {
-      scope.setRemoteState(remoteOwner, (prev) =>
+      setRemoteState((prev) =>
         prev.taskId === remoteTask.serverTaskId
           ? {
               ...prev,
@@ -416,7 +719,7 @@ export function ResourceUploadProvider({
     }
 
     if (remoteTask.status === 'cancelled') {
-      scope.setRemoteState(remoteOwner, (prev) =>
+      setRemoteState((prev) =>
         prev.taskId === remoteTask.serverTaskId
           ? {
               ...prev,
@@ -428,15 +731,7 @@ export function ResourceUploadProvider({
           : prev,
       )
     }
-  }, [
-    isSourceCurrent,
-    remoteOwner,
-    remoteState.phase,
-    remoteState.taskId,
-    scope,
-    t,
-    tasks,
-  ])
+  }, [isSourceCurrent, remoteState.phase, remoteState.taskId, t, tasks])
 
   React.useEffect(() => {
     if (!isSourceCurrent()) return
@@ -445,19 +740,21 @@ export function ResourceUploadProvider({
         continue
       }
 
-      const callbacks = scope.remoteCompletionCallbacks.get(task.serverTaskId)
+      const callbacks = remoteCompletionCallbacksRef.current.get(
+        task.serverTaskId,
+      )
       if (!callbacks) {
         continue
       }
 
-      scope.remoteCompletionCallbacks.delete(task.serverTaskId)
-      if (task.status === 'success' || task.status === 'pending_approval') {
+      remoteCompletionCallbacksRef.current.delete(task.serverTaskId)
+      if (task.status === 'success') {
         callbacks.onCompleted?.()
       } else {
         callbacks.onFailed?.()
       }
     }
-  }, [isSourceCurrent, scope, tasks])
+  }, [isSourceCurrent, tasks])
 
   React.useEffect(() => {
     if (!isSourceCurrent()) return
@@ -466,23 +763,19 @@ export function ResourceUploadProvider({
         !task.serverTaskId ||
         task.source === 'server' ||
         isUploadStatusActive(task.status) ||
-        scope.notifiedServerTaskIds.has(task.serverTaskId)
+        notifiedServerTaskIdsRef.current.has(task.serverTaskId)
       ) {
         continue
       }
 
-      scope.notifiedServerTaskIds.add(task.serverTaskId)
+      notifiedServerTaskIdsRef.current.add(task.serverTaskId)
       if (task.status === 'success') {
         toast.success(task.fileName)
-      } else if (task.status === 'pending_approval') {
-        toast.info(
-          `${task.fileName}: ${t('processingTasks.status.pendingApproval')}`,
-        )
       } else if (task.status === 'failed') {
         toast.error(task.errorMessage || task.fileName, { duration: 5000 })
       }
     }
-  }, [isSourceCurrent, scope, t, tasks])
+  }, [isSourceCurrent, tasks])
 
   const activeTaskCount = React.useMemo(
     () => tasks.filter((task) => isUploadStatusActive(task.status)).length,
@@ -495,7 +788,6 @@ export function ResourceUploadProvider({
       tasks,
       remoteState,
       enqueueUploads,
-      cancelUpload,
       startRemote,
       resetRemote,
       refreshTasks,
@@ -507,7 +799,6 @@ export function ResourceUploadProvider({
       tasks,
       remoteState,
       enqueueUploads,
-      cancelUpload,
       startRemote,
       resetRemote,
       refreshTasks,

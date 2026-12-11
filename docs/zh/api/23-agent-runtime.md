@@ -12,7 +12,7 @@ OpenViking 管理 Compile 配置、執行任務、快照和恢復。它把任務
 
 ## Compile 配置與執行
 
-`compile_name` 由呼叫者提供，標識持久配置及其成功增量基線。名稱由漢字、ASCII 字母、數字、下劃線或連字元組成，純 ASCII 名稱最多 64 個字元，含漢字的名稱總長最多 32 個字元，首字元不能是連字元，區分大小寫，在同一 account 的同一使用者內唯一；不同使用者或不同 account 可以使用相同名稱。空白字元直接拒絕，不會自動去除。`task_id` 標識一次已受理的執行，使用 `cmp_` 字首。同一個配置可以多次執行；多個配置可以指向同一個 `to`，各自維護獨立基線和歷史。
+`compile_name` 由呼叫者提供，標識持久配置及其成功增量基線。名稱由漢字、ASCII 字母、數字、下劃線或連字元組成，純 ASCII 名稱最多 64 個字元，含漢字的名稱總長最多 32 個字元，首字元不能是連字元，區分大小寫，在同一 account 的同一使用者內唯一；不同使用者或不同 account 可以使用相同名稱。普通空格和全形空格會轉換為下劃線；換行、製表符等其他空白字元直接拒絕。`task_id` 標識一次已受理的執行，使用 `cmp_` 字首。同一個配置可以多次執行；多個配置可以指向同一個 `to`，各自維護獨立基線和歷史。
 
 普通 Compile 在建立或更新配置、手動或定時提交新執行時，統一校驗規範化後的目錄 URI：
 
@@ -30,12 +30,12 @@ POST /api/v1/compile/create
 
 | 欄位 | 型別 | 必填 | 說明 |
 |------|------|------|------|
-| `compile_name` | string | 是 | 呼叫者指定的配置名稱，原樣返回 |
+| `compile_name` | string | 是 | 呼叫者指定的配置名稱；空格會轉換為下劃線，返回規範化後的名稱 |
 | `from` | string[] | 是 | 1 至 100 個來源目錄，按 URI 解析後去重計數 |
 | `to` | string | 是 | 呼叫者可寫、與來源不重疊的輸出目錄 |
 | `skill` | string | 是 | 可讀的 Skill 目錄或其 `SKILL.md` URI |
 | `instruction` | string | 否 | 補充指令；null 使用 Skill 預設行為 |
-| `args` | object | 否 | 可選 `wiki_links`、`owner_user_id` 和 `auto_update` / `update_schedule` 控制；其他鍵返回 `400 INVALID_ARGUMENT` |
+| `args` | object | 否 | 可選 `wiki_links`、`owner_user_id`（僅 GLOBAL 呼叫者可用）和 `auto_update` / `update_schedule` 控制；其他鍵返回 `400 INVALID_ARGUMENT` |
 
 ```bash
 curl -X POST http://localhost:1933/api/v1/compile/create \
@@ -61,7 +61,7 @@ curl -X POST http://localhost:1933/api/v1/compile/create \
 
 缺少 `compile_name` 或名稱非法時直接報錯，服務端不會生成備用名稱。同一 account 的同一使用者重名建立（包括併發建立）返回衝突，不覆蓋配置或增量基線；不同使用者可以建立同名配置。配置名稱不支援修改。
 
-`args.owner_user_id` 可選，用於選擇當前 account 內的歸屬使用者，省略時使用當前認證使用者。建立、更新、按名稱執行和一次性執行都使用該引數；一次性執行時它決定任務歸屬使用者。它不改變檔案訪問許可權，也不改變執行時使用的 Runtime 憑據，且不進入儲存的 Runtime 引數。委託的一次性任務僅對歸屬使用者可見並可取消，提交方看不到該任務。`args.owner_id` 不再用於選擇配置歸屬使用者。
+`args.owner_user_id` 用於選擇當前 account 內的歸屬使用者，省略時使用當前認證使用者。僅 GLOBAL 呼叫者可用，普通使用者必須省略，否則返回 403。建立、更新、按名稱執行和一次性執行都使用該引數；一次性執行時它決定任務歸屬使用者。它不改變檔案訪問許可權，也不改變執行時使用的 Runtime 憑據，且不進入儲存的 Runtime 引數。委託的一次性任務僅對歸屬使用者可見並可取消，提交方看不到該任務。`args.owner_id` 不再用於選擇配置歸屬使用者。
 
 建立介面校驗輸入和許可權，必要時建立 `to`，無需等待目標標籤可查詢。建立配置不會執行 Compile，也不會產生執行記錄。
 
@@ -96,7 +96,7 @@ POST /api/v1/compile
 }
 ```
 
-執行 Compile 時傳入 `compile_name`，會複用該配置中已儲存的 `from`、`to`、`skill` 和 `instruction`。可通過 `args` 選擇配置歸屬使用者，或為本次執行設定 `session-id` 和 `loop_turn`。
+執行 Compile 時傳入 `compile_name`，會複用該配置中已儲存的 `from`、`to`、`skill` 和 `instruction`。可通過 `args` 為本次執行設定 `session-id` 和 `loop_turn`。`owner_user_id` 用於選擇配置歸屬使用者，但僅 GLOBAL 呼叫者可用。
 
 直接提交 `from`、`to` 和 Skill URI 的寫法已棄用。受理時，`Deprecation` 和 `Link` 響應頭提供棄用日期和遷移指南。請先將這些輸入連同 `compile_name` 提交到 `POST /api/v1/compile/create`，之後通過 `POST /api/v1/compile` 按名稱執行。
 
@@ -125,7 +125,7 @@ VikingBot 的 Simple 和 Complex 模式均以首次任務 ID 建立本地會話�
 }
 ```
 
-執行重試可使用 `Idempotency-Key`；查詢和取消使用 `/api/v1/tasks/{task_id}`。手動執行使用當前呼叫者的許可權和連線，不借用儲存的排程憑據。一次性執行可通過 `args.owner_user_id` 指定其他使用者作為任務歸屬；該任務僅對歸屬使用者可見並可取消，檔案訪問和 Runtime 呼叫仍使用呼叫方憑據。
+執行重試可使用 `Idempotency-Key`；查詢和取消使用 `/api/v1/tasks/{task_id}`。手動執行使用當前呼叫者的許可權和連線，不借用儲存的排程憑據。GLOBAL 呼叫者可在一次性執行中通過 `args.owner_user_id` 指定其他使用者作為任務歸屬；該任務僅對歸屬使用者可見並可取消，檔案訪問和 Runtime 呼叫仍使用呼叫方憑據。
 
 源目錄被刪除或移動後，新執行在建立任務前返回 HTTP `404` / `NOT_FOUND`。錯誤標明缺失的 Viking URI，`details.type="compile source directory"`，並提示修改配置中的源目錄後重試；許可權錯誤保持獨立。使用相同 `Idempotency-Key` 恢復已有提交時，不重新校驗源目錄。
 

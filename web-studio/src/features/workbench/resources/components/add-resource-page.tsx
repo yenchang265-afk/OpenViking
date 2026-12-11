@@ -7,17 +7,9 @@ import {
   Loader2Icon,
   Upload,
 } from 'lucide-react'
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
-import { useStudioFeatureToggles } from '#/features/connection/hooks/use-studio-feature-toggles'
 import type { AdditionalResourceOptionsValue } from '#/features/workbench/resources/components/additional-resource-options'
 import { AdditionalResourceOptions } from '#/features/workbench/resources/components/additional-resource-options'
 import { DirectoryPickerDialog } from '#/features/workbench/resources/components/directory-picker-dialog'
@@ -28,12 +20,7 @@ import type { ResourceDestinationMode } from '#/features/workbench/resources/com
 import { ResourceDestinationFields } from '#/features/workbench/resources/components/resource-destination-fields'
 import { TosResourceOptions } from '#/features/workbench/resources/components/tos-resource-options'
 import type { SelectedUploadFile } from '#/features/workbench/resources/components/upload-resource-fields'
-import {
-  UploadResourceFields,
-  folderLimitError,
-  isScanningSelection,
-  refilterSelectedFiles,
-} from '#/features/workbench/resources/components/upload-resource-fields'
+import { UploadResourceFields } from '#/features/workbench/resources/components/upload-resource-fields'
 import type { WebResourceOptionsValue } from '#/features/workbench/resources/components/web-resource-options'
 import { WebResourceOptions } from '#/features/workbench/resources/components/web-resource-options'
 import type { RemoteStartResult } from '#/features/workbench/resources/hooks/use-resource-upload'
@@ -50,12 +37,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '#/shared/ui/collapsible'
+import { Input } from '#/shared/ui/input'
 import { Label } from '#/shared/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '#/shared/ui/tabs'
 import { Textarea } from '#/shared/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/shared/ui/tooltip'
-import { DirectoryScanFields } from '#/features/workbench/resources/components/directory-scan-fields'
-import { useUploadLimits } from '#/features/workbench/resources/hooks/use-upload-limits'
-import type { FolderFilters } from '#/features/workbench/resources/lib/folder-filter'
 
 type Mode = 'upload' | 'remote'
 
@@ -83,11 +69,13 @@ const DEFAULT_ADDITIONAL_OPTIONS: AdditionalResourceOptionsValue = {
   sourceName: '',
   tagMode: 'replace',
   tags: '',
+  timeout: '',
   wait: false,
 }
 
 export function AddResourceForm({
   initialMode = 'upload',
+  initialRemoteResourceType = 'auto',
   initialTargetUri = 'viking://resources/',
   initialWatchEnabled = false,
   onAccepted,
@@ -97,6 +85,7 @@ export function AddResourceForm({
   watchRequired = false,
 }: {
   initialMode?: Mode
+  initialRemoteResourceType?: RemoteResourceTypeSelection
   initialTargetUri?: string
   initialWatchEnabled?: boolean
   onAccepted?: (result: RemoteStartResult) => void
@@ -111,10 +100,10 @@ export function AddResourceForm({
 
   const [mode, setMode] = useState<Mode>(watchRequired ? 'remote' : initialMode)
   const [remoteUrl, setRemoteUrl] = useState('')
-  const [remoteResourceType, setRemoteResourceType] =
-    useState<RemoteResourceTypeSelection>('auto')
+  const [remoteResourceType, setRemoteResourceType] = useState(
+    initialRemoteResourceType,
+  )
   const [selectedFiles, setSelectedFiles] = useState<SelectedUploadFile[]>([])
-  const uploadLimits = useUploadLimits()
   const [targetUri, setTargetUri] = useState(initialTargetUri)
   const [destinationMode, setDestinationMode] =
     useState<ResourceDestinationMode>('parent')
@@ -126,24 +115,6 @@ export function AddResourceForm({
   const [ignoreDirs, setIgnoreDirs] = useState('')
   const [include, setInclude] = useState('')
   const [exclude, setExclude] = useState('')
-  const folderFilters = useMemo(
-    () => ({ ignoreDirs, include, exclude }),
-    [exclude, ignoreDirs, include],
-  )
-  const setFolderFilters = useCallback((next: FolderFilters) => {
-    setIgnoreDirs(next.ignoreDirs)
-    setInclude(next.include)
-    setExclude(next.exclude)
-  }, [])
-  // Deferred: re-filtering a large folder on every keystroke would lag typing.
-  const deferredFolderFilters = useDeferredValue(folderFilters)
-  useEffect(() => {
-    setSelectedFiles((files) =>
-      files.some((item) => item.source)
-        ? refilterSelectedFiles(files, deferredFolderFilters)
-        : files,
-    )
-  }, [deferredFolderFilters])
   const [watchEnabled, setWatchEnabled] = useState(initialWatchEnabled)
   const [watchInterval, setWatchInterval] = useState('1440')
   const [gitOptions, setGitOptions] = useState(DEFAULT_GIT_OPTIONS)
@@ -154,13 +125,8 @@ export function AddResourceForm({
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [dirPickerOpen, setDirPickerOpen] = useState(false)
 
-  const featureToggles = useStudioFeatureToggles()
-  // The watch flow is reachable only while the watches switch, which
-  // requires this one, is on.
-  const remoteAllowed =
-    watchRequired || featureToggles.isEnabled('remoteResources')
   const remotePhase = remoteState.phase
-  const activeMode: Mode = remoteAllowed ? mode : 'upload'
+  const activeMode = mode
   const displayRemoteUrl =
     remotePhase === 'processing' ? remoteState.remoteUrl : remoteUrl
   const skippedFiles = remoteState.skippedFiles
@@ -236,7 +202,7 @@ export function AddResourceForm({
       ignoreDirs,
       include,
       instruction,
-      mode: activeMode,
+      mode,
       reason,
       remoteResourceKind,
       sourceOptionState,
@@ -247,26 +213,10 @@ export function AddResourceForm({
     })
 
   const handleSubmit = () => {
-    if (activeMode === 'upload') {
-      if (selectedFiles.length === 0 || isScanningSelection(selectedFiles))
-        return
-      // Options may have changed since the folder was picked.
-      const files = refilterSelectedFiles(selectedFiles, folderFilters)
-      const limitError = files
-        .map((item) =>
-          item.folder ? folderLimitError(item.folder, t, uploadLimits) : null,
-        )
-        .find(Boolean)
-      if (limitError) {
-        toast.error(limitError, { duration: 2500 })
-        return
-      }
+    if (mode === 'upload') {
+      if (selectedFiles.length === 0) return
       enqueueUploads({
-        files: files.map(({ file, fileType, folder }) => ({
-          file,
-          fileType,
-          folder,
-        })),
+        files: selectedFiles.map(({ file, fileType }) => ({ file, fileType })),
         commonBody: buildCommonBody(),
       })
       setSelectedFiles([])
@@ -290,7 +240,7 @@ export function AddResourceForm({
     resetRemote()
     setSelectedFiles([])
     setRemoteUrl('')
-    setRemoteResourceType('auto')
+    setRemoteResourceType(initialRemoteResourceType)
     setMode(watchRequired ? 'remote' : initialMode)
     resetRemoteSourceFields()
     setAdditionalOptions(DEFAULT_ADDITIONAL_OPTIONS)
@@ -312,94 +262,78 @@ export function AddResourceForm({
     hasValidDestination &&
     watchRequirementMet &&
     (activeMode === 'upload'
-      ? selectedFiles.length > 0 && !isScanningSelection(selectedFiles)
+      ? selectedFiles.length > 0
       : !!remoteUrl.trim() && hasWatchInterval)
+
+  const remoteFields = (
+    <RemoteResourceFields
+      disabled={remotePhase === 'processing'}
+      onResourceTypeChange={handleRemoteResourceTypeChange}
+      onUrlChange={handleRemoteUrlChange}
+      onWatchEnabledChange={setWatchEnabled}
+      onWatchIntervalChange={setWatchInterval}
+      resourceKind={remoteResourceKind}
+      resourceType={remoteResourceType}
+      t={t}
+      url={displayRemoteUrl}
+      watchEnabled={effectiveWatchEnabled}
+      watchInterval={watchInterval}
+      watchRequired={watchRequired}
+      watchSupported={sourceCapabilities.watch}
+    >
+      {remoteResourceKind === 'git' ? (
+        <GitResourceOptions
+          disabled={remotePhase === 'processing'}
+          onChange={setGitOptions}
+          supportsHttpAuth={gitSupportsHttpAuth}
+          t={t}
+          value={gitOptions}
+        />
+      ) : null}
+      {remoteResourceKind === 'webPage' || remoteResourceKind === 'webFeed' ? (
+        <WebResourceOptions
+          disabled={remotePhase === 'processing'}
+          onChange={setWebOptions}
+          t={t}
+          value={webOptions}
+        />
+      ) : null}
+      {remoteResourceKind === 'tos' ? <TosResourceOptions t={t} /> : null}
+    </RemoteResourceFields>
+  )
 
   return (
     <div className="flex flex-col gap-6">
       <div className="space-y-5">
-        {!watchRequired && remoteAllowed ? (
-          <div className="flex gap-1 rounded-lg bg-muted p-1">
-            <button
-              type="button"
-              className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                activeMode === 'upload'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-              onClick={() => setMode('upload')}
-            >
-              <Upload className="size-4" />
-              {t('mode.upload')}
-            </button>
-            <button
-              type="button"
-              className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                activeMode === 'remote'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-              onClick={() => setMode('remote')}
-            >
-              <Globe className="size-4" />
-              {t('mode.remote')}
-            </button>
-          </div>
-        ) : null}
-
-        {activeMode === 'upload' ? (
-          <UploadResourceFields
-            files={selectedFiles}
-            onFilesChange={setSelectedFiles}
-            t={t}
-            filters={folderFilters}
-            limits={uploadLimits}
-          />
-        ) : null}
-        {activeMode === 'upload' && sourceCapabilities.nativeOptions ? (
-          <DirectoryScanFields
-            value={folderFilters}
-            onChange={setFolderFilters}
-            t={t}
-            showHint
-          />
-        ) : null}
-        {activeMode === 'upload' ? null : (
-          <RemoteResourceFields
-            disabled={remotePhase === 'processing'}
-            onResourceTypeChange={handleRemoteResourceTypeChange}
-            onUrlChange={handleRemoteUrlChange}
-            onWatchEnabledChange={setWatchEnabled}
-            onWatchIntervalChange={setWatchInterval}
-            resourceKind={remoteResourceKind}
-            resourceType={remoteResourceType}
-            t={t}
-            url={displayRemoteUrl}
-            watchEnabled={effectiveWatchEnabled}
-            watchInterval={watchInterval}
-            watchRequired={watchRequired}
-            watchSupported={sourceCapabilities.watch}
+        {watchRequired ? (
+          remoteFields
+        ) : (
+          <Tabs
+            value={activeMode}
+            onValueChange={(value) =>
+              setMode(value === 'remote' ? 'remote' : 'upload')
+            }
+            className="gap-4"
           >
-            {remoteResourceKind === 'git' ? (
-              <GitResourceOptions
-                disabled={remotePhase === 'processing'}
-                onChange={setGitOptions}
-                supportsHttpAuth={gitSupportsHttpAuth}
+            <TabsList className="w-full">
+              <TabsTrigger value="upload">
+                <Upload />
+                {t('mode.upload')}
+              </TabsTrigger>
+              <TabsTrigger value="remote">
+                <Globe />
+                {t('mode.remote')}
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="upload">
+              <UploadResourceFields
+                files={selectedFiles}
+                onFilesChange={setSelectedFiles}
                 t={t}
-                value={gitOptions}
               />
-            ) : null}
-            {remoteResourceKind === 'webPage' ||
-            remoteResourceKind === 'webFeed' ? (
-              <WebResourceOptions
-                disabled={remotePhase === 'processing'}
-                onChange={setWebOptions}
-                t={t}
-                value={webOptions}
-              />
-            ) : null}
-            {remoteResourceKind === 'tos' ? <TosResourceOptions t={t} /> : null}
-          </RemoteResourceFields>
+            </TabsContent>
+            <TabsContent value="remote">{remoteFields}</TabsContent>
+          </Tabs>
         )}
 
         {activeMode === 'remote' && remotePhase === 'processing' ? (
@@ -534,12 +468,40 @@ export function AddResourceForm({
               />
 
               {activeMode === 'remote' && sourceCapabilities.nativeOptions ? (
-                <div className="border-t border-border/50 pt-4">
-                  <DirectoryScanFields
-                    value={folderFilters}
-                    onChange={setFolderFilters}
-                    t={t}
-                  />
+                <div className="space-y-4 border-t border-border/50 pt-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="add-resource-ignore-dirs">
+                      {t('directoryScan.ignoreDirs')}
+                    </Label>
+                    <Input
+                      id="add-resource-ignore-dirs"
+                      placeholder={t('directoryScan.ignoreDirs.placeholder')}
+                      value={ignoreDirs}
+                      onChange={(e) => setIgnoreDirs(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="add-resource-include">
+                      {t('directoryScan.include')}
+                    </Label>
+                    <Input
+                      id="add-resource-include"
+                      placeholder={t('directoryScan.include.placeholder')}
+                      value={include}
+                      onChange={(e) => setInclude(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="add-resource-exclude">
+                      {t('directoryScan.exclude')}
+                    </Label>
+                    <Input
+                      id="add-resource-exclude"
+                      placeholder={t('directoryScan.exclude.placeholder')}
+                      value={exclude}
+                      onChange={(e) => setExclude(e.target.value)}
+                    />
+                  </div>
                 </div>
               ) : null}
 
@@ -571,6 +533,8 @@ export function AddResourceForm({
         </Collapsible>
 
         <Button
+          size="sm"
+          className="rounded-sm"
           onClick={handleSubmit}
           disabled={
             !canSubmit ||

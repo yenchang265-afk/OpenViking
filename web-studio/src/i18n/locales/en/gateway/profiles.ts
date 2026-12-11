@@ -2,7 +2,7 @@ const profiles = {
   inUseHelp:
     'To delete it, revoke those keys first. If they are still needed, issue replacements that use another profile.',
   description:
-    'How conversations use Business Context Platform memory and tools. Saved changes apply only to conversations that start afterwards.',
+    'How conversations use OpenViking memory and tools. Saved changes apply only to conversations that start afterwards.',
   defaultName: 'Default',
   loadFailed: "Couldn't load context profiles",
   actions: {
@@ -19,7 +19,7 @@ const profiles = {
   empty: {
     title: 'No context profiles yet',
     description:
-      'Every gateway key needs a context profile. The recommended settings recall memory for each new message, save conversations, summarize long ones and let the model use every Business Context Platform tool. You can change them at any time.',
+      'Every gateway key needs a context profile. The recommended settings recall memory for each new message, save conversations, summarize long ones and let the model use every OpenViking tool. You can change them at any time.',
     readOnly: 'Waiting for your gateway admin to add a profile.',
   },
   summary: {
@@ -74,7 +74,7 @@ const profiles = {
   sealSecrets: {
     label: 'Seal secrets',
     description:
-      'Registered credentials reach the model only as references, new tokens the user types are stored in Privacy, and references in tool-call arguments are replaced with their values for the client. Needs Business Context Platform 0.5.7 or later. When sealing cannot be done (an older or unreachable server, a failed seal call, a request it cannot handle), the request is refused instead of going to the model unsealed; a reply whose tool calls cannot be unsealed fails. Clients cannot turn this off.',
+      'Registered credentials reach the model only as references, new tokens the user types are stored in Privacy, and references in tool-call arguments are replaced with their values for the client. Needs OpenViking Server 0.5.7 or later. When sealing cannot be done (an older or unreachable server, a failed seal call, a request it cannot handle), the request is refused instead of going to the model unsealed; a reply whose tool calls cannot be unsealed fails. Clients cannot turn this off.',
   },
   enrollToolSecrets: {
     label: 'Also store secrets found in tool output',
@@ -84,11 +84,11 @@ const profiles = {
   recall: {
     title: 'Recall memory',
     description:
-      "Search Business Context Platform with each new user message and add what's relevant to that message.",
+      "Search OpenViking with each new user message and add what's relevant to that message.",
     profile: {
       label: 'User profile at conversation start',
       description:
-        'Give the model your Business Context Platform profile when a conversation starts. This works independently of memory recall.',
+        'Give the model your OpenViking profile when a conversation starts. This works independently of memory recall.',
     },
     soul: {
       label: 'Soul at conversation start',
@@ -103,7 +103,7 @@ const profiles = {
     showRecall: {
       label: 'Show recall summary',
       description:
-        'Start the reply with a one-line summary of what Business Context Platform added: how many entries, of which kinds, and a few names, or why recall failed. The model never sees it, and it is not saved to Business Context Platform. Applies to new conversations.',
+        'Start the reply with a one-line summary of what OpenViking added: how many entries, of which kinds, and a few names, or why recall failed. The model never sees it, and it is not saved to OpenViking. Applies to new conversations.',
     },
     sources: {
       label: 'Sources',
@@ -130,7 +130,7 @@ const profiles = {
     recallTimeout: {
       label: 'Time limit',
       description:
-        "If Business Context Platform doesn't answer in time, the message goes to the model without memory.",
+        "If OpenViking doesn't answer in time, the message goes to the model without memory.",
     },
     queryMaxChars: {
       label: 'Query length',
@@ -140,7 +140,7 @@ const profiles = {
     peerScope: {
       label: 'Peer scope',
       description:
-        "Which peers' memories recall and Business Context Platform tools can see besides the user's own.",
+        "Which peers' memories recall and OpenViking tools can see besides the user's own.",
       all: 'All peers, current peer first',
       actor: 'Current peer only',
     },
@@ -161,11 +161,11 @@ const profiles = {
   capture: {
     title: 'Save conversations',
     description:
-      'Write finished turns to a Business Context Platform session so Business Context Platform can extract memories.',
+      'Write finished turns to an OpenViking session so OpenViking can extract memories.',
     idleSeconds: {
       label: 'Commit when idle for',
       description:
-        'Once no turn has ended for this long, everything saved is committed and memories are extracted. When the gateway leaves commits to Business Context Platform (openviking_auto_commit), values below 300 seconds count as 300 and the server needs session auto-commit enabled.',
+        'Once no turn has ended for this long, everything saved is committed and memories are extracted. When the gateway leaves commits to OpenViking (openviking_auto_commit), values below 300 seconds count as 300 and the server needs session auto-commit enabled.',
     },
     commitTokens: {
       label: 'Commit after',
@@ -204,9 +204,9 @@ const profiles = {
       label: 'Agent-managed context windows',
       experimental: 'Experimental',
       description:
-        'Give the model two tools to start a fresh context window with its own hand-off notes, and tell it how full the window is. Compaction, when on, remains the fallback. Works only in conversations that get Business Context Platform tools.',
+        'Give the model two tools to start a fresh context window with its own hand-off notes, and tell it how full the window is. Compaction, when on, remains the fallback. Works only in conversations that get OpenViking tools.',
       needsTools:
-        'Business Context Platform tools are off in this profile, so this setting has no effect.',
+        'OpenViking tools are off in this profile, so this setting has no effect.',
     },
     softRatio: {
       label: 'Soft reminder at',
@@ -220,16 +220,16 @@ const profiles = {
     },
   },
   tools: {
-    title: 'Business Context Platform tools',
+    title: 'OpenViking tools',
     description:
-      'Let the model use Business Context Platform tools while it answers. Supports Chat Completions, Responses and Anthropic Messages with full conversation history.',
+      'Let the model use OpenViking tools while it answers. Supports Chat Completions, Responses and Anthropic Messages with full conversation history.',
     available: {
       label: 'Tools',
       description:
-        'The recommended settings select every tool, including the ones that change data. Tools added in the future are selected automatically. The upstream must allow Business Context Platform tools as well.',
+        'The recommended settings select every tool, including the ones that change data. Tools added in the future are selected automatically. The upstream must allow OpenViking tools as well.',
     },
     empty: 'Issue a gateway key to load the tool list.',
-    loadFailed: "Couldn't load Business Context Platform tools",
+    loadFailed: "Couldn't load OpenViking tools",
     readOnly: 'Read only',
     modifiesData: 'Modifies data',
     executionNotice:
@@ -237,12 +237,12 @@ const profiles = {
     showCalls: {
       label: 'Show tool calls',
       description:
-        'Add a one-line notice to the reply each time the gateway runs a Business Context Platform tool, so users can see the call. The model never sees these lines, and they are not saved to Business Context Platform.',
+        'Add a one-line notice to the reply each time the gateway runs an OpenViking tool, so users can see the call. The model never sees these lines, and they are not saved to OpenViking.',
     },
     maxRounds: {
       label: 'Rounds per request',
       description:
-        "After this many tool rounds, further Business Context Platform calls are refused; the model continues with the results it has and the client's own tools. Leave empty for no limit.",
+        "After this many tool rounds, further OpenViking calls are refused; the model continues with the results it has and the client's own tools. Leave empty for no limit.",
     },
     timeoutSeconds: {
       label: 'Time limit per call',
@@ -260,7 +260,7 @@ const profiles = {
     totalTokens: {
       label: 'Token budget',
       description:
-        "Estimated tokens that tool calls and results may add to one request. Once used up, further Business Context Platform calls are refused; the model continues with the results it has and the client's own tools. Leave empty for no limit.",
+        "Estimated tokens that tool calls and results may add to one request. Once used up, further OpenViking calls are refused; the model continues with the results it has and the client's own tools. Leave empty for no limit.",
     },
   },
 }

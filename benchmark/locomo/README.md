@@ -33,22 +33,15 @@ benchmark/locomo/
 ## VikingBot 評測流程
 
 ### 前置配置說明
-- vikingbot評測須確保 OpenViking 服務端已配置 root_api_key，即開啟多租戶模式。每個sample資料都會使用sample_id如`conv-26`作為user_id，儲存在OpenViking中。
-```json
-{
-  "server": {
-    "root_api_key": "your-key"
-  }
-}
-```
+- VikingBot 評測使用 OpenViking API key 認證。首次執行一鍵指令碼時，preflight 會互動式選擇 `ov.conf` 配置檔案並初始化 API key，初始化成功後自動同步配置到 `ov.conf`。
+- API key 優先讀取 `bot.ov_server.api_key`（`ov.conf`），其次 `ovcli.conf.api_key`；preflight 校驗通過後同步到 `bot.ov_server.api_key` 持久化。User key 繫結 account/user 身份，所有 sample 共用同一 user（不再按 sample 建立獨立 user），仍以 `sample_id` 作為 `peer_id` 隔離記憶。
+- 首次執行若未配置 User key，preflight 會用 `server.root_api_key`（`ov.conf`）自動初始化 default User key（account=default, user=default）。
 - OpenViking資料匯入account會優先使用`ovcli.conf`中的account值，若未配置預設使用`default`；
-- vikingbot必須配置OpenViking 的root級別API KEY，預設使用上述的server.root_api_key，也可單獨配置；
 - vikingbot查詢資料account預設為`default`，如更改必須與匯入OpenViking的account一致，即`ovcli.conf`中的account值，可通過`ov.conf`如下配置：
 ```json
 {
   "bot": {
     "ov_server": {
-      "root_api_key": "your-root-key",
       "account_id": "預設default，必須和ovcli.conf中的account_id一致"
     }
   }
@@ -217,7 +210,7 @@ bash run_full_eval.sh --sample 0           # 只處理第 0 個 sample
 |------|------|---------------------------|
 | `INPUT_FILE` | 輸入資料檔案路徑 | `../data/locomo10.json`   |
 | `RESULT_DIR` | 結果輸出目錄 | `./result`                |
-| `GATEWAY_TOKEN` | OpenClaw Gateway Token | 需要設定為實際 openclaw 閘道器 token |
+| `GATEWAY_TOKEN` | OpenClaw Gateway Token | 通過 `OPENCLAW_GATEWAY_TOKEN` 環境變數設定 |
 
 ### 分步使用說明
 
@@ -430,7 +423,7 @@ A: 使用 `--force-ingest`（匯入）或刪除結果 CSV 檔案。
 A: 增加 `--threads`（run_eval.py）或 `--parallel`（其他指令碼）引數值。
 
 ### Q: 評測效果低，怎麼排查 OpenViking 匯入與評測查詢的 account/user 是否一致？
-A: 先核對三處是否對齊：`ovcli.conf.account`（匯入 account）、`ov.conf.bot.ov_server.account_id`（Vikingbot 查詢 account）、評測指令碼使用的 user（Vikingbot 按 `sample_id`，OpenClaw 預設 `eval-1`）。這幾項不一致時，常見現象是“匯入看起來成功，但評測回答質量明顯下降或查不到上下文”。
+A: 先核對三處是否對齊：`ovcli.conf.account`（匯入 account）、`ov.conf.bot.ov_server.account_id`（Vikingbot 查詢 account）、評測指令碼使用的 user（Vikingbot 在 API key 模式下由 User key 繫結 account/user 身份，所有 sample 共用同一 user（不再按 sample 建立獨立 user，仍以 `sample_id` 作為 `peer_id` 隔離記憶）；OpenClaw 預設 `eval-1`）。這幾項不一致時，常見現象是"匯入看起來成功，但評測回答質量明顯下降或查不到上下文"。
 
 ---
 
@@ -499,7 +492,7 @@ grep -i "error" result/qa_results.csv
    - `server.host` / `server.port`
 3. 跑 Vikingbot 指令碼時留意 preflight 日誌裡列印的 `account` 和 `OpenViking URL`，確認和你配置裡看到的一致。
 4. 記住查詢側是誰在查：
-   - Vikingbot 評測預設用 `sample_id` 當 user。
+   - Vikingbot 評測在 API key 模式下由 User key 繫結 account/user 身份，所有 sample 共用同一 user（不再按 sample 建立獨立 user，仍以 `sample_id` 作為 `peer_id` 隔離記憶）。
    - OpenClaw QA 預設是 `--user eval-1 --agent-id locomo-eval`。
    - 你如果改過 OpenClaw 的 `--user` 或 `--agent-id`，要保證 ingest 和 qa 兩邊用的是同一套值。
 

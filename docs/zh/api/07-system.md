@@ -145,7 +145,7 @@ ov --profile health
 無引數。
 
 **檢查項說明**:
-- `agfs`: 包含檔案系統訪問和主備同步狀態的巢狀檢查結果
+- `agfs`: 包含檔案系統訪問狀態的巢狀檢查結果
 - `vectordb`: 向量資料庫是否健康
 - `api_key_manager`: API 金鑰管理器是否已載入
 - `embedding`: 啟動時 Embedding provider 是否已初始化；不發起模型請求
@@ -169,7 +169,7 @@ curl -X GET http://localhost:1933/ready
 {
   "status": "ready",
   "checks": {
-    "agfs": {"status": "ok", "checks": {"filesystem": "ok", "multiwrite_sync": "not_supported"}},
+    "agfs": {"status": "ok", "checks": {"filesystem": "ok"}},
     "vectordb": "ok",
     "api_key_manager": "ok",
     "embedding": "ok",

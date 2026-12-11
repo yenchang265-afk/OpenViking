@@ -12,7 +12,7 @@ npm install @openviking/react @arco-design/web-react@2.66.15
 
 標準控制元件使用宿主提供的 Arco Design。在應用入口載入一份 Arco 樣式。使用 AML 時，從 npm 安裝 `@ark-design/ui@0.0.0-beta.7` 並引入 `@ark-design/ui/styles/aml-theme.css`。使用 Arco 預設主題時，引入 `@arco-design/web-react/dist/css/arco.css`。暗色模式下同時給 `<html>` 加 `.dark`、給 `<body>` 加 `arco-theme="dark"`。React 19 宿主還需要在入口引入 `@arco-design/web-react/es/_util/react-19-adapter`。
 
-`react` 與 `react-dom` 是 peer 依賴（`^18.2.0 || ^19.0.0`）。FileBrowser 通過 FilePreview 展示檔案內容，FilePreview 還需要可選的 peer 依賴 `@ark-design/ui`，版本和需要配套安裝的包見 [FilePreview 頁面](../../docs/docs/zh/components/file-preview.mdx)。
+`react` 與 `react-dom` 是 peer 依賴（`^18.2.0 || ^19.0.0`）。FilePreview 與 VikingBot 已內建所需的 Agentic UI 元件，不再需要安裝可選的 `@ark-design/ui` peer 依賴。
 
 ## 快速開始
 

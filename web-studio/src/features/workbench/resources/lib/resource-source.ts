@@ -1,14 +1,8 @@
 export type RemoteResourceKind =
-  | 'unknown'
-  | 'git'
-  | 'webFeed'
-  | 'webPage'
-  | 'remoteFile'
-  | 'tos'
+  'unknown' | 'git' | 'webFeed' | 'webPage' | 'remoteFile' | 'tos'
 
 export type RemoteResourceTypeSelection =
-  | 'auto'
-  | Exclude<RemoteResourceKind, 'unknown' | 'webFeed'>
+  'auto' | Exclude<RemoteResourceKind, 'unknown' | 'webFeed'>
 
 const CODE_HOSTS = new Set([
   'github.com',

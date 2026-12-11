@@ -1039,11 +1039,15 @@ Account 只拥有凭证，host、路由、上传和超时参数仍由 Cluster �
 Account 已配置时，远端认证失败不会回退到 Cluster Key。普通 add-resource
 `args.api_key` 和 `args.parser_api` 均被拒绝。
 
-上传、提交、轮询、目录导入（包括嵌套 ZIP）和任务恢复都使用任务所属 Account。队列消息仅保存 owner
-和远端 file/response ID，不保存解析 Key。执行中的一次解析调用使用已取得的 Key，
-下一次调用或恢复读取最新 Key。轮换必须保持同一远端身份，并确保新 Key 能访问已有
-远端 ID；权限错误直接失败，不重新提交或尝试其他凭证。结果 ZIP URL 的下载不附带
-解析服务的 Authorization 头。
+上傳、提交、輪詢、目錄匯入（包括巢狀 ZIP）和任務恢復都使用任務所屬 Account。佇列訊息僅儲存 owner
+和遠端 file/response ID，不儲存解析 Key。執行中的一次解析呼叫使用已取得的 Key，
+下一次呼叫或恢復讀取最新 Key。輪換必須保持同一遠端身份，並確保新 Key 能訪問已有
+遠端 ID；許可權錯誤直接失敗，不重新提交或嘗試其他憑證。
+
+上傳、提交和輪詢使用 `Authorization: Bearer <解析服務 key>` 鑑權。部署設定了
+`OV_RESOURCE_ID` 時，這些請求還會通過 `X-OpenViking-Resource-Id` 傳送知識庫 ID。
+環境變數為空時取 `server.ttl_adapter.config.resource_id`，兩者都為空時省略該頭。
+重定向後的請求也會攜帶資源 ID。結果 ZIP 下載不攜帶這兩個頭。
 
 内置文件配置源通过 AGFS 持久化 Account 配置，开启 `encryption.enabled=true`
 时沿用现有文件加密；该开关默认关闭。本次改动不会加密宿主机上的 `ov.conf`，
@@ -1441,7 +1445,7 @@ Connector 匯入沒有本地 Work，其 Task 會成為 failed，再結算 Watch 
 
 | 引數 | 型別 | 說明 | 預設值 |
 |------|------|------|--------|
-| `backend` | str | `"local"`、`"s3"` 或 `"memory"` | `"local"` |
+| `backend` | str | `"local"`、`"local_to_nas"`、`"s3"` 或 `"memory"`。`"local_to_nas"` 掛載與 `"local"` 相同的本地目錄，併為 grep 額外啟用並行目錄遍歷——適用於單檔案 I/O 延遲佔主導的本地掛載 NAS 卷 | `"local"` |
 | `timeout` | float | 請求超時時間（秒） | `10.0` |
 | `backups` | object | 多寫儲存配置。配置後頂層 `backend` 作為 primary，`backups.items[]` 作為 backup | `null` |
 | `coordination` | object | Watch 選主和語義任務 revision | `{"provider":"memory"}` |
@@ -1662,7 +1666,7 @@ Python 的 `cache_runtime()` 僅能取得由這些消費者建立的 Runtime；
 
 說明：
 
-- 即使主 AGFS 儲存後端是 `local`、`s3` 或 `memory`，QueueFS 預設仍使用 `sqlite`。
+- 即使主 AGFS 儲存後端是 `local`、`local_to_nas`、`s3` 或 `memory`，QueueFS 預設仍使用 `sqlite`。
 - `mode=shared` 會繼續使用歷史上的全域佇列名稱空間 `/queue`；`mode=worker` 會為每個 worker 隔離到 `/queue/worker-<index|pid>`。
 - `db_path` 僅在 QueueFS backend 為 `sqlite` 或 `sqlite3` 時生效。
 - `recover_stale_sec` 和 `busy_timeout_ms` 僅在 QueueFS backend 為 `sqlite` 或 `sqlite3` 時生效。
@@ -2752,7 +2756,7 @@ Task 記錄檔案位於所屬帳號的系統目錄：
   "storage": {
     "workspace": "string",
     "agfs": {
-      "backend": "local|s3|memory",
+      "backend": "local|local_to_nas|s3|memory",
       "timeout": 10,
       "pathlock": {
         "provider": "filesystem",

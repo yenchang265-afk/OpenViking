@@ -14,7 +14,7 @@ export interface ParsedQueueRow {
   total: number
 }
 
-// 將 Observer status 字串解析為結構化佇列資料
+// 将 Observer status 字符串解析为结构化队列数据
 function parseQueueStatus(status: string): ParsedQueueRow[] {
   if (!status) return []
   const blocks = parseObserverStatus(status)
@@ -45,14 +45,16 @@ function parseQueueStatus(status: string): ParsedQueueRow[] {
 
 export interface QueueStatusCardProps {
   title?: string
-  /** Observer system 返回的 queue 元件的 status 原始文本 */
+  /** Observer system 返回的 queue 组件的 status 原始文本 */
   status?: string
+  isHealthy?: boolean
   customRows?: ParsedQueueRow[]
 }
 
 export function QueueStatusCard({
   title,
   status = '',
+  isHealthy = true,
   customRows,
 }: QueueStatusCardProps) {
   const { t } = useTranslation('monitoringPage')
@@ -97,12 +99,12 @@ export function QueueStatusCard({
             : 'bg-muted/20 hover:bg-muted/40 text-foreground/90',
         )}
       >
-        {/* 佇列名 */}
+        {/* 队列名 */}
         <span className="col-span-2 font-sans font-medium truncate">
           {displayName}
         </span>
 
-        {/* 處理中 */}
+        {/* 处理中 */}
         <span
           className={cn(
             'text-right tabular-nums font-bold',
@@ -114,7 +116,7 @@ export function QueueStatusCard({
           {row.processing}
         </span>
 
-        {/* 待處理 */}
+        {/* 待处理 */}
         <span
           className={cn(
             'text-right tabular-nums font-bold',
@@ -138,7 +140,7 @@ export function QueueStatusCard({
           {formatNumber(row.completed)}
         </span>
 
-        {/* 錯誤數 */}
+        {/* 错误数 */}
         <span
           className={cn(
             'text-right tabular-nums font-bold',
@@ -165,7 +167,7 @@ export function QueueStatusCard({
         </div>
       ) : (
         <div className="flex flex-1 flex-col justify-between gap-1">
-          {/* 統一頂置表頭 */}
+          {/* 统一顶置表头 */}
           <div className="grid grid-cols-6 items-center px-2 py-0.5 text-[11px] text-muted-foreground font-medium border-b border-border/50">
             <span className="col-span-2">{t('queue.queueName')}</span>
             <span className="text-right">{t('queue.processing')}</span>
@@ -174,12 +176,12 @@ export function QueueStatusCard({
             <span className="text-right">{t('queue.errors')}</span>
           </div>
 
-          {/* 資料列表 */}
+          {/* 数据列表 */}
           <div className="flex flex-col gap-1">
             {nonTotalRows.map((row) => renderRow(row, false))}
           </div>
 
-          {/* 底端對齊合計行 */}
+          {/* 底端对齐合计行 */}
           {totalRow ? renderRow(totalRow, true) : null}
         </div>
       )}

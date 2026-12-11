@@ -108,7 +108,13 @@ class CompileInputs(BaseModel):
     to: str = Field(min_length=1)
     skill: str = Field(min_length=1)
     instruction: str | None = None
-    args: dict[str, Any] | None = None
+    args: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Runtime arguments. owner_user_id is accepted only for GLOBAL callers; "
+            "ordinary users must omit it."
+        ),
+    )
 
     @property
     def is_memory_mode(self) -> bool:
@@ -152,7 +158,7 @@ class CompileCreateRequest(CompileInputs):
     """Save complete inputs under a caller-supplied configuration name unique to its creator within the account."""
 
     compile_name: CompileName = Field(
-        description="Case-sensitive name using Han characters, ASCII letters, digits, underscores or hyphens, with no leading hyphen. Maximum length: 64 characters for ASCII-only names, 32 for names containing Han characters.",
+        description="Case-sensitive name using Han characters, ASCII letters, digits, underscores or hyphens, with no leading hyphen. Spaces and full-width spaces are converted to underscores. Maximum length: 64 characters for ASCII-only names, 32 for names containing Han characters.",
     )
 
 
@@ -171,7 +177,10 @@ class CompileRequest(BaseModel):
     instruction: str | None = None
     args: dict[str, Any] | None = Field(
         default=None,
-        description="Named runs use only owner_user_id; other args are ignored.",
+        description=(
+            "Named runs use only owner_user_id; other args are ignored. "
+            "owner_user_id is accepted only for GLOBAL callers."
+        ),
     )
 
     @property
@@ -239,6 +248,14 @@ class CompileConfigUpdate(CompileCreateRequest):
         max_length=MAX_IDENTIFIER_LENGTH,
         description="User credited with this update. Defaults to the requesting user.",
     )
+
+
+def _require_global_owner(args: Mapping[str, Any] | None, ctx: RequestContext) -> None:
+    """Only GLOBAL callers may set args.owner_user_id."""
+    if (args or {}).get("owner_user_id") is not None and ctx.role != Role.GLOBAL:
+        raise PermissionDeniedError(
+            "args.owner_user_id is only accepted when the user role is global"
+        )
 
 
 class CompileService:
@@ -453,6 +470,7 @@ class CompileService:
         self, request: CompileCreateRequest, ctx: RequestContext
     ) -> dict[str, str]:
         """Save configuration and enqueue target tagging without executing Compile or snapshots."""
+        _require_global_owner(request.args, ctx)
         lifecycle = self._require_lifecycle()
         compile_name = validate_compile_name(request.compile_name)
         owner_user_id = (request.args or {}).get("owner_user_id", ctx.user.user_id)
@@ -493,6 +511,7 @@ class CompileService:
         In-process tasks run as ``ctx``; ``connection`` is accepted for callers that still
         forward one and is not used.
         """
+        _require_global_owner(request.args, ctx)
         if trigger not in {"manual", "scheduled"}:
             raise InvalidArgumentError("Invalid Compile trigger")
         if request.is_memory_mode:
@@ -520,7 +539,12 @@ class CompileService:
                     idempotency_key=idempotency_key,
                 )
         compile_name = request.compile_name
-        owner_user_id = (request.args or {}).get("owner_user_id", ctx.user.user_id)
+        # A locked configuration owns its runs; the executor only supplies execution credentials.
+        owner_user_id = (
+            locked_record["execution_context"]["owner_user_id"]
+            if locked_record is not None
+            else (request.args or {}).get("owner_user_id", ctx.user.user_id)
+        )
         if compile_name and locked_record is None:
             lifecycle = self._require_lifecycle()
             if (
@@ -704,7 +728,7 @@ class CompileService:
         owner_user_id: str | None = None,
     ) -> dict[str, Any]:
         """Load the selected owner's config. An action of None checks ownership scope only."""
-        validate_compile_name(compile_name)
+        compile_name = validate_compile_name(compile_name)
         lifecycle = self._require_lifecycle()
         record = await lifecycle.get_config(
             ctx.account_id,
@@ -744,6 +768,7 @@ class CompileService:
         """Replace mutable settings; only the owner or the saved executor may update it."""
         from copy import deepcopy
 
+        _require_global_owner(body.args, ctx)
         owner_user_id = (body.args or {}).get("owner_user_id", ctx.user.user_id)
         configuration = await self._configuration(
             body.compile_name,
@@ -879,10 +904,10 @@ class CompileService:
         if scope == "account" and ctx.role != Role.ADMIN:
             raise PermissionDeniedError("Account Compile listing requires ADMIN")
         if compile_name is not None:
-            validate_compile_name(compile_name)
+            compile_name = validate_compile_name(compile_name)
         if cursor is not None:
             if scope == "user":
-                validate_compile_name(cursor)
+                cursor = validate_compile_name(cursor)
             elif ":" not in cursor:
                 raise InvalidArgumentError("Account Compile cursor must include an owner")
         lifecycle = self._require_lifecycle()
@@ -1056,7 +1081,7 @@ class CompileService:
             if uri in reuse_sources:
                 continue
             try:
-                stat = await self._fs.stat(uri, ctx, skip_count=True)
+                stat = await self._fs.stat(uri, ctx)
             except NotFoundError as exc:
                 raise NotFoundError(
                     uri,
@@ -1069,16 +1094,16 @@ class CompileService:
             if not stat.get("isDir"):
                 raise InvalidArgumentError(f"Compile source must be a directory: {uri}")
         if not reuse_skill:
-            skill_stat = await self._fs.stat(request.skill, ctx, skip_count=True)
+            skill_stat = await self._fs.stat(request.skill, ctx)
             if not skill_stat.get("isDir"):
                 raise InvalidArgumentError("skill must resolve to a Skill directory or SKILL.md")
-            skill_file = await self._fs.stat(f"{request.skill}/SKILL.md", ctx, skip_count=True)
+            skill_file = await self._fs.stat(f"{request.skill}/SKILL.md", ctx)
             if skill_file.get("isDir"):
                 raise InvalidArgumentError("Skill directory must contain a SKILL.md file")
         if not reuse_target:
             await self._fs.ensure_write_access(request.to, ctx)
             try:
-                target_stat = await self._fs.stat(request.to, ctx, skip_count=True)
+                target_stat = await self._fs.stat(request.to, ctx)
             except NotFoundError:
                 pass
             else:

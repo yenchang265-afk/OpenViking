@@ -2,10 +2,9 @@
 
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
-import axios, { AxiosError, AxiosHeaders } from 'axios'
+import axios, { AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { resetUploadScopeForTests } from '#/features/workbench/resources/lib/upload-scope'
 import {
   ResourceUploadProvider,
   useResourceUpload,
@@ -71,17 +70,6 @@ function recordUploadsWithFirstRequestPaused() {
       path: url.pathname,
       signal: config.signal,
     })
-    if (url.pathname === '/api/v1/uploads') {
-      // No chunked upload sessions: uploads fall back to one temp_upload each.
-      const notFound = { ...response(config, null), status: 404 }
-      throw new AxiosError(
-        'Not Found',
-        AxiosError.ERR_BAD_REQUEST,
-        config,
-        null,
-        notFound,
-      )
-    }
     if (url.pathname === '/api/v1/resources/temp_upload') {
       if (file instanceof File && file.name === 'first.txt') {
         // Ignore cancellation deliberately: a response may finish while a
@@ -112,7 +100,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  resetUploadScopeForTests()
   axios.defaults.adapter = originalGlobalAdapter
   ovClient.instance.defaults.adapter = originalClientAdapter
   sdkClient.setConfig({ adapter: originalSdkAdapter })
@@ -136,9 +123,12 @@ describe('ResourceUploadProvider connection ownership', () => {
     )
   })
 
-  function enqueueTwoFiles(view: {
-    result: { current: ReturnType<typeof useResourceUpload> }
-  }) {
+  it('stops the remaining local files when its workspace unmounts during temp upload', async () => {
+    const { requests, finishFirstUpload } =
+      recordUploadsWithFirstRequestPaused()
+    const view = renderHook(() => useResourceUpload(), {
+      wrapper: ResourceUploadProvider,
+    })
     act(() => {
       view.result.current.enqueueUploads({
         commonBody: {},
@@ -154,69 +144,6 @@ describe('ResourceUploadProvider connection ownership', () => {
         ],
       })
     })
-  }
-
-  it('keeps uploading the remaining local files after its workspace unmounts', async () => {
-    const { requests, finishFirstUpload } =
-      recordUploadsWithFirstRequestPaused()
-    const view = renderHook(() => useResourceUpload(), {
-      wrapper: ResourceUploadProvider,
-    })
-    enqueueTwoFiles(view)
-    await waitFor(() =>
-      expect(requests.filter((request) => request.fileName)).toHaveLength(1),
-    )
-
-    view.unmount()
-    expect(
-      requests.find((request) => request.fileName === 'first.txt')?.signal
-        ?.aborted,
-    ).toBe(false)
-    await act(async () => {
-      finishFirstUpload()
-    })
-    await waitFor(() =>
-      expect(
-        requests.filter((request) => request.path === '/api/v1/resources'),
-      ).toHaveLength(2),
-    )
-
-    const writes = requests.filter((request) =>
-      request.path?.startsWith('/api/v1/resources'),
-    )
-    expect(writes.map(({ fileName, path }) => ({ fileName, path }))).toEqual([
-      { fileName: 'first.txt', path: '/api/v1/resources/temp_upload' },
-      { fileName: null, path: '/api/v1/resources' },
-      { fileName: 'second.txt', path: '/api/v1/resources/temp_upload' },
-      { fileName: null, path: '/api/v1/resources' },
-    ])
-    for (const request of writes) {
-      expect(request).toMatchObject({
-        baseUrl: SOURCE_URL,
-        credential: 'fixture-alice-key',
-      })
-      expect(request.signal?.aborted).toBe(false)
-    }
-
-    // Coming back to the workspace shows the uploads the page started.
-    const returned = renderHook(() => useResourceUpload(), {
-      wrapper: ResourceUploadProvider,
-    })
-    expect(
-      returned.result.current.tasks.map((task) => [task.fileName, task.status]),
-    ).toEqual([
-      ['first.txt', 'success'],
-      ['second.txt', 'success'],
-    ])
-  })
-
-  it('stops the remaining local files when the connection changes after its workspace unmounts', async () => {
-    const { requests, finishFirstUpload } =
-      recordUploadsWithFirstRequestPaused()
-    const view = renderHook(() => useResourceUpload(), {
-      wrapper: ResourceUploadProvider,
-    })
-    enqueueTwoFiles(view)
     await waitFor(() =>
       expect(requests.filter((request) => request.fileName)).toHaveLength(1),
     )
@@ -228,14 +155,14 @@ describe('ResourceUploadProvider connection ownership', () => {
     })
 
     view.unmount()
-    selectWorkspace(TARGET_URL, 'bob')
-    await act(async () => {
-      finishFirstUpload()
-    })
     expect(
       requests.find((request) => request.fileName === 'first.txt')?.signal
         ?.aborted,
     ).toBe(true)
+    selectWorkspace(TARGET_URL, 'bob')
+    await act(async () => {
+      finishFirstUpload()
+    })
 
     expect(
       requests.filter(

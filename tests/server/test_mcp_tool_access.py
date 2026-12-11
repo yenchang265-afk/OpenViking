@@ -6,7 +6,7 @@
 from types import SimpleNamespace
 
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 import openviking.server.mcp_endpoint as mcp_endpoint
 from openviking.config.account_config import AccountConfig
@@ -277,7 +277,7 @@ async def test_mcp_anonymous_discovery_lists_all_tools(restricted_service):
 async def test_mcp_rejects_call_to_disallowed_tool(restricted_service, monkeypatch):
     calls = []
 
-    async def fake_call(name, arguments, *, context, convert_result):
+    async def fake_call(name, arguments, context=None, *, convert_result=False):
         calls.append(name)
         return []
 

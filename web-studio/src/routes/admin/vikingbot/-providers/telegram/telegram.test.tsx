@@ -108,7 +108,7 @@ it('requires a token, an allowed user and a runtime user before connecting', asy
   fireEvent.change(screen.getByLabelText(en.telegram.token), {
     target: { value: ` ${TOKEN} ` },
   })
-  await screen.findByRole('option', { name: 'bot-user' })
+  expect((await screen.findAllByText('bot-user')).length).toBeGreaterThan(0)
   expect(connect.disabled).toBe(true)
   fireEvent.change(screen.getByLabelText(en.telegram.allowFrom), {
     target: { value: '@alice_01, 42' },

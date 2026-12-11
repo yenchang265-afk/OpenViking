@@ -147,6 +147,8 @@ class VikingFS(
         self._vlm_resolver = vlm_resolver
         self._embedding_provider = embedding_provider
         self._vector_config_resolver = vector_config_resolver
+        self._count_cache: Dict[str, tuple] = {}  # cache_key → (count, timestamp)
+        self._count_cache_max_size = 1024
         self._bound_ctx: contextvars.ContextVar[Optional[RequestContext]] = contextvars.ContextVar(
             "vikingfs_bound_ctx", default=None
         )

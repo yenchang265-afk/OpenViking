@@ -93,7 +93,7 @@ TOS 釋出流程會生成原始碼 zip，並上傳以下型別資產：
 
 ### 文件站上的 Memory 外掛下載
 
-安裝器和 Memory 外掛從文件站下載，不再從 TOS 釋出桶下載。兩條文件部署流水線（`17. Docs` 部署到 GitHub Pages 的 `docs.openviking.ai`，`19. Docs TOS Deploy` 部署到 `docs.openviking.net`）都會執行 `.github/scripts/build-plugin-downloads.sh`，把產物釋出到 `/dl` 下，目錄結構與釋出桶一致：`memory-plugin-shared/install.sh` 和 `bootstrap.sh`、`releases/latest/memory-plugin-marketplace.zip`、`plugins/claude/marketplace.json` 和 `plugins/claude/openviking-memory-<外掛版本>.zip`、`plugins/memory-plugins.git`，以及安裝站點的版本檢查讀取的 `releases/latest/channels.json`。
+安裝器和 Memory 外掛從文件站下載，不再從 TOS 釋出桶下載。兩條文件部署流水線（`17. Docs` 部署到 GitHub Pages 的 `docs.openviking.ai`，`19. Docs TOS Deploy` 部署到 `docs.openviking.net`）都會執行 `.github/scripts/build-plugin-downloads.sh`，把產物釋出到 `/dl` 下，目錄結構與釋出桶一致：`memory-plugin-shared/install.sh`、`install.ps1`、`installer.zip`、`bootstrap.sh` 和 `bootstrap.ps1`、`releases/latest/memory-plugin-marketplace.zip`、`plugins/claude/marketplace.json` 和 `plugins/claude/openviking-memory-<外掛版本>.zip`、`plugins/memory-plugins.git`，以及安裝站點的版本檢查讀取的 `releases/latest/channels.json`。
 
 只要推送到 `main` 的提交改動了文件、外掛、安裝器或 `.github/scripts`，兩條流水線就會部署，所以外掛改動合入即釋出，不需要打 tag，也不需要發 GitHub Release。釋出出去的安裝器以 `<日期>-<commit>` 作為版本號。釋出外掛修復時，合入修復並按 `.github/scripts/check-plugin-version-bumps.sh` 的要求升級外掛版本；回滾時在 `main` 上 revert 該改動並再次升級版本號。兩條流水線也可以在 `main` 上手動觸發。
 
@@ -101,7 +101,7 @@ TOS 釋出桶仍會隨每次發版收到同樣的檔案，供仍指向它的安�
 
 ### TOS 上的 Memory 外掛熱修復與回滾
 
-指向 TOS 釋出桶的安裝讀它的穩定路徑：`plugins/claude/marketplace.json`（Claude Code）、`plugins/memory-plugins.git`（Codex 和 TraeCode CLI）、`releases/latest/memory-plugin-marketplace.zip`（其他所有宿主）、`releases/latest/channels.json`（安裝時的版本解析），以及 `memory-plugin-shared/install.sh` 和 `bootstrap.sh`。workflow 每次執行都從所給 tag 對應的 commit 構建這全部內容。
+指向 TOS 釋出桶的安裝讀它的穩定路徑：`plugins/claude/marketplace.json`（Claude Code）、`plugins/memory-plugins.git`（Codex 和 TraeCode CLI）、`releases/latest/memory-plugin-marketplace.zip`（其他所有宿主）、`releases/latest/channels.json`（安裝時的版本解析），以及 `memory-plugin-shared/install.sh`、`install.ps1`、`installer.zip`、`bootstrap.sh` 和 `bootstrap.ps1`。workflow 每次執行都從所給 tag 對應的 commit 構建這全部內容。
 
 在那裡不發產品版本、單獨釋出外掛熱修復：
 

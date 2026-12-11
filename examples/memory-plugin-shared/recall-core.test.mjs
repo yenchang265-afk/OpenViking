@@ -57,7 +57,7 @@ test("explicit event decay settings override the default protection period", () 
 test("context search reports an unknown parameter without retrying", async () => {
   const calls = [];
   const events = [];
-  const query = "最近一次部署故障怎么处理的？";
+  const query = "最近一次部署故障怎麼處理的？";
   const message = "Invalid request parameters: events_time_decay_protection: Extra inputs are not permitted";
   const result = await buildRecallBlockDetailed(async (path, init) => {
     calls.push({ path, body: JSON.parse(init.body) });

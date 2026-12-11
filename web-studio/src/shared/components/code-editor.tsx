@@ -102,7 +102,6 @@ function detectLanguage(filename: string): string | null {
 
 export interface CodeEditorHandle {
   getContent: () => string
-  insertText: (text: string) => void
 }
 
 function accessExtensions(readOnly: boolean) {
@@ -141,6 +140,7 @@ interface CodeEditorProps {
   appearance?: 'editor' | 'plain'
   language?: string
   ariaLabel?: string
+  autoFocus?: boolean
   onChange?: (content: string) => void
 }
 
@@ -156,6 +156,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       appearance = 'editor',
       language,
       ariaLabel,
+      autoFocus = false,
       onChange,
     },
     ref,
@@ -181,12 +182,6 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
 
     useImperativeHandle(ref, () => ({
       getContent: () => viewRef.current?.state.doc.toString() ?? initialContent,
-      insertText: (text) => {
-        const view = viewRef.current
-        if (!view || readOnlyRef.current) return
-        view.dispatch(view.state.replaceSelection(text))
-        view.focus()
-      },
     }))
 
     useEffect(() => {
@@ -299,6 +294,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         })
 
         viewRef.current = view
+        if (autoFocus) view.focus()
       }
 
       void setup()
@@ -311,6 +307,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     }, [
       enableLanguageSupport,
       appearance,
+      autoFocus,
       filename,
       isDark,
       lineWrapping,

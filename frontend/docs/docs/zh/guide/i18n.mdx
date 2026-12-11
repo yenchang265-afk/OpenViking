@@ -15,11 +15,14 @@ getI18n().addResourceBundle(
   'openviking-ui',
   {
     file_browser_search_title: 'Search library files',
+    file_browser_preview_workflow_weekly_schedule: 'Every {weekday}',
   },
   true,
   true,
 );
 ```
+
+元件庫詞條統一用單花括號 `{name}` 插入變數，通過 `initI18n` 或 `addResourceBundle` 提供的詞條也使用相同寫法。宿主自己的 i18next 配置保持獨立。
 
 如需修改個別文案，使用元件的 `labels`。已有 `locale` 引數只用於日期、數字等格式和相關佈局。[AgentConnect](../components/agent-connect) 的目錄也跟隨 i18next 的當前語言。
 

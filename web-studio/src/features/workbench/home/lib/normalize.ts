@@ -14,8 +14,6 @@ import type {
 } from '#/features/workbench/home/types/dashboard'
 import type {
   ConsoleContextCommitItem,
-  ConsoleTokenRateItem,
-  ConsoleTokenRatePeak,
   ConsoleTokenSeriesItem,
 } from '@ov-server/api/v1/console'
 
@@ -41,105 +39,6 @@ export function normalizeTokenSeries(
       vlm_output: vlmOutput,
     }
   })
-}
-
-export type NormalizedTokenRate = {
-  averageTotal: number
-  bucketMinutes: number
-  items: Array<Required<ConsoleTokenRateItem>>
-  peak: Required<ConsoleTokenRatePeak> | null
-}
-
-export function normalizeTokenRate(data: unknown): NormalizedTokenRate {
-  const record = asRecord(data)
-  const peak = asRecord(record.peak)
-  const peakTotal = asNumber(peak.total)
-  return {
-    averageTotal: asNumber(record.average_total),
-    bucketMinutes: asNumber(record.bucket_minutes) || 1,
-    items: asArray(record.items).map((raw) => {
-      const item = asRecord(raw)
-      return {
-        bot_input: asNumber(item.bot_input),
-        bot_output: asNumber(item.bot_output),
-        embedding_input: asNumber(item.embedding_input),
-        peak_total: asNumber(item.peak_total),
-        rerank: asNumber(item.rerank),
-        start: asString(item.start),
-        total: asNumber(item.total),
-        vlm_input: asNumber(item.vlm_input),
-        vlm_output: asNumber(item.vlm_output),
-      }
-    }),
-    peak:
-      peakTotal > 0
-        ? {
-            bot_input: asNumber(peak.bot_input),
-            bot_output: asNumber(peak.bot_output),
-            embedding_input: asNumber(peak.embedding_input),
-            minute: asString(peak.minute),
-            rerank: asNumber(peak.rerank),
-            total: peakTotal,
-            vlm_input: asNumber(peak.vlm_input),
-            vlm_output: asNumber(peak.vlm_output),
-          }
-        : null,
-  }
-}
-
-export const MODEL_REQUEST_SOURCES = [
-  'vlm',
-  'embedding',
-  'rerank',
-  'bot',
-] as const
-export type ModelRequestSource = (typeof MODEL_REQUEST_SOURCES)[number]
-type ModelRequestCounts = Record<ModelRequestSource, number>
-
-export type NormalizedModelRequestRate = {
-  averageTotal: number
-  averages: ModelRequestCounts
-  bucketMinutes: number
-  items: Array<
-    ModelRequestCounts & { peak_total: number; start: string; total: number }
-  >
-  peak: (ModelRequestCounts & { minute: string; total: number }) | null
-}
-
-function modelRequestCounts(record: Record<string, unknown>) {
-  return Object.fromEntries(
-    MODEL_REQUEST_SOURCES.map((key) => [key, asNumber(record[key])]),
-  ) as ModelRequestCounts
-}
-
-export function normalizeModelRequestRate(
-  data: unknown,
-): NormalizedModelRequestRate {
-  const record = asRecord(data)
-  const peak = asRecord(record.peak)
-  const peakTotal = asNumber(peak.total)
-  return {
-    averageTotal: asNumber(record.average_total),
-    averages: modelRequestCounts(asRecord(record.averages)),
-    bucketMinutes: asNumber(record.bucket_minutes) || 1,
-    items: asArray(record.items).map((raw) => {
-      const item = asRecord(raw)
-      return {
-        ...modelRequestCounts(item),
-        peak_total: asNumber(item.peak_total),
-        start: asString(item.start),
-        total: asNumber(item.total),
-      }
-    }),
-    peak:
-      peakTotal > 0
-        ? {
-            ...modelRequestCounts(peak),
-            minute: asString(peak.minute),
-            total: peakTotal,
-          }
-        : null,
-  }
 }
 
 function percentile(sortedValues: number[], ratio: number): number {

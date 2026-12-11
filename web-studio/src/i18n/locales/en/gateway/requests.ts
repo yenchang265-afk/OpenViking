@@ -93,18 +93,18 @@ const requests = {
       secret_seal_failed: {
         label: 'Seal failed',
         happened:
-          'Seal secrets is on, but this request could not be sealed: Business Context Platform is older than 0.5.7 or unreachable, or a seal call failed, timed out or would store more than 1,024 new values. The gateway refused it with HTTP 503, so nothing unsealed went to the model.',
+          'Seal secrets is on, but this request could not be sealed: OpenViking is older than 0.5.7 or unreachable, or a seal call failed, timed out or would store more than 1,024 new values. The gateway refused it with HTTP 503, so nothing unsealed went to the model.',
         streamed:
-          'The reply was already streaming when a follow-up model call for Business Context Platform tools could not be sealed: Business Context Platform was unreachable, or a seal call failed, timed out or would store more than 1,024 new values. The stream ended with an error event, and the status is still the one the upstream sent. The follow-up call was not sent to the model.',
+          'The reply was already streaming when a follow-up model call for OpenViking tools could not be sealed: OpenViking was unreachable, or a seal call failed, timed out or would store more than 1,024 new values. The stream ended with an error event, and the status is still the one the upstream sent. The follow-up call was not sent to the model.',
         action:
-          'Upgrade Business Context Platform or restore the connection to it, or send less content in one request; otherwise turn Seal secrets off in the context profile.',
+          'Upgrade OpenViking or restore the connection to it, or send less content in one request; otherwise turn Seal secrets off in the context profile.',
       },
       secret_seal_invalid_request: {
         label: "Can't seal",
         happened:
           'Seal secrets is on, but this request itself cannot be sealed: a text is too large, the body is compressed or cannot be parsed, or its tool calls could not be unsealed (tools on an endpoint the gateway does not understand, legacy functions, or a Responses request with background: true). The gateway refused it with HTTP 400, so nothing unsealed went to the model.',
         streamed:
-          'The reply was already streaming when a follow-up model call for Business Context Platform tools could not be sealed: a text in it, such as a tool result, is too large. The stream ended with an error event, and the status is still the one the upstream sent. The follow-up call was not sent to the model.',
+          'The reply was already streaming when a follow-up model call for OpenViking tools could not be sealed: a text in it, such as a tool result, is too large. The stream ended with an error event, and the status is still the one the upstream sent. The follow-up call was not sent to the model.',
         action:
           'Send less content in one request, as uncompressed valid JSON, with tools on a supported endpoint and without background; otherwise turn Seal secrets off in the context profile.',
       },
@@ -115,7 +115,7 @@ const requests = {
         streamed:
           'The reply was already streaming when its tool calls could not be unsealed, so it ended with an error event instead of the tool calls; the status is still the one the upstream sent.',
         action:
-          'Check that Business Context Platform is reachable, or turn Seal secrets off in the context profile.',
+          'Check that OpenViking is reachable, or turn Seal secrets off in the context profile.',
       },
     },
   },
@@ -141,8 +141,8 @@ const requests = {
       'Input {{input}} · cached {{cached}} · cache write {{cacheWrite}} · output {{output}}',
     noUsage: "The upstream didn't report token usage",
     firstCall: 'First model call',
-    toolCalls_one: 'After Business Context Platform tools ({{count}} call)',
-    toolCalls_other: 'After Business Context Platform tools ({{count}} calls)',
+    toolCalls_one: 'After OpenViking tools ({{count}} call)',
+    toolCalls_other: 'After OpenViking tools ({{count}} calls)',
     cache: 'Prompt cache',
     cacheEligible: 'Long enough to cache (at least {{min}} tokens)',
     cacheIneligible: 'Too short to cache (needs {{min}} tokens)',
@@ -162,12 +162,12 @@ const requests = {
       'Summary kept, but usage is still at or above Compact at ({{reason}})',
     window: 'Window {{number}}, managed by the model',
     windowReset: 'The model started a new window',
-    saving: 'Saving to Business Context Platform',
+    saving: 'Saving to OpenViking',
     savedMessages_one: '{{count}} message written',
     savedMessages_other: '{{count}} messages written',
-    openvikingSession: 'Business Context Platform session',
-    copyOpenvikingSession: 'Copy Business Context Platform session ID',
-    tools: 'Business Context Platform tools',
+    openvikingSession: 'OpenViking session',
+    copyOpenvikingSession: 'Copy OpenViking session ID',
+    tools: 'OpenViking tools',
     toolsSkipped: 'Not offered: {{reason}}',
     toolRounds:
       'Rounds: {{rounds}} · extra model calls: {{calls}} · tokens added: about {{tokens}}',
@@ -181,13 +181,12 @@ const requests = {
   },
   resync: {
     action: 'Resync conversation…',
-    hint: 'Starts a new Business Context Platform session for this conversation; the next finished turn writes the whole history to it. Use it to get a clean copy of the conversation.',
+    hint: 'Starts a new OpenViking session for this conversation; the next finished turn writes the whole history to it. Use it to get a clean copy of the conversation.',
     keyRevoked:
       "The gateway key this conversation used has been revoked, so it can't be resynced.",
-    title:
-      'Start a fresh Business Context Platform session for this conversation?',
+    title: 'Start a fresh OpenViking session for this conversation?',
     description:
-      'The gateway writes the full history to the new session when the next turn of this conversation ends. What was already saved stays in the old session, so Business Context Platform may extract some memories twice.',
+      'The gateway writes the full history to the new session when the next turn of this conversation ends. What was already saved stays in the old session, so OpenViking may extract some memories twice.',
     confirm: 'Resync',
     done: 'The conversation will be saved again when its next turn ends.',
   },

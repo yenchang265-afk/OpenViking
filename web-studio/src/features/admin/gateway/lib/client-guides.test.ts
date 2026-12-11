@@ -180,7 +180,7 @@ it('links the docs in the UI language', () => {
     'https://docs.openviking.ai/en/gateway/03-connect-clients#claude-code',
   )
   // Headings carry the same explicit id in every language.
-  expect(gatewayDocsUrl('cacheHitRate', 'zh-CN')).toBe(
+  expect(gatewayDocsUrl('cacheHitRate', 'zh-TW')).toBe(
     'https://docs.openviking.ai/zh/gateway/12-troubleshooting#the-first-call-cache-hit-rate-dropped',
   )
   expect(gatewayDocsUrl('cacheHitRate')).toBe(
