@@ -4,33 +4,29 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
-  featureEnabled: true,
-  featurePending: false,
-  featureError: false,
   pathname: '/compile',
+  taskMonitoringTab: false,
   provider: 'volcengine',
   ready: true,
+  checking: false,
+  roleLoading: false,
   capability: 'unavailable',
   role: 'admin',
   mode: 'api_key',
   controlKey: 'mock-admin',
 }))
-vi.mock('#/features/connection/hooks/use-studio-feature-toggles', () => ({
-  useStudioFeatureToggles: () => ({
-    isEnabled: () => state.featureEnabled,
-    isPending: state.featurePending,
-    isError: state.featureError,
-  }),
-}))
 vi.mock('@tanstack/react-router', () => ({
-  useRouterState: () => state.pathname,
+  useRouterState: () => ({
+    pathname: state.pathname,
+    taskMonitoringTab: state.taskMonitoringTab,
+  }),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }))
 vi.mock('#/features/connection/hooks/use-app-connection', () => ({
   useAppConnection: () => ({
     connection: { adminApiKey: state.controlKey, apiKey: 'mock-user' },
     connectionRole: state.role,
-    isConnectionRoleLoading: false,
+    isConnectionRoleLoading: state.roleLoading,
     serverMode: state.mode,
     studioMode: state.pathname.startsWith('/admin')
       ? 'management'
@@ -41,7 +37,7 @@ vi.mock('#/features/connection/hooks/use-studio-service', () => ({
   useStudioService: () => ({
     provider: state.provider,
     ready: state.ready,
-    isChecking: false,
+    isChecking: state.checking,
   }),
 }))
 vi.mock('#/features/connection/hooks/use-studio-capabilities', () => ({
@@ -54,15 +50,30 @@ vi.mock('react-i18next', () => ({
 }))
 afterEach(() => {
   cleanup()
-  state.featureEnabled = true
-  state.featurePending = false
-  state.featureError = false
+  state.taskMonitoringTab = false
   state.provider = 'volcengine'
   state.ready = true
+  state.checking = false
+  state.roleLoading = false
   state.mode = 'api_key'
   state.role = 'admin'
   state.controlKey = 'mock-admin'
 })
+
+it.each(['/usage', '/agent-experience/sample'])(
+  'blocks the hosted route %s before mounting its content',
+  (pathname) => {
+    state.pathname = pathname
+    render(
+      <StudioFeatureBoundary>
+        <div>Feature content</div>
+      </StudioFeatureBoundary>,
+    )
+    expect(screen.queryByText('Feature content')).toBeNull()
+    expect(screen.getByText('states.unavailable.title')).toBeTruthy()
+  },
+)
+
 it.each(['user', 'admin'])(
   'blocks Root-only bot management before child effects for %s',
   (role) => {
@@ -236,30 +247,54 @@ it('requires the trusted credential before mounting data pages', () => {
   ).toBeTruthy()
 })
 
-it('blocks disabled features before rendering children even for root', () => {
+it('keeps the tasks tab accessible in dev mode where component monitoring is gated', () => {
   state.provider = 'opensource'
+  state.pathname = '/admin/monitoring'
+  state.mode = 'dev'
   state.role = 'root'
-  state.pathname = '/compile'
-  state.featureEnabled = false
-  render(
+  const content = (
     <StudioFeatureBoundary>
-      <span data-testid="disabled-child" />
+      <span data-testid="monitoring-content" />
+    </StudioFeatureBoundary>
+  )
+  const view = render(content)
+  expect(screen.queryByTestId('monitoring-content')).toBeNull()
+
+  state.taskMonitoringTab = true
+  view.rerender(
+    <StudioFeatureBoundary>
+      <span data-testid="monitoring-content" />
     </StudioFeatureBoundary>,
   )
-  expect(screen.queryByTestId('disabled-child')).toBeNull()
-  expect(screen.getByText('states.featureDisabled.title')).toBeTruthy()
+  expect(screen.getByTestId('monitoring-content')).toBeTruthy()
 })
-it.each(['featurePending', 'featureError'] as const)(
-  'does not mount children while feature policy is %s',
-  (field) => {
+
+it.each(['connection', 'identity'])(
+  'shows a neutral loading state during %s verification, then mounts directory permissions',
+  (stage) => {
+    state.pathname = '/admin/users/permissions'
     state.provider = 'opensource'
-    state.pathname = '/compile'
-    state[field] = true
-    render(
+    state.ready = stage !== 'connection'
+    state.checking = stage === 'connection'
+    state.roleLoading = stage === 'identity'
+    const content = () => (
       <StudioFeatureBoundary>
-        <span data-testid="disabled-child" />
-      </StudioFeatureBoundary>,
+        <span data-testid="permission-page" />
+      </StudioFeatureBoundary>
     )
-    expect(screen.queryByTestId('disabled-child')).toBeNull()
+    const view = render(content())
+    expect(screen.getByRole('status').getAttribute('aria-label')).toBe(
+      'providers.checking',
+    )
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByText('connectionSettings')).toBeNull()
+    expect(screen.queryByTestId('permission-page')).toBeNull()
+
+    state.ready = true
+    state.checking = false
+    state.roleLoading = false
+    view.rerender(content())
+    expect(screen.getByTestId('permission-page')).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
   },
 )

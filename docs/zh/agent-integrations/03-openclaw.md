@@ -37,31 +37,6 @@ openclaw gateway restart
 
 `setup` 嚮導寫入配置並激活外掛。安裝完成後開始對話——OpenClaw 會自動採集和召回上下文。
 
-<details>
-<summary><b>備用方案：通過 <code>ov-install</code> 安裝</b></summary>
-
-當 ClawHub 不可用時：
-
-```bash
-npm install -g openclaw-openviking-setup-helper
-ov-install --base-url https://openviking.example.com
-```
-
-常用引數：
-
-| 引數 | 含義 |
-| --- | --- |
-| `--workdir PATH` | OpenClaw 資料目錄（預設 `~/.openclaw`） |
-| `--plugin-version=VER` | 插件版本：npm 版本、dist-tag 或 Git ref |
-| `--base-url URL` | OpenViking 服務地址 |
-| `--api-key KEY` | OpenViking API Key |
-| `--peer-role ROLE` | 上下文歸屬：`none`、`assistant` 或 `sender` |
-| `--uninstall` | 解除安裝外掛 |
-
-完整引數列表見 [安裝指南](https://github.com/volcengine/OpenViking/blob/main/examples/openclaw-plugin/INSTALL.md)。
-
-</details>
-
 ## 選擇上下文歸屬
 
 `peer_role` 決定對話關聯誰的上下文。peer 用於組織同一已認證 OpenViking 使用者內的上下文，不是不同使用者之間的授權邊界。

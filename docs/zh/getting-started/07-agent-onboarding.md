@@ -30,6 +30,8 @@ Agent 按一份簡短的指南執行。指南以純 Markdown 釋出，任何 Age
 
 1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被你的沙箱攔住，請向我申請批准：
    curl -fsSL https://openviking.ai/install | bash -s -- --yes --lang zh --url https://api.vikingdb.cn-beijing.volces.com/openviking --api-key <API_KEY>
+   Windows 上改為在 PowerShell 中執行：
+   & ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --yes --install-node --lang zh --url https://api.vikingdb.cn-beijing.volces.com/openviking --api-key <API_KEY>
 2. 裝好後讀 OpenViking 的接入引導，按它帶我完成設定。匯入歷史、寫協作規則這類選擇，引導會讓你先問我。docs.openviking.ai 和 docs.openviking.net 是同一個文件站，哪個打得開用哪個：
    https://docs.openviking.ai/agents/zh/onboarding.md
 
@@ -41,6 +43,8 @@ API key 是我在 OpenViking 控制台給自己生成的，安裝器會把它存
 
 1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被你的沙箱攔住，請向我申請批准：
    curl -fsSL https://openviking.ai/install | bash -s -- --yes --lang zh --url https://api.vikingdb.cn-beijing.volces.com/openviking --api-key <API_KEY>
+   Windows 上改為在 PowerShell 中執行：
+   & ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --yes --install-node --lang zh --url https://api.vikingdb.cn-beijing.volces.com/openviking --api-key <API_KEY>
 2. 裝好後讀 OpenViking 的接入引導，按它帶我完成設定。匯入歷史、寫協作規則這類選擇，引導會讓你先問我。docs.openviking.ai 和 docs.openviking.net 是同一個文件站，哪個打得開用哪個：
    https://docs.openviking.ai/agents/zh/onboarding-team.md
 
@@ -49,11 +53,11 @@ API key 是我在 OpenViking 控制台或工作臺拿到的我自己的 key，�
 
 </AgentPrompt>
 
-安裝器會給本機檢測到的所有受支援的 Agent 都裝上外掛，所以你裝過的其他 Agent 也會裝上；每個 Agent 都要各自重啟後，外掛才會在裡面生效。安裝器還會同時安裝 `ov` 命令，Agent 要用它檢查連線、新增檔案。`--lang` 設定安裝器的語言，安裝器最後列印的引導連結也隨之選擇語言。想只裝其中幾個，加上 `--harness` 並用逗號分隔列出，例如 `--harness claude,cli`，詳見[統一安裝器](../agent-integrations/16-capability-reference.md#統一安裝器)。
+在 Windows 上，Agent 會執行第 1 步裡的 PowerShell 命令，其中 `--install-node` 讓安裝器在缺少 Node.js 或版本低於 22 時自動安裝 Node.js 22+；Windows 支援目前是 Beta。安裝器會給本機檢測到的所有受支援的 Agent 都裝上外掛，所以你裝過的其他 Agent 也會裝上；每個 Agent 都要各自重啟後，外掛才會在裡面生效。安裝器還會同時安裝 `ov` 命令，Agent 要用它檢查連線、新增檔案。`--lang` 設定安裝器的語言，安裝器最後列印的引導連結也隨之選擇語言。想只裝其中幾個，加上 `--harness` 並用逗號分隔列出，例如 `--harness claude,cli`，詳見[統一安裝器](../agent-integrations/16-capability-reference.md#統一安裝器)。
 
 **自部署服務。** 把 URL 換成你自己服務的地址。要用 user key，root key 不能讀寫記憶。本地服務沒有開啟鑑權時，傳 `--api-key ''`。
 
-**關於 key。** 安裝器只能通過命令列引數接收 key，所以 key 會出現在這段對話裡，也會留在 Agent 本地的會話記錄和日誌中。指南要求 Agent 不復述 key、不把它寫進任何地方。外掛目前還不會從儲存的對話裡刪除 key，重啟後的第一次儲存會把安裝對話也存進去：個人版在 Codex 上接入中途就信任 hooks，團隊版重啟後回到安裝對話繼續，這兩種情況下這段安裝對話連同 key 都會被儲存到你自己的 OpenViking 帳號裡，記憶提取由服務端的隱私脫敏處理；個人版的 Claude Code 重啟後開新會話、不再回到安裝對話，可以避免。如果你不想把 key 貼進聊天，可以自己在終端執行 `curl -fsSL https://openviking.ai/install | bash`，再把[已經裝好](#已經裝好)一節的提示詞發給 Agent。
+**關於 key。** 安裝器只能通過命令列引數接收 key，所以 key 會出現在這段對話裡，也會留在 Agent 本地的會話記錄和日誌中。指南要求 Agent 不復述 key、不把它寫進任何地方。外掛目前還不會從儲存的對話裡刪除 key，重啟後的第一次儲存會把安裝對話也存進去：個人版在 Codex 上接入中途就信任 hooks，團隊版重啟後回到安裝對話繼續，這兩種情況下這段安裝對話連同 key 都會被儲存到你自己的 OpenViking 帳號裡，記憶提取由服務端的隱私脫敏處理；個人版的 Claude Code 重啟後開新會話、不再回到安裝對話，可以避免。如果你不想把 key 貼進聊天，可以自己在終端執行 `curl -fsSL https://openviking.ai/install | bash`（Windows 上在 PowerShell 中執行 `irm https://openviking.ai/install.ps1 | iex`），再把[已經裝好](#已經裝好)一節的提示詞發給 Agent。
 
 ## 已經裝好
 

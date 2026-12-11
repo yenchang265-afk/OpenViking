@@ -6,13 +6,15 @@
 
 ### abstract()
 
-讀取 L0 摘要，不包括 OKF 檔案頭。目錄摘要的預設字元上限為 256；字元數不等於 token 數。
+讀取目標物件的摘要：目錄返回 `.abstract.md` 中的 L0 摘要，不包括 OKF 檔案頭；檔案返回向量庫 L2 記錄中已儲存的 `abstract`，不讀取正文或現場生成摘要。目錄摘要的預設字元上限為 256；字元數不等於 token 數。
+
+檔案 URI 返回檔案自身的摘要，不再回退到父目錄。已索引檔案的摘要為空或未設定時返回空字串；檔案不存在或沒有 L2 索引記錄時返回 `NOT_FOUND`。檔案摘要可能滯後於當前正文。
 
 **引數**
 
 | 引數 | 型別 | 必填 | 預設值 | 說明 |
 |------|------|------|--------|------|
-| uri | str | 是 | - | Viking URI（必須是目錄） |
+| uri | str | 是 | - | 檔案或目錄的 Viking URI |
 
 
 **Python SDK**
@@ -55,6 +57,7 @@ curl -X GET "http://localhost:1933/api/v1/content/abstract?uri=viking://resource
 
 ```bash
 ov abstract viking://resources/docs/
+ov abstract viking://resources/docs/report.md
 ```
 
 
@@ -144,6 +147,7 @@ ov overview viking://resources/docs/
 | uri | str | 是 | - | Viking URI（如 `viking://resources/docs/api.md`）或 32 字元十六進位制向量記錄 `id`（由 `stat()` 返回） |
 | offset | int | 否 | 0 | 起始行號（0 開始） |
 | limit | int | 否 | -1 | 讀取的行數，`-1` 表示讀到結尾 |
+| with_meta | bool | 否 | false | 讀取包含 `timestamp_version` 的儲存元資訊；Python 用 `with_meta`，TypeScript 用 `withMeta`，Go 用 `ReadMeta()`，CLI 用 `--with-meta` |
 | raw | bool | 否 | false | 跳過預設脫敏和 MEMORY_FIELDS 過濾，並按 Privacy 配置還原 Skill、Session 佔位符；即時上下文節點只返回已儲存的定義，不執行工具。Python 中使用 `client.read_raw(uri)`。 |
 
 **說明**
@@ -194,6 +198,8 @@ curl -X GET "http://localhost:1933/api/v1/content/read?uri=viking://resources/do
 
 ```bash
 ov read viking://resources/docs/api.md
+ov read viking://resources/docs/api.md --with-meta -o json
+ov write viking://resources/docs/api.md --content "Updated." --expected-timestamp-version 1796601600123
 ```
 
 
@@ -205,6 +211,10 @@ ov read viking://resources/docs/api.md
   "result": "# API Documentation\n\nFull content of the file..."
 }
 ```
+
+HTTP 返回新增 `meta`（預設 `null`）；`with_meta=true` 時先繞過快取 stat，再讀取正文，返回 `{"timestamp_version":1796601600123}`。普通讀取不增加版本 stat；按行擷取和 Privacy 投影保留版本，即時 MCP 輸出或版本不可用時為 `null`。
+Python/TypeScript 的 `read()` 預設仍返回字串；`with_meta=True` / `withMeta: true` 返回 `{content, meta}`，版本分別為 `meta["timestamp_version"]` / `meta.timestampVersion`。Go 使用 `ReadMeta()` 的 `Meta.TimestampVersion`。
+版本由底層修改時間派生為 Unix 毫秒整數，`modTime` 不變。S3 保留秒級精度；讀取不鎖定寫入，版本不是唯一修訂號，後設資料和正文也不是原子快照。需要位元組一致性時可在批次寫入中同時使用 `expected_sha256`。
 
 ---
 
@@ -226,11 +236,15 @@ ov read viking://resources/docs/api.md
 | tags | string[] | 否 | 未設定 | 寫入檔案的顯式檢索標籤，例如 `["team=search", "env=prod"]` |
 | tag_mode | string | 否 | `replace` | 標籤更新方式：`replace` 覆蓋、`append` 按 key 合併、`clear` 清空已有標籤且不要求傳 `tags` |
 | resolve_conflicts | bool | 否 | false | 解決衝突 |
+| expected_timestamp_version | integer | 否 | None | 寫入前要求版本匹配帶版本讀取返回的時間戳版本 |
 
 **說明**
 
+- `expected_timestamp_version` 在寫鎖內通過繞過快取的後端 stat 校驗。版本變化或檔案目標缺失時返回 `CONFLICT`（HTTP 409），不會寫正文、快照或索引任務。不傳或 `null` 時保持原有邏輯；`0` 是有效版本。空字串、數字字串、布林值、浮點數和負數均會被拒絕。
+- 時間戳 CAS 失敗的 `details` 包含 `conflict_type="timestamp_version_mismatch"`、`expected_timestamp_version` 和 `actual_timestamp_version`（目標缺失或版本不可用時為 null）。批次返回的 `conflicts` 也保留這些資訊。
+- CacheFS 查詢元資訊在 `v2` 快取名稱空間中保留毫秒精度。滾動升級期間，舊寫入節點只會使 `v1` 快取失效，因此應繞過查詢快取，直到所有寫入節點均使用 `v2`。配置了 TTL 的舊快取會過期；無過期時間的舊快取及舊索引需要在升級完成後單獨清理。
 - 已安裝 Skill 的檔案通過 Skill 專用介面修改，包括包內 `resources/` 和 `memories/` 目錄下的檔案。此規則適用於 `wait` 和 `defer_processing` 的全部組合。
-- `replace`、`append` 和作為相容別名的 `create` 都會在目標缺失時建立檔案；`append` 會以傳入內容作為新檔案的初始內容，其他情況下 `create` 與 `replace` 完全相同。目錄始終會被拒絕。
+- `replace`、`append` 和作為相容別名的 `create` 都會在目標缺失時建立檔案；`append` 會以傳入內容作為新檔案的初始內容，其他情況下 `create` 與 `replace` 完全相同。目錄目標在比較時間戳版本之前返回 `INVALID_ARGUMENT`（HTTP 400）。
 - 使用任意模式建立缺失檔案時，都只允許以下文本類副檔名：`.md`、`.txt`、`.json`、`.yaml`、`.yml`、`.toml`、`.py`、`.js`、`.ts`。所有寫入模式都會自動建立父目錄。
 - 已存在的 `.abstract.md` / `.overview.md` 可以修改正文，但不能通過公共 API 建立；只提交正文時會保留現有 OKF metadata，提交完整 OKF 時 metadata 必須與存量值一致。未知 metadata 欄位會靜默丟棄。sidecar 正文寫入只重建該目錄實際存在的 L0/L1 向量，不觸發語義重新生成。
 - 只有 `wait=false` 且 `defer_processing=false` 時，單檔案寫入才會登記檔案寫入任務。介面儲存正文後返回任務編號 `task_id`。
@@ -360,7 +374,8 @@ ov write viking://resources/docs/api.md \
 | `content_base64` | string | 條件必填 | Base64 編碼的位元組；Memory 目標不支援 |
 | `mode` | string | 否 | `replace`（預設）、`append`、`create` 或 `upsert` |
 | `expected_sha256` | string | 否 | 要求已有檔案位元組匹配指定的小寫 SHA-256 digest |
-| `if_absent` | boolean | 否 | 僅在目標不存在時建立；不能與 `expected_sha256` 或 `append` 同時使用 |
+| `expected_timestamp_version` | integer | 否 | 在批次鎖內、任何寫入之前校驗檔案時間戳版本；不傳或 `null` 時不校驗，否則必須為非負整數 |
+| `if_absent` | boolean | 否 | 僅在目標不存在時建立；不能與 `expected_sha256`、`expected_timestamp_version` 或 `append` 同時使用 |
 | `resolve_conflicts` | boolean | 否 | 將這次替換標記為對已有 Resource Markdown 的人工衝突解決 |
 | `tags` | string[] | 否 | - | 該檔案的顯式檢索標籤 |
 | `tag_mode` | string | 否 | `replace` | 該檔案標籤寫入方式：`replace`、`append` 或 `clear` |
@@ -375,6 +390,8 @@ ov write viking://resources/docs/api.md \
 - `processing_mode` 對整個 batch 生效，不能在不同 operation 中混用語義模式；`vectors_only` 不重新整理父目錄語義，只維護變化檔案的向量。
 - `tags`、`tag_mode` 與 `acl` 按 operation 生效；tags 會隨該檔案首次向量 upsert 寫入，`clear` 不要求傳 `tags` 並會忽略同時傳入的標籤值。
 - `expected_sha256` 和 `if_absent` 會在整批目標鎖持有期間校驗。設定 `skip_conflicts=true` 後，校驗失敗的目標會進入 `conflicts` 且不會被覆蓋；許可權、傳輸和實際寫入失敗仍然報錯。
+- `expected_timestamp_version` 使用相同的衝突處理方式，整批校驗完成後才開始寫入；可與 `expected_sha256` 合用，要求兩項校驗都通過。
+- 目錄目標在比較時間戳版本之前識別：預設返回 `INVALID_ARGUMENT`；設定 `skip_conflicts=true` 後記錄目錄衝突並跳過該 operation。
 - `resolve_conflicts=true` 會比較新舊 Markdown、保留衝突歷史，並更新 `has_conflict` 與 `conflict_num` 標籤。它對 `replace` 及其相容別名 `create` 生效，只接受文本正文，且不能與 `defer_processing` 同時使用；目標不存在、不是 Resource Markdown，或 mode 為 `append` / `upsert` 時仍按普通寫入處理。
 - 整批先獲取所有目標檔案的精確鎖，再校驗並寫入。同一目錄下不同檔案的寫入可以並行，同一檔案的寫入以及父目錄刪除、移動仍會衝突。檔案鎖保護批次寫入及其關聯的處理，目錄重新整理另行執行。
 - 批次寫入按直接父目錄安排獨立重新整理。同一批對同一父目錄的變更合計一次提交。父目錄重新整理沿用 `write()` 的規則。

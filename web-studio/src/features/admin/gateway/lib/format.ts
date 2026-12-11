@@ -10,7 +10,7 @@ const RELATIVE_STEPS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', Number.POSITIVE_INFINITY],
 ]
 
-/** "3 minutes ago" / "3 分钟前" for an epoch-seconds timestamp. */
+/** "3 minutes ago" / "3 分鐘前" for an epoch-seconds timestamp. */
 export function formatRelativeTime(
   epochSeconds: number,
   locale?: string,
@@ -65,7 +65,7 @@ export function formatCost(
   return currency ? `${value} ${currency}` : value
 }
 
-/** Compact count for token totals: "1.2K", "3.4M" / "1.2万". */
+/** Compact count for token totals: "1.2K", "3.4M" / "1.2萬". */
 export function formatCompact(value: number, locale?: string): string {
   return new Intl.NumberFormat(locale, {
     notation: 'compact',

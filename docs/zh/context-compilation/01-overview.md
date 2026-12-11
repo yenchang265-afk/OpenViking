@@ -31,7 +31,7 @@ ov compile --compile-name research-summary
 
 ## 複用持久編譯配置
 
-建立必須提供 `compile_name` 並原樣返回，準備並標記輸出目錄，但不執行 Compile。每次執行返回新的 `cmp_...` 任務 ID；首次為完整編譯，後續成功執行推進手動和定時共享的基線。定時計劃通過 `/api/v1/compile/create` 的 `args` 配置。相同輸出目錄的多個配置獨立存在。普通檔案移動或刪除不修改持久配置。
+建立必須提供 `compile_name`，空格會轉換為下劃線並返回規範化後的名稱，準備並標記輸出目錄，但不執行 Compile。每次執行返回新的 `cmp_...` 任務 ID；首次為完整編譯，後續成功執行推進手動和定時共享的基線。定時計劃通過 `/api/v1/compile/create` 的 `args` 配置。相同輸出目錄的多個配置獨立存在。普通檔案移動或刪除不修改持久配置。
 
 ## 使用 Web Studio
 

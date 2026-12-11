@@ -14,7 +14,7 @@ vi.mock('#/features/workbench/sessions/lib/use-session-titles', () => ({
       id === 'custom'
         ? 'My title'
         : id === 'filesystem-draft'
-          ? '新建文件系统会话'
+          ? '新建檔案系統會話'
           : id,
     setTitle: mocks.save,
   }),

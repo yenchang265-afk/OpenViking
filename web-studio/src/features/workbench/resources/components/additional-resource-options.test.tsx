@@ -16,6 +16,7 @@ const defaults: AdditionalResourceOptionsValue = {
   tagMode: 'replace',
   sourceName: '',
   tags: '',
+  timeout: '',
   wait: false,
 }
 

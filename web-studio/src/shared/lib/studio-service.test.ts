@@ -4,7 +4,6 @@ import {
   classifyCapabilityError,
   classifyCapabilityResponse,
   featureForPath,
-  isStudioToggleEnabled,
   identifyServiceProvider,
   isStudioFeatureVisible,
   resolveConfiguredServiceProvider,
@@ -113,7 +112,7 @@ describe('service and permission boundaries', () => {
 })
 
 describe('hosted feature visibility', () => {
-  const monitoring = featureForPath('/monitoring')!
+  const monitoring = featureForPath('/watches')!
   it.each([undefined, 'unknown', 'unavailable', 'forbidden'] as const)(
     'hides an extension while its capability is %s',
     (state) => {
@@ -209,36 +208,4 @@ describe('capability response contracts', () => {
       )
     },
   )
-})
-
-describe('isStudioToggleEnabled', () => {
-  it('treats unset switches as enabled', () => {
-    expect(isStudioToggleEnabled(undefined, 'watches')).toBe(true)
-    expect(isStudioToggleEnabled({}, 'remoteResources')).toBe(true)
-  })
-
-  it('honours an explicit off', () => {
-    expect(isStudioToggleEnabled({ compile: false }, 'compile')).toBe(false)
-  })
-
-  it('turns scheduled sync off with remote resources', () => {
-    expect(
-      isStudioToggleEnabled(
-        { remoteResources: false, watches: true },
-        'watches',
-      ),
-    ).toBe(false)
-    expect(
-      isStudioToggleEnabled(
-        { remoteResources: true, watches: true },
-        'watches',
-      ),
-    ).toBe(true)
-    expect(
-      isStudioToggleEnabled(
-        { remoteResources: true, watches: false },
-        'watches',
-      ),
-    ).toBe(false)
-  })
 })

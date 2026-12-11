@@ -1,12 +1,12 @@
 const upstreams = {
   import: {
-    action: 'Import from Business Context Platform',
-    useSettings: "Use Business Context Platform's model settings",
+    action: 'Import from OpenViking',
+    useSettings: "Use OpenViking's model settings",
     hint: "Uses the server's VLM settings",
     running: 'Importing…',
     summary_one: 'Imported or updated {{count}} upstream.',
     summary_other: 'Imported or updated {{count}} upstreams.',
-    nothing: "Business Context Platform's model settings have nothing to import.",
+    nothing: "OpenViking's model settings have nothing to import.",
     needsConfirmation:
       'These Coding Plan upstreams stay blocked until you confirm the plan allows use through the gateway:',
     skipped_one: '{{count}} credential was not imported:',
@@ -14,7 +14,7 @@ const upstreams = {
     confirm: 'Review',
     dismiss: 'Dismiss',
     repeat:
-      "Importing again updates addresses and credentials from Business Context Platform's settings without creating duplicates. Your changes to the enabled state, position and models are kept.",
+      "Importing again updates addresses and credentials from OpenViking's settings without creating duplicates. Your changes to the enabled state, position and models are kept.",
     reasons: {
       invalid_configuration:
         'The model configuration is invalid. Check the server settings and import again.',
@@ -250,7 +250,7 @@ const upstreams = {
         'Limits the protocols below to the ones this provider offers. For a provider not listed here, or a compatible proxy such as LiteLLM, choose Generic.',
       hints: {
         deepseek:
-          'With tools present, DeepSeek needs the reasoning of every earlier reply. The gateway restores what clients drop, so Business Context Platform tools work; if you turn that off below, they are only offered when a request turns thinking off.',
+          'With tools present, DeepSeek needs the reasoning of every earlier reply. The gateway restores what clients drop, so OpenViking tools work; if you turn that off below, they are only offered when a request turns thinking off.',
         ark: 'For Chat and Responses use https://ark.cn-beijing.volces.com/api/v3; for Anthropic use https://ark.cn-beijing.volces.com/api/compatible. Coding Plan paths are /api/coding/v3 and /api/coding respectively. The gateway keeps each conversation’s prompt_cache_key stable for cache hits.',
         byteplus:
           'For Chat and Responses use https://ark.ap-southeast.bytepluses.com/api/v3; for Anthropic use https://ark.ap-southeast.bytepluses.com/api/compatible. Coding Plan paths are /api/coding/v3 and /api/coding respectively. The gateway keeps each conversation’s prompt_cache_key stable for cache hits.',
@@ -356,9 +356,9 @@ const upstreams = {
         'Before a reply starts, try the next matching upstream on connection failures, HTTP 429, 5xx, 402, or a 403 caused by an overdue account or invalid subscription. Timeouts do not trigger failover. Targets must have a stored key; upstreams using passthrough authentication cannot be targets.',
     },
     gatewayTools: {
-      label: 'Allow Business Context Platform tools',
+      label: 'Allow OpenViking tools',
       description:
-        'Context profiles with Business Context Platform tools can offer them through this upstream. Turning this off also stops them in ongoing conversations.',
+        'Context profiles with OpenViking tools can offer them through this upstream. Turning this off also stops them in ongoing conversations.',
     },
     replayReasoning: {
       label: 'Restore reasoning the client drops',

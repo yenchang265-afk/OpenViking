@@ -89,7 +89,7 @@ examples/agent-hook-plugin/
   hosts/index.mjs              loadHost(id)：按需匯入 hosts/<id>/host.mjs
   hosts/<host>/                host.mjs、decode.mjs、註冊檔案、fixtures/、宿主獨有的部分
 
-examples/memory-plugin-shared/ 安裝器（install.sh）、sync.mjs、釋出工具及其測試
+examples/memory-plugin-shared/ 安裝器（installer/，由 install.sh 和 install.ps1 執行）、sync.mjs、釋出工具及其測試
 ```
 
 宿主目錄：`claude-code`、`codex`、`cursor`、`trae`（同時服務 `trae-cn`）、`antigravity`、`zcode`、`kimicode`、`codebuddy`、`qoder`、`copilot`。Claude Code 目錄還包含 statusline 狀態、壓縮器、doctor、seal 和 skill-experience 程式碼；Codex 目錄包含壓縮器、usage 和 doctor 程式碼。
@@ -245,7 +245,7 @@ node examples/memory-plugin-shared/sync.mjs
 
 ### 8.2 安裝與解除安裝的行為要求
 
-複用 [`install.sh`](https://github.com/volcengine/OpenViking/blob/main/examples/memory-plugin-shared/install.sh)。JSON/JSONC 合併邏輯放在 [`lib/install/`](https://github.com/volcengine/OpenViking/tree/main/examples/memory-plugin-shared/lib/install/)。安裝器應當：
+複用 [`installer/`](https://github.com/volcengine/OpenViking/tree/main/examples/memory-plugin-shared/installer/) 裡的 Node.js 安裝器，`install.sh`（macOS、Linux）和 `install.ps1`（Windows）都執行它：新增 Agent 就是在 `installer/hosts/` 下加一個模組。JSON/JSONC 合併邏輯放在 [`lib/install/`](https://github.com/volcengine/OpenViking/tree/main/examples/memory-plugin-shared/lib/install/)。安裝器應當：
 
 1. 在修改使用者配置前解析、校驗並準備好所需檔案。無效 JSON/JSONC 必須報錯並保留原檔案。
 2. 冪等，不產生重複的 hook/MCP 條目。保留其他外掛、使用者設定和有意義的註釋。

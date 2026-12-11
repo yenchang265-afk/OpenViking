@@ -2,6 +2,8 @@
 
 VikingBot 是 OpenViking 內建的多渠道 AI Agent。它可以在命令列中直接使用，也可以作為長期執行的 Gateway 接入 Slack、Telegram 等平臺；連線 OpenViking 後，還能使用資源檢索、使用者記憶、經驗記憶和會話沉澱能力。
 
+VikingBot 的设计借鉴了 [nanobot](https://github.com/HKUDS/nanobot)。
+
 ## 主要能力
 
 - **多入口對話**：支援 `vikingbot chat`、`ov chat`、HTTP API 和多個聊天平臺。

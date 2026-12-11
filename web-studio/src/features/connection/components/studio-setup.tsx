@@ -1,86 +1,100 @@
+import brandLockup from '#/assets/onboarding/brand.svg'
+import serverIcon from '#/assets/onboarding/server.svg'
+import eyeIcon from '#/assets/onboarding/eye.svg'
+import arrowRightIcon from '#/assets/onboarding/arrow-right.svg'
+import teamIllustration from '#/assets/onboarding-team.png'
+import volcengineMark from '#/assets/volcengine-mark.png'
+import './studio-setup.css'
 import { ErrorMessage } from '#/shared/components/error-message'
 import { SetupIdentityDirectory } from '#/features/connection/components/setup-identity-directory'
+import { StudioUiVersionSwitch } from '#/features/connection/components/studio-ui-version-switch'
+import type { ConnectionDraft } from '#/features/connection/lib/connection-runtime'
 import { readCredentialStorage } from '#/features/connection/lib/credential-storage'
 import {
+  fetchConnectionHealth,
+  isUsableServerHealth,
+  resolveServerAuthMode,
+} from '#/features/connection/lib/health'
+import {
+  CLOUD_SETUP_URL,
   StudioSetupError,
   StudioSetupRequestError,
   completeStudioSetup,
-  currentServerUrl,
   savedSetupConnections,
   studioSetupDestination,
   verifyStudioSetup,
 } from '#/features/connection/lib/onboarding'
-import { isValidConnectionUrl } from '#/features/connection/lib/profiles'
-import type { ConnectionDraft } from '#/features/connection/lib/types'
-import { PLAIN_INPUT_PROPS } from '#/shared/lib/form-input'
-import { Button } from '#/shared/ui/button'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/shared/ui/card'
+  connectionProfileFingerprint,
+  isValidConnectionUrl,
+} from '#/features/connection/lib/profiles'
+import { setUserLanguage } from '#/i18n/core'
+import { PLAIN_INPUT_PROPS } from '#/shared/lib/form-input'
+import type { ServerAuthMode } from '#/shared/types/auth'
+import { Button } from '#/shared/ui/button'
 import { Input } from '#/shared/ui/input'
-import { ChevronDownIcon, Loader2Icon } from 'lucide-react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#/shared/ui/select'
+import {
+  ChevronDownIcon,
+  EyeOffIcon,
+  Loader2Icon,
+  ServerIcon,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-const ADVANCED_FIELDS = ['adminApiKey', 'accountId', 'userId'] as const
+const LANGUAGES = [
+  ['zh-TW', '繁體中文'],
+  ['en', 'English'],
+] as const
+const PROVIDERS = [
+  ['opensource', ServerIcon],
+  ['volcengine', ServerIcon],
+] as const
+const ADVANCED_FIELDS = ['accountId', 'userId'] as const
+const NEW_CONNECTION = 'new'
 type SavedConnection = ReturnType<typeof savedSetupConnections>[number]
 
-function normalizedAddress(baseUrl: string): string {
-  try {
-    return new URL(baseUrl).href.replace(/\/+$/, '')
-  } catch {
-    return baseUrl
-  }
+function withoutCredentials(connection: ConnectionDraft): ConnectionDraft {
+  return { ...connection, apiKey: '', adminApiKey: '' }
 }
 
-function savedOpenSourceConnections(): SavedConnection[] {
-  let activeId: string | undefined
-  try {
-    activeId = JSON.parse(
-      readCredentialStorage('ov_console_connection_profiles') || '{}',
-    ).activeId as string | undefined
-  } catch {
-    activeId = undefined
-  }
-  return savedSetupConnections()
-    .filter((profile) => profile.connection.serviceSelection === 'opensource')
-    .sort((a, b) => (a.id === activeId ? -1 : b.id === activeId ? 1 : 0))
+function savedConnectionLabel(
+  profile: SavedConnection,
+  profiles: SavedConnection[],
+  providerLabel: string,
+): string {
+  const domain = new URL(profile.connection.baseUrl).host
+  const title = `${providerLabel} · ${domain}`
+  const sameLabel = profiles.filter(
+    (candidate) => new URL(candidate.connection.baseUrl).host === domain,
+  )
+  if (sameLabel.length < 2) return title
+  return `${title} (${sameLabel.findIndex((candidate) => candidate.id === profile.id) + 1})`
 }
 
-function initialDraft(profile: SavedConnection | undefined): ConnectionDraft {
-  if (profile) return { ...profile.connection, apiKey: '', adminApiKey: '' }
+function newConnectionDraft(
+  provider: (typeof PROVIDERS)[number][0],
+): ConnectionDraft {
   return {
-    serviceSelection: 'opensource',
-    baseUrl: currentServerUrl(),
+    serviceSelection: provider,
+    baseUrl:
+      provider === 'volcengine'
+        ? CLOUD_SETUP_URL
+        : window.location.pathname.startsWith('/studio')
+          ? window.location.origin
+          : '',
     apiKey: '',
     adminApiKey: '',
     accountId: 'default',
     userId: 'default',
   }
-}
-
-/**
- * The saved profile to update with a verified connection. A profile is only
- * reused when the new connection carries every key it already holds, since
- * completing setup replaces the stored connection wholesale.
- */
-function matchingProfileId(
-  connection: ConnectionDraft,
-  profiles: SavedConnection[],
-): string | undefined {
-  const address = normalizedAddress(connection.baseUrl)
-  return profiles.find(
-    (profile) =>
-      normalizedAddress(profile.connection.baseUrl) === address &&
-      profile.connection.accountId === connection.accountId &&
-      profile.connection.userId === connection.userId &&
-      (!profile.connection.apiKey || Boolean(connection.apiKey)) &&
-      (!profile.connection.adminApiKey || Boolean(connection.adminApiKey)),
-  )?.id
 }
 
 export function StudioSetup({
@@ -92,30 +106,176 @@ export function StudioSetup({
   onCancel?: () => void
   canReturnToWorkspace?: boolean
 }) {
-  const { t } = useTranslation(['onboarding', 'studio', 'settings'])
-  const [savedConnections] = useState(savedOpenSourceConnections)
-  const [draft, setDraft] = useState<ConnectionDraft>(() =>
-    initialDraft(savedConnections.at(0)),
-  )
+  const { t, i18n } = useTranslation(['onboarding', 'studio', 'settings'])
+  const [showKey, setShowKey] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [controlVerified, setControlVerified] = useState(false)
   const [directoryOpen, setDirectoryOpen] = useState(false)
   const [selectedDirectoryIdentity, setSelectedDirectoryIdentity] =
     useState(false)
+  const [activeProfileId] = useState(() => {
+    try {
+      return JSON.parse(
+        readCredentialStorage('ov_console_connection_profiles') || '{}',
+      ).activeId as string | undefined
+    } catch {
+      return undefined
+    }
+  })
+  const [savedConnections] = useState(() => {
+    const profiles = savedSetupConnections()
+    if (
+      import.meta.env.DEV &&
+      profiles.length > 0 &&
+      !profiles.some(
+        (profile) => profile.connection.serviceSelection === 'opensource',
+      ) &&
+      ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ) {
+      profiles.push({
+        id: 'local-openviking',
+        name: 'local-openviking',
+        connection: {
+          ...newConnectionDraft('opensource'),
+          baseUrl: 'http://127.0.0.1:1933',
+        },
+      })
+    }
+    const seen = new Set<string>()
+    return profiles
+      .sort((a, b) =>
+        a.id === activeProfileId ? -1 : b.id === activeProfileId ? 1 : 0,
+      )
+      .filter((profile) => {
+        const connection = profile.connection
+        const address = new URL(connection.baseUrl).href.replace(/\/+$/, '')
+        const identity = JSON.stringify([connection.serviceSelection, address])
+        if (seen.has(identity)) return false
+        seen.add(identity)
+        return true
+      })
+  })
+  const initialProfile = savedConnections.at(0)
+  const [selectedConnectionId, setSelectedConnectionId] = useState(() =>
+    initialProfile?.connection.serviceSelection === 'opensource'
+      ? initialProfile.id
+      : NEW_CONNECTION,
+  )
+  const [draft, setDraft] = useState<ConnectionDraft>(() => {
+    if (initialProfile) {
+      return withoutCredentials(initialProfile.connection)
+    }
+    return newConnectionDraft('opensource')
+  })
+  const [detectedMode, setDetectedMode] = useState<ServerAuthMode | null>(null)
+  const newDraftsRef = useRef<
+    Partial<Record<(typeof PROVIDERS)[number][0], ConnectionDraft>>
+  >({})
+  const providerSelectionsRef = useRef<
+    Partial<Record<(typeof PROVIDERS)[number][0], string>>
+  >({})
   const [verified, setVerified] = useState<ConnectionDraft | null>(null)
+  const providerConnections = savedConnections
+    .map((profile) =>
+      profile.id === 'local-openviking'
+        ? { ...profile, name: t('studio:localConnection') }
+        : profile,
+    )
+    .filter(
+      (profile) =>
+        profile.connection.serviceSelection === draft.serviceSelection,
+    )
+  const selectedProfile = providerConnections.find(
+    (profile) => profile.id === selectedConnectionId,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | Error>('')
   const connectionRevisionRef = useRef(0)
+  const verifiedSelectionRef = useRef<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
+  const urlInputRef = useRef<HTMLInputElement>(null)
+  const focusKeyOnProviderSwitchRef = useRef(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const validUrl = isValidConnectionUrl(draft.baseUrl)
   useEffect(() => {
-    headingRef.current?.focus()
+    if (urlInputRef.current) urlInputRef.current.focus()
+    else headingRef.current?.focus()
     return () => abortRef.current?.abort()
   }, [])
+  useEffect(() => {
+    if (
+      draft.serviceSelection === 'volcengine' &&
+      focusKeyOnProviderSwitchRef.current
+    ) {
+      keyInputRef.current?.focus()
+    }
+    focusKeyOnProviderSwitchRef.current = false
+  }, [draft.serviceSelection])
+  useEffect(() => {
+    if (
+      draft.serviceSelection !== 'opensource' ||
+      !isValidConnectionUrl(draft.baseUrl)
+    ) {
+      setDetectedMode(null)
+      return
+    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void fetchConnectionHealth(
+        {
+          ...draft,
+          apiKey: '',
+          adminApiKey: '',
+          authMode: undefined,
+        },
+        controller.signal,
+        'data',
+      )
+        .then((health) => {
+          if (!controller.signal.aborted && isUsableServerHealth(health)) {
+            setDetectedMode(resolveServerAuthMode(health))
+          }
+        })
+        .catch(() => {
+          /* Ignore unreachable/in-progress addresses during passive discovery. */
+        })
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [draft.serviceSelection, draft.baseUrl])
+  const effectiveMode: ServerAuthMode | null =
+    draft.serviceSelection === 'opensource'
+      ? (detectedMode ?? draft.authMode ?? null)
+      : null
+  const unsupportedModeKey =
+    effectiveMode === 'ldap'
+      ? 'unsupportedLdapMode'
+      : effectiveMode === 'oidc'
+        ? 'unsupportedOidcMode'
+        : null
+  const isUnsupportedMode = Boolean(unsupportedModeKey)
+  const isTrustedControlActive =
+    controlVerified && effectiveMode === 'trusted' && Boolean(draft.adminApiKey)
+  const connectDescriptionKey =
+    effectiveMode === 'dev'
+      ? 'connectDescriptionDev'
+      : effectiveMode === 'trusted'
+        ? 'connectDescriptionTrusted'
+        : 'connectDescription'
+  const language = (i18n.resolvedLanguage ?? i18n.language).startsWith('zh')
+    ? 'zh-TW'
+    : 'en'
   function update(next: Partial<ConnectionDraft>) {
-    if ('baseUrl' in next || 'adminApiKey' in next) setControlVerified(false)
+    if ('baseUrl' in next || 'adminApiKey' in next) {
+      setControlVerified(false)
+      setDirectoryOpen(false)
+    }
+    if ('baseUrl' in next) {
+      setDetectedMode(null)
+      next = { ...next, authMode: undefined }
+    }
     if (
       'baseUrl' in next ||
       'adminApiKey' in next ||
@@ -124,23 +284,103 @@ export function StudioSetup({
     )
       setSelectedDirectoryIdentity(false)
     connectionRevisionRef.current += 1
+    verifiedSelectionRef.current = null
     setDraft((value) => ({ ...value, ...next }))
     setVerified(null)
     setError('')
+  }
+  function selectConnection(id: string) {
+    if (busy || id === selectedConnectionId) return
+    connectionRevisionRef.current += 1
+    verifiedSelectionRef.current = null
+    const provider =
+      draft.serviceSelection === 'volcengine' ? 'volcengine' : 'opensource'
+    if (selectedConnectionId === NEW_CONNECTION)
+      newDraftsRef.current[provider] = draft
+    setControlVerified(false)
+    setDirectoryOpen(false)
+    setSelectedDirectoryIdentity(false)
+    setSelectedConnectionId(id)
+    providerSelectionsRef.current[provider] = id
+    const nextConnection =
+      id === NEW_CONNECTION
+        ? (newDraftsRef.current[provider] ?? newConnectionDraft(provider))
+        : withoutCredentials(
+            providerConnections.find((profile) => profile.id === id)!
+              .connection,
+          )
+    setDraft(nextConnection)
+    setDetectedMode(null)
+    setVerified(null)
+    setError('')
+  }
+  function switchProvider(provider: (typeof PROVIDERS)[number][0]) {
+    if (busy) return
+    const current =
+      draft.serviceSelection === 'volcengine' ? 'volcengine' : 'opensource'
+    if (provider === current) return
+    focusKeyOnProviderSwitchRef.current = provider === 'volcengine'
+    connectionRevisionRef.current += 1
+    verifiedSelectionRef.current = null
+    providerSelectionsRef.current[current] = selectedConnectionId
+    if (selectedConnectionId === NEW_CONNECTION)
+      newDraftsRef.current[current] = draft
+    const nextId =
+      provider === 'volcengine'
+        ? NEW_CONNECTION
+        : (providerSelectionsRef.current[provider] ??
+          savedConnections.find(
+            (profile) => profile.connection.serviceSelection === provider,
+          )?.id ??
+          NEW_CONNECTION)
+    setControlVerified(false)
+    setDirectoryOpen(false)
+    setSelectedDirectoryIdentity(false)
+    setSelectedConnectionId(nextId)
+    const savedHostedConnection = savedConnections.find(
+      (profile) => profile.connection.serviceSelection === 'volcengine',
+    )?.connection
+    const nextDraft =
+      nextId === NEW_CONNECTION
+        ? (newDraftsRef.current[provider] ??
+          (provider === 'volcengine' && savedHostedConnection
+            ? withoutCredentials(savedHostedConnection)
+            : newConnectionDraft(provider)))
+        : withoutCredentials(
+            savedConnections.find((profile) => profile.id === nextId)!
+              .connection,
+          )
+    setDraft(nextDraft)
+    setDetectedMode(null)
+    setVerified(null)
+    setError('')
+  }
+  async function enterWorkspace(connection: ConnectionDraft) {
+    const matchingProfile = savedSetupConnections().find(
+      (profile) =>
+        connectionProfileFingerprint(profile.connection) ===
+        connectionProfileFingerprint(connection),
+    )
+    await completeStudioSetup(
+      connection,
+      t(`studio:providers.${connection.serviceSelection}`),
+      matchingProfile?.id,
+    )
+    onComplete(connection)
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (busy) return
     setError('')
     if (verified) {
+      if (verifiedSelectionRef.current !== selectedConnectionId) {
+        setVerified(null)
+        setError(t('savedConnectionUnavailable'))
+        return
+      }
       setBusy(true)
       try {
-        await completeStudioSetup(
-          verified,
-          t('studio:providers.opensource'),
-          matchingProfileId(verified, savedConnections),
-        )
-        onComplete(verified)
+        await enterWorkspace(verified)
       } catch {
         setError(t('storageError'))
       } finally {
@@ -148,16 +388,30 @@ export function StudioSetup({
       }
       return
     }
-    if (!validUrl) {
+    if (!isValidConnectionUrl(draft.baseUrl)) {
       setError(t('studio:profiles.invalidUrl'))
       return
     }
+    if (draft.serviceSelection === 'volcengine' && !draft.apiKey.trim()) {
+      setError(t('keyRequired'))
+      keyInputRef.current?.focus()
+      return
+    }
+    if (unsupportedModeKey) {
+      return
+    }
+    const submissionDraft: ConnectionDraft = effectiveMode
+      ? {
+          ...draft,
+          authMode: effectiveMode,
+        }
+      : draft
     const controller = new AbortController()
     const connectionRevision = connectionRevisionRef.current
     abortRef.current = controller
     setBusy(true)
     try {
-      const result = await verifyStudioSetup(draft, controller.signal)
+      const result = await verifyStudioSetup(submissionDraft, controller.signal)
       if (
         !controller.signal.aborted &&
         connectionRevision === connectionRevisionRef.current
@@ -170,21 +424,58 @@ export function StudioSetup({
           setError(t('directoryIdentityMismatch'))
           return
         }
-        setControlVerified(Boolean(result.adminApiKey))
+        if (result.authMode) setDetectedMode(result.authMode)
+        setControlVerified(
+          result.serviceSelection === 'opensource' &&
+            Boolean(result.adminApiKey),
+        )
         setDraft(result)
+        verifiedSelectionRef.current = selectedConnectionId
         setVerified(result)
+        // Explicit management credentials keep the identity picker available.
+        if (!result.adminApiKey || !draft.adminApiKey) {
+          try {
+            await enterWorkspace(result)
+          } catch {
+            setError(t('storageError'))
+          }
+        }
       }
     } catch (err) {
-      if (controller.signal.aborted) return
-      if (err instanceof StudioSetupError && err.code === 'keyRequired')
-        keyInputRef.current?.focus()
-      setError(
-        err instanceof StudioSetupError
-          ? t(err.code)
-          : err instanceof StudioSetupRequestError
-            ? err
-            : new StudioSetupRequestError('data', err, draft),
-      )
+      if (!controller.signal.aborted) {
+        if (
+          err instanceof StudioSetupError &&
+          (err.code === 'unsupportedLdapMode' ||
+            err.code === 'unsupportedOidcMode')
+        ) {
+          setDetectedMode(err.code === 'unsupportedLdapMode' ? 'ldap' : 'oidc')
+          setError('')
+          return
+        }
+        let openingTrustedDirectory = false
+        if (
+          err instanceof StudioSetupRequestError &&
+          err.verifiedControlConnection &&
+          connectionRevision === connectionRevisionRef.current
+        ) {
+          openingTrustedDirectory =
+            err.verifiedControlConnection.authMode === 'trusted' &&
+            !(controlVerified && directoryOpen)
+          setDetectedMode(err.verifiedControlConnection.authMode ?? 'trusted')
+          setDraft(err.verifiedControlConnection)
+          setControlVerified(true)
+          setDirectoryOpen(true)
+        }
+        if (!openingTrustedDirectory) {
+          setError(
+            err instanceof StudioSetupError
+              ? t(err.code)
+              : err instanceof StudioSetupRequestError
+                ? err
+                : new StudioSetupRequestError('data', err, submissionDraft),
+          )
+        }
+      }
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null
@@ -193,111 +484,248 @@ export function StudioSetup({
     }
   }
   return (
-    <main className="flex h-svh flex-col items-center overflow-y-auto bg-background px-5 py-6 text-foreground sm:px-8 sm:py-8 lg:pt-[max(2rem,calc((100svh-40rem)/2))]">
-      <div className="w-full max-w-5xl shrink-0">
-        <div className="mb-6 flex items-center gap-3 lg:mb-8">
+    <main className="studio-setup" data-provider={draft.serviceSelection}>
+      <section className="setup-connection">
+        <header className="setup-header">
           <img
-            src={`${import.meta.env.BASE_URL}ov-logo.png`}
-            alt=""
-            className="size-10 rounded-xl"
+            src={brandLockup}
+            alt={t('productName')}
+            className="setup-brand"
           />
-          <span className="text-base font-semibold tracking-tight">
-            {t('brand')}
-          </span>
-          {onCancel ? (
+          <div className="setup-header-actions">
+            <StudioUiVersionSwitch variant="setup" />
+            <div
+              className="setup-languages"
+              role="group"
+              aria-label={t('language')}
+            >
+              {LANGUAGES.map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={language === value}
+                  onClick={() => {
+                    setError('')
+                    void setUserLanguage(value, i18n)
+                    document.documentElement.lang = value
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {onCancel && canReturnToWorkspace ? (
             <Button
               type="button"
               variant="ghost"
-              className="ml-auto"
+              className="setup-cancel"
               onClick={() => {
                 connectionRevisionRef.current += 1
                 abortRef.current?.abort()
                 onCancel()
               }}
             >
-              {t(canReturnToWorkspace ? 'cancel' : 'exit')}
+              {t('cancel')}
             </Button>
           ) : null}
-        </div>
-        <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.15fr] lg:gap-20">
-          <header className="lg:pt-5">
-            <h1
-              ref={headingRef}
-              tabIndex={-1}
-              className="whitespace-nowrap text-[clamp(1.25rem,3vw,2rem)] leading-tight font-semibold tracking-tight outline-none"
-            >
-              {t('connectionTitle')}
+        </header>
+        <div className="setup-content">
+          <div className="setup-heading">
+            <h1 ref={headingRef} tabIndex={-1}>
+              {t('connectTitle')}
             </h1>
-            <p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground lg:mt-5 lg:leading-7">
-              {t('connectionDescription')}
-            </p>
-          </header>
-          <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 bg-card py-0 shadow-sm">
-            <CardHeader className="gap-2 border-b border-border/70 px-6 py-4 sm:px-8 sm:py-5">
-              <CardTitle className="text-lg font-semibold tracking-tight">
-                {t('connection')}
-              </CardTitle>
-              <CardDescription className="text-sm leading-6">
-                {t('connectionHint')}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-6 py-5 sm:px-8">
-              <form
-                onSubmit={(event) => void submit(event)}
-                className="space-y-5"
-              >
-                <fieldset disabled={busy} className="space-y-4">
-                  <div className="grid gap-2">
-                    <label htmlFor="setup-url" className="text-sm font-medium">
-                      {t('settings:fields.baseUrl')}
+            <p>{t(connectDescriptionKey)}</p>
+          </div>
+          <form
+            onSubmit={(event) => void submit(event)}
+            className="setup-form"
+            noValidate
+          >
+            <fieldset disabled={busy} className="setup-fields">
+              <fieldset className="setup-provider">
+                <legend>{t('studio:serviceType')}</legend>
+                <div className="setup-provider-options">
+                  {PROVIDERS.map(([provider]) => (
+                    <label key={provider}>
+                      <input
+                        className="sr-only"
+                        type="radio"
+                        name="provider"
+                        value={provider}
+                        checked={draft.serviceSelection === provider}
+                        onChange={() => switchProvider(provider)}
+                      />
+                      {provider === 'volcengine' ? (
+                        <img src={volcengineMark} alt="" />
+                      ) : (
+                        <img
+                          src={serverIcon}
+                          alt=""
+                          className="setup-server-icon"
+                        />
+                      )}
+                      {t(
+                        provider === 'opensource'
+                          ? 'privateDeployment'
+                          : 'hostedService',
+                      )}
                     </label>
+                  ))}
+                </div>
+                {draft.serviceSelection === 'volcengine' ? (
+                  <p
+                    className="setup-hosted-endpoint"
+                    aria-label={t('hostedEndpoint')}
+                  >
+                    {t('hostedAddress', { address: draft.baseUrl })}
+                  </p>
+                ) : null}
+              </fieldset>
+              {draft.serviceSelection === 'opensource' &&
+              providerConnections.length > 0 ? (
+                <div className="setup-field">
+                  <label>{t('connectionChoice')}</label>
+                  <Select
+                    value={selectedConnectionId}
+                    onValueChange={(value) => {
+                      if (value) selectConnection(value)
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={t('connectionChoice')}
+                      className="h-12 w-full rounded-lg"
+                    >
+                      <SelectValue>
+                        {selectedProfile
+                          ? savedConnectionLabel(
+                              selectedProfile,
+                              providerConnections,
+                              t('openSourceConnection'),
+                            )
+                          : t('newConnection')}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent
+                      align="start"
+                      className="w-[var(--anchor-width)]"
+                    >
+                      {providerConnections.map((profile) => (
+                        <SelectItem
+                          key={profile.id}
+                          value={profile.id}
+                          title={profile.connection.baseUrl}
+                        >
+                          {savedConnectionLabel(
+                            profile,
+                            providerConnections,
+                            t('openSourceConnection'),
+                          )}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={NEW_CONNECTION}>
+                        {t('newConnection')}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              {draft.serviceSelection === 'opensource' ? (
+                <div className="setup-field">
+                  <label htmlFor="setup-new-url" id="setup-url-label">
+                    {t('hostedEndpoint')}
+                  </label>
+                  {selectedProfile ? (
+                    <p className="setup-hosted-address" title={draft.baseUrl}>
+                      {draft.baseUrl}
+                    </p>
+                  ) : (
                     <Input
-                      id="setup-url"
-                      className="h-11 rounded-lg"
+                      ref={urlInputRef}
+                      id="setup-new-url"
                       type="url"
                       value={draft.baseUrl}
-                      placeholder="http://127.0.0.1:1933"
-                      aria-invalid={Boolean(draft.baseUrl) && !validUrl}
-                      aria-describedby="setup-url-help"
+                      aria-label={t('settings:fields.baseUrl')}
+                      placeholder={t('addressPlaceholder')}
+                      aria-invalid={
+                        Boolean(draft.baseUrl) &&
+                        !isValidConnectionUrl(draft.baseUrl)
+                      }
                       onChange={(event) =>
                         update({ baseUrl: event.target.value })
                       }
                       {...PLAIN_INPUT_PROPS}
                     />
-                    <p
-                      id="setup-url-help"
-                      className="text-xs text-muted-foreground"
-                    >
-                      {draft.baseUrl && !validUrl
-                        ? t('studio:profiles.invalidUrl')
-                        : t('newAddressHint')}
-                    </p>
-                  </div>
-                  <label
-                    className="grid gap-2 text-sm font-medium"
-                    htmlFor="setup-key"
-                  >
-                    {t('keyLabel')}
+                  )}
+                </div>
+              ) : null}
+              {effectiveMode === 'dev' ? (
+                <p
+                  role="status"
+                  className="rounded-lg border border-border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground"
+                >
+                  {t('devNoKeyHint')}
+                </p>
+              ) : isTrustedControlActive ? (
+                <p
+                  role="status"
+                  className="rounded-lg border border-emerald-600/20 bg-emerald-600/5 p-3 text-xs leading-5 text-emerald-700 dark:text-emerald-400"
+                >
+                  {t('trustedControlVerified')}
+                </p>
+              ) : unsupportedModeKey ? (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-800 dark:text-amber-300"
+                >
+                  {t(unsupportedModeKey)}
+                </p>
+              ) : (
+                <div className="setup-field">
+                  <label htmlFor="setup-key">
+                    {t(
+                      effectiveMode === 'trusted'
+                        ? 'trustedKeyLabel'
+                        : 'keyLabel',
+                    )}
+                  </label>
+                  <div className="setup-key-input">
                     <Input
                       ref={keyInputRef}
-                      className="h-11 rounded-lg bg-background/60 text-sm"
                       id="setup-key"
                       name="apiKey"
-                      type="password"
+                      type={showKey ? 'text' : 'password'}
+                      placeholder={t(
+                        effectiveMode === 'trusted'
+                          ? 'trustedKeyPlaceholder'
+                          : 'keyPlaceholder',
+                      )}
+                      value={draft.apiKey}
                       aria-invalid={error === t('keyRequired')}
                       aria-describedby={
                         error === t('keyRequired')
                           ? 'setup-key-error'
                           : undefined
                       }
-                      value={draft.apiKey}
                       onChange={(event) =>
                         update({ apiKey: event.target.value })
                       }
                       {...PLAIN_INPUT_PROPS}
                       autoComplete="off"
                     />
-                  </label>
+                    <button
+                      type="button"
+                      aria-label={t(showKey ? 'hideKey' : 'showKey')}
+                      aria-pressed={showKey}
+                      onClick={() => setShowKey((show) => !show)}
+                    >
+                      {showKey ? (
+                        <EyeOffIcon aria-hidden="true" />
+                      ) : (
+                        <img src={eyeIcon} alt="" />
+                      )}
+                    </button>
+                  </div>
                   {error === t('keyRequired') ? (
                     <p
                       id="setup-key-error"
@@ -307,128 +735,157 @@ export function StudioSetup({
                       {error}
                     </p>
                   ) : null}
-                  <p className="text-sm text-muted-foreground">
-                    {t('keyHelp')}
-                  </p>
-                  <div>
-                    <button
-                      type="button"
-                      aria-expanded={advancedOpen}
-                      aria-controls="setup-advanced-fields"
-                      onClick={() => setAdvancedOpen((open) => !open)}
-                      className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    >
-                      <ChevronDownIcon
-                        aria-hidden="true"
-                        className={`size-3 transition-transform duration-300 motion-reduce:transition-none ${advancedOpen ? 'rotate-180' : ''}`}
-                      />
-                      {t('advanced')}
-                    </button>
-                    <div
-                      id="setup-advanced-fields"
-                      aria-hidden={!advancedOpen}
-                      inert={!advancedOpen}
-                      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${advancedOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
-                    >
-                      <div className="min-h-0 overflow-hidden">
-                        <div className="grid gap-3 pt-3">
-                          {ADVANCED_FIELDS.map((key) => (
-                            <label
-                              className="grid gap-2 text-sm"
-                              key={key}
-                              htmlFor={`setup-${key}`}
-                            >
-                              {t(
-                                `settings:fields.${key === 'accountId' ? 'account' : key === 'userId' ? 'user' : 'rootApiKey'}`,
-                              )}
-                              <Input
-                                id={`setup-${key}`}
-                                className="focus-visible:ring-inset"
-                                name={key}
-                                type={
-                                  key === 'adminApiKey' ? 'password' : 'text'
-                                }
-                                value={draft[key]}
-                                onChange={(event) =>
-                                  update({ [key]: event.target.value })
-                                }
-                                {...PLAIN_INPUT_PROPS}
-                                autoComplete={'off'}
-                              />
+                </div>
+              )}
+              {draft.serviceSelection === 'opensource' &&
+              !controlVerified &&
+              !isUnsupportedMode ? (
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={advancedOpen}
+                    aria-controls="setup-advanced-fields"
+                    onClick={() => setAdvancedOpen((open) => !open)}
+                    className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={`size-3 transition-transform duration-300 motion-reduce:transition-none ${advancedOpen ? 'rotate-180' : ''}`}
+                    />
+                    {t('advanced')}
+                  </button>
+                  <div
+                    id="setup-advanced-fields"
+                    aria-hidden={!advancedOpen}
+                    inert={!advancedOpen}
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${advancedOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <div className="grid gap-4 pt-3">
+                        {effectiveMode !== 'dev' ? (
+                          <div className="setup-field">
+                            <label htmlFor="setup-adminApiKey">
+                              {t('settings:fields.rootApiKey')}
                             </label>
-                          ))}
-                        </div>
+                            <Input
+                              id="setup-adminApiKey"
+                              aria-describedby="setup-control-hint"
+                              type="password"
+                              value={draft.adminApiKey}
+                              onChange={(event) =>
+                                update({ adminApiKey: event.target.value })
+                              }
+                              {...PLAIN_INPUT_PROPS}
+                              autoComplete="off"
+                            />
+                            <p
+                              id="setup-control-hint"
+                              className="mt-1.5 text-xs font-normal text-muted-foreground"
+                            >
+                              {t('verifyDirectoryHint')}
+                            </p>
+                          </div>
+                        ) : null}
+                        {ADVANCED_FIELDS.map((key) => (
+                          <div className="setup-field" key={key}>
+                            <label htmlFor={`setup-${key}`}>
+                              {t(
+                                `settings:fields.${key === 'accountId' ? 'account' : 'user'}`,
+                              )}
+                            </label>
+                            <Input
+                              id={`setup-${key}`}
+                              name={key}
+                              type="text"
+                              value={draft[key]}
+                              onChange={(event) =>
+                                update({ [key]: event.target.value })
+                              }
+                              {...PLAIN_INPUT_PROPS}
+                              autoComplete="off"
+                            />
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </div>
-                </fieldset>
-                {controlVerified && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-expanded={directoryOpen}
-                    aria-controls="setup-identity-options"
-                    onClick={() => setDirectoryOpen(!directoryOpen)}
-                  >
-                    {t('directoryOptions')}
-                  </Button>
-                )}
-                {controlVerified && directoryOpen && (
-                  <div id="setup-identity-options">
-                    <SetupIdentityDirectory
-                      connection={draft}
-                      disabled={busy}
-                      onSelect={(identity) => {
-                        const changed =
-                          identity.accountId !== draft.accountId ||
-                          identity.userId !== draft.userId
-                        update({
-                          ...identity,
-                          ...(changed ? { apiKey: '' } : {}),
-                        })
-                        setSelectedDirectoryIdentity(true)
-                      }}
-                    />
-                  </div>
-                )}
-                {error && error !== t('keyRequired') ? (
-                  <ErrorMessage
-                    error={error}
-                    className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 leading-6"
-                  />
-                ) : null}
-                {verified ? (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-emerald-600/20 bg-emerald-600/5 p-3 text-sm leading-6 text-emerald-700 dark:text-emerald-400"
-                  >
-                    {t(
-                      studioSetupDestination(verified) === '/admin'
-                        ? 'verifiedManagement'
-                        : 'verified',
-                    )}
-                    {verified.accountId && verified.userId
-                      ? ` ${verified.accountId} / ${verified.userId}`
-                      : null}
-                  </p>
-                ) : null}
-                <div className="border-t border-border/70 pt-5">
-                  <Button
-                    type="submit"
-                    className="min-h-11 w-full rounded-lg"
-                    disabled={busy || !validUrl}
-                  >
-                    {busy ? (
-                      <Loader2Icon className="size-4 animate-spin" />
-                    ) : null}
-                    {t(busy ? 'verifying' : verified ? 'enter' : 'verify')}
-                  </Button>
                 </div>
-              </form>
-            </CardContent>
-          </Card>
+              ) : null}
+            </fieldset>
+            {controlVerified && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-expanded={directoryOpen}
+                aria-controls="setup-identity-options"
+                onClick={() => setDirectoryOpen(!directoryOpen)}
+              >
+                {t('directoryOptions')}
+              </Button>
+            )}
+            {controlVerified && directoryOpen && (
+              <div id="setup-identity-options">
+                <SetupIdentityDirectory
+                  connection={draft}
+                  disabled={busy}
+                  onSelect={(identity) => {
+                    const changed =
+                      identity.accountId !== draft.accountId ||
+                      identity.userId !== draft.userId
+                    update({
+                      ...identity,
+                      ...(changed ? { apiKey: '' } : {}),
+                    })
+                    setSelectedDirectoryIdentity(true)
+                  }}
+                />
+              </div>
+            )}
+            {error && error !== t('keyRequired') ? (
+              <ErrorMessage
+                error={error}
+                className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 leading-6"
+              />
+            ) : null}
+            {verified ? (
+              <p
+                role="status"
+                className="rounded-lg border border-emerald-600/20 bg-emerald-600/5 p-3 text-sm leading-6 text-emerald-700 dark:text-emerald-400"
+              >
+                {t(
+                  studioSetupDestination(verified) === '/admin'
+                    ? 'verifiedManagement'
+                    : 'verified',
+                )}
+                {verified.accountId && verified.userId
+                  ? ` ${verified.accountId} / ${verified.userId}`
+                  : null}
+              </p>
+            ) : null}
+
+            <Button
+              type="submit"
+              className="setup-submit"
+              disabled={busy || isUnsupportedMode}
+            >
+              {busy ? (
+                <Loader2Icon
+                  aria-hidden="true"
+                  className="size-4 animate-spin"
+                />
+              ) : null}
+              {t(busy ? 'verifying' : verified ? 'enter' : 'connectAndEnter')}
+              {!busy ? <img src={arrowRightIcon} alt="" /> : null}
+            </Button>
+          </form>
         </div>
-      </div>
+      </section>
+      <aside className="setup-visual">
+        <div className="setup-visual-content">
+          <img src={teamIllustration} alt="" width={567} height={378} />
+          <p>{t('teamTagline')}</p>
+        </div>
+      </aside>
     </main>
   )
 }

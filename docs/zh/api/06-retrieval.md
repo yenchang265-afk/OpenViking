@@ -27,7 +27,7 @@ Item Search 僅商業版 VikingDB 支援，且需要配置 Item 欄位。本地�
 
 Item Search 按宣告的目錄歸併檔案命中。字幕和鏡頭說明同時命中時，同一影片目錄只出現一次。
 
-通過 [`mkdir`](03-filesystem.md#mkdir) 或 [`add_resource`](02-resources.md#add-resource) 的 `as_item=true` 宣告目錄。`item_attrs` 可附加根目錄的字串鍵值對。支援 Item 的後端會預設宣告首次安裝的 Skill。Item 重導或在可索引目錄之間移動時保留 UUID，移入 `viking://system` 時清理源子樹的宣告。
+通過 [`mkdir`](03-filesystem.md#mkdir) 或 [`add_resource`](02-resources.md#add-resource) 的 `as_item=true` 宣告目錄。`item_attrs` 可附加根目錄的字串鍵值對。[首次安裝 Skill](04-skills.md) 預設不宣告為 Item，需顯式傳入 `as_item=true`。Item 重導或在可索引目錄之間移動時保留 UUID，移入 `viking://system` 時清理源子樹的宣告。
 
 HTTP、SDK 和 MCP 的 `find` 或列表模式 `search` 傳 `search_as_item=true`，CLI 用 `--search-as-item` 和 `--aggregation`。宣告影片目錄並索引字幕和鏡頭說明後，可向 `POST /api/v1/search/find` 傳送以下請求體。
 
@@ -40,13 +40,9 @@ HTTP、SDK 和 MCP 的 `find` 或列表模式 `search` 傳 `search_as_item=true`
 }
 ```
 
-`level: [2]` 匹配正文檔案，結果返回 `level=0` 的 Item 根。`args.aggregation` 預設取最高成員分（`max`），也可以求和（`sum`）。文本和圖片查詢在聚合後應用 `score_threshold`，純過濾結果為 0 分。Item 檢索直接使用引擎分數，跳過會話上下文，`read_content`、`include_provenance` 和 `events_time_decay_protection` 使用預設值。
+`level: [2]` 匹配正文檔案，結果返回 `level=0` 的 Item 根。`args.aggregation` 預設取最高成員分（`max`），也可以求和（`sum`）。`score_threshold` 在聚合後生效。Item 檢索要求提供 `query` 或 `image_url`（暫不支援純標量過濾），直接使用引擎分數，跳過會話上下文，`read_content`、`include_provenance` 和 `events_time_decay_protection` 使用預設值。
 
-Item 模式下，每個 tag 可以命中正文的檢索標籤或本組 Item 根上的屬性，多個 tag 同時滿足才返回該 Item。根屬性用寫入時的 `key=value` 原文匹配。VikingDB 的純過濾已支援根屬性，向量和 BM25 的根屬性匹配依賴平臺分組支援。
-
-VikingDB 集合需按 `account_id` 分片，`uri` 為 path 型別。兩個 Item 欄位均為 `list<string>`，`item_uuids` 按 `uri` 以 `union` 模式繼承，`item_attrs` 僅存根。首次以 Item 匯入需用 `semantic_and_vectors` 構建 L0。顯式傳 `filter` 的 `item_attrs` 條件時，值用 `key=value`。VikingDB 檢查候選記錄，按根屬性篩選時可能漏掉命中的 L2 檔案。
-
-VikingDB 純過濾 Item 檢索會分頁掃描所有匹配成員，`limit` 只限制最終返回的 Item 數。即使 `limit=1`，匹配成員跨越更多頁時，請求數也會增加。
+VikingDB 集合需按 `account_id` 分片，`uri` 為 path 型別。兩個 Item 欄位均為 `list<string>`，`item_uuids` 按 `uri` 以 `union` 模式繼承，`item_attrs` 僅存根。首次以 Item 匯入需用 `semantic_and_vectors` 構建 L0。顯式傳 `filter` 或 `tags` 匹配根屬性時，值用 `key=value`；VikingDB 在候選記錄級過濾，按根屬性篩選時可能漏掉命中的 L2 檔案。
 
 ## 檢索流程
 
@@ -744,7 +740,7 @@ Agent 外掛每輪注入上下文時，過去需要按型別逐個檢索、再�
 | `quotas` | object | None | 各桶首輪條數上限，總和即候選上限；某個桶用不滿的名額會讓給其他桶剩餘的最佳命中，`0` 表示關閉該桶。鍵取 `events`/`entities`/`preferences`/`experiences`/`resources`/`skills`。顯式傳入後忽略 `limit` |
 | `purpose` | `chat` \| `coding` | None | 按下表的分類配額啟用六域分桶取樣；僅在未顯式傳 `quotas` 時生效 |
 | `detail` | `abstract` \| `overview` \| `full` \| object | None | 為每條結果請求同一個起始檔和最高檔；請求檔不可用或裝不進預算時仍逐檔退檔而不截斷。省略時按類別取預設檔（見下）。也可傳按類別的物件，如 `{"events":"overview","preferences":"abstract"}`，未列出的類別仍取預設檔。`"auto"` 是已廢棄的寫法，等價於省略 |
-| `dedup_turns` | int | 0 | 跨輪冷卻輪數，需要 `session_id`；帳本存在 `{session_uri}/.recall_log.json` |
+| `dedup_turns` | int | 0 | 冷卻視窗，按該會話的召回次數計算（共享流程每次使用者提問召回一次）：某次召回返回的 URI 在接下來 N 次召回中跳過；需要 `session_id`；帳本存在 `{session_uri}/.recall_log.json` |
 | `exclude_uris` | string[] | [] | 無狀態去重兜底，最多 200 條，與 `dedup_turns` 取並集。目錄 URI 會排除整棵子樹；只想排除已返回的目錄節點本身時，回傳它的 `.abstract.md` 和 `.overview.md` URI；`dedup_turns` 只冷卻原樣返回過的 URI |
 | `peer_scope` | `actor` \| `all` | `all` | `actor` 排除其他 peer，但仍保留全域、User 自有和當前 Actor Peer 內容 |
 | `other_peer_penalty` | number \| object | 按型別預設值 | 對其他 peer 結果施加的分數折損 |

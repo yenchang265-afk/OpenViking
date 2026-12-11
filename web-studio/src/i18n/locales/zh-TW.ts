@@ -1,5 +1,4 @@
 import activity from './zh-TW/activity'
-import approvals from './zh-TW/approvals'
 import arranger from './zh-TW/arranger'
 import compile from './zh-TW/compile'
 import dataManagement from './zh-TW/data-management'
@@ -8,14 +7,12 @@ import memoryTemplates from './zh-TW/memory-templates'
 import onboarding from './zh-TW/onboarding'
 import resources from './zh-TW/resources'
 import studio from './zh-TW/studio'
-import mcpTools from './zh-TW/user-mcp-tools'
 import memoryPolicy from './zh-TW/user-memory-policy'
 import vikingbot from './zh-TW/vikingbot'
 import workspace from './zh-TW/workspace'
 
-const zhTW = {
+const zhCN = {
   arranger,
-  approvals,
   studio,
   onboarding,
   gateway,
@@ -25,7 +22,7 @@ const zhTW = {
   ...workspace,
   ...resources,
   ...activity,
-  settings: { ...workspace.settings, mcpTools, memoryPolicy, memoryTemplates },
+  settings: { ...workspace.settings, memoryPolicy, memoryTemplates },
 } as const
 
-export default zhTW
+export default zhCN

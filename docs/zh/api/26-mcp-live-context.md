@@ -12,6 +12,7 @@
 ## 使用前提與約束
 
 - MCP Server 只支援 Streamable HTTP，地址支援 HTTP 和 HTTPS。
+- 代理自動發現 MCP `2026-07-28` 支援，連線舊服務時回退到初始化握手。已有註冊配置無需修改。`protocol_version` 返回實際協商的協議版本；服務未提供身份時，校驗結果中的 `server_info` 為 `null`。
 - Server 名稱只能包含字母、數字、`_` 和 `-`，最長 64 個字元。工具名必須能作為 OpenViking 檔名使用。
 - 註冊時提交的機密 HTTP Header 和 URL 查詢引數值儲存至當前使用者 Privacy，登錄檔和 API 中只包含普通值和相對 Privacy 引用，不包含機密明文。
 - 工具目錄可以位於使用者空間 `viking://~/tools/<server>/<tool>.json`，也可以位於帳號共享空間 `viking://agent/tools/<server>/<tool>.json`。呼叫和掛載引數會按工具的 `inputSchema` 校驗。
@@ -44,7 +45,7 @@
 
 ### 校驗和註冊
 
-`POST /api/v1/mcps/validate` 僅接收原生連線資訊 `name`、`url`、`headers`，連線 Server、完成 MCP 初始化並列出工具，不讀取或寫入 Privacy，也不寫入登錄檔或工具目錄。下表為 `POST /api/v1/mcps` 的註冊引數；註冊時解析或提取 Privacy 憑證，檢查連線併發布工具定義。預設釋出到 `viking://~/tools/<name>/`；通過 `target_uri` 可以選擇 `viking://agent/tools/<name>/`。同一空間內的同名 Server 已存在時註冊失敗。
+`POST /api/v1/mcps/validate` 僅接收原生連線資訊 `name`、`url`、`headers`，連線 Server、協商 MCP 版本並列出工具，不讀取或寫入 Privacy，也不寫入登錄檔或工具目錄。下表為 `POST /api/v1/mcps` 的註冊引數；註冊時解析或提取 Privacy 憑證，檢查連線併發布工具定義。預設釋出到 `viking://~/tools/<name>/`；通過 `target_uri` 可以選擇 `viking://agent/tools/<name>/`。同一空間內的同名 Server 已存在時註冊失敗。
 
 **請求體**
 
@@ -499,6 +500,14 @@ ov mcps invoke viking://agent/tools/weather/current.json \
 | `tags` | string[]/null | 否 | `null` | 節點檢索標籤；省略或傳 `[]` 均保留原標籤，清空標籤需呼叫 `set_tags` 的 clear 模式 |
 | `wait` | boolean | 否 | `false` | 是否等待節點處理完成；批次介面位於最外層 |
 
+單項和批次掛載會自動新增 `node_type=live_context` 檢索標籤，同名標籤以自動值為準。索引完成後，可只檢索即時上下文檔案：
+
+```bash
+ov search "某帳號慢請求分佈" --tags node_type=live_context --level 2
+```
+
+已有節點需重新掛載，或通過 `set_tags` 的 append 模式補上該標籤；僅更新標籤無需重新生成摘要或向量。手動替換或清空標籤可能移除該標記，下一次掛載時會自動補回。
+
 **Python SDK**
 
 ```python
@@ -718,7 +727,7 @@ curl -X DELETE \
 | `CONFLICT` | 重新註冊時提交了已輪換欄位的舊憑證值 |
 | `NOT_FOUND` | Server、工具或掛載不存在 |
 | `PERMISSION_DENIED` | 目錄或工具 ACL 不允許訪問、越權引用 Privacy、當前憑證不可用該工具 |
-| `UNAVAILABLE` | 無法連線 MCP Server、初始化失敗、工具呼叫失敗或工具呼叫超時 |
+| `UNAVAILABLE` | 無法連線 MCP Server、協議協商失敗、工具呼叫失敗或工具呼叫超時 |
 
 工具呼叫失敗不會自動重試。收到 `UNAVAILABLE` 或超時後，不應假設上游沒有執行具有副作用的操作。
 

@@ -342,7 +342,7 @@ describe('KeysIssueDialog', () => {
     )
   })
 
-  it('switches to pasting a Business Context Platform key and back', async () => {
+  it('switches to pasting an OpenViking key and back', async () => {
     api.issueKey.mockResolvedValue({})
     renderIssueDialog()
     await fillRequiredFields()
@@ -510,7 +510,7 @@ describe('KeysIssueDialog', () => {
     api.listKeyUsers.mockResolvedValue([alice, boss])
     api.issueKey.mockRejectedValue(
       new GatewayError(
-        'Unknown Business Context Platform user in this account',
+        'Unknown OpenViking user in this account',
         400,
         undefined,
         'unknown_user',
@@ -542,7 +542,7 @@ describe('KeysIssueDialog', () => {
   it('retries a preselected user rather than another one', async () => {
     api.issueKey.mockRejectedValue(
       new GatewayError(
-        'Unknown Business Context Platform user in this account',
+        'Unknown OpenViking user in this account',
         400,
         undefined,
         'unknown_user',
@@ -636,7 +636,7 @@ describe('KeysIssueDialog', () => {
     )
   })
 
-  it('explains a rejected Business Context Platform key next to that field', async () => {
+  it('explains a rejected OpenViking key next to that field', async () => {
     api.issueKey.mockRejectedValue(
       new GatewayError(
         'root_key_not_allowed',

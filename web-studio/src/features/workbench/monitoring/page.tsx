@@ -1,5 +1,8 @@
+import { AdminScopeFilters } from '#/features/connection/components/admin-scope-filters'
+import { useAdminSpaceHeaders } from '#/features/connection/hooks/use-admin-space-headers'
+import styles from './page.module.css'
 import { useQuery } from '@tanstack/react-query'
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import {
   ActivityIcon,
   CheckCircle2Icon,
@@ -12,8 +15,8 @@ import {
   LockKeyholeIcon,
   RefreshCwIcon,
   SearchIcon,
-  ZapIcon,
 } from 'lucide-react'
+import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription, AlertTitle } from '#/shared/ui/alert'
@@ -21,22 +24,29 @@ import { Badge } from '#/shared/ui/badge'
 import { Button } from '#/shared/ui/button'
 
 import { useAppConnection } from '#/features/connection/hooks/use-app-connection'
-import { CacheStatsContent } from '#/features/workbench/monitoring/components/cache-stats-content'
 import { ObserverStatusContent } from '#/features/workbench/monitoring/components/observer-status-content'
 import { stripVersionPrefix } from '#/shared/lib/version'
 import {
-  CACHE_STATS_REFETCH_MS,
-  fetchCacheStats,
-  normalizeCacheStats,
-} from '#/shared/lib/cache-stats'
-import {
-  fetchMonitoringOverview,
-  monitoringOverviewQueryKey,
-} from '#/shared/lib/monitoring-overview'
+  getHealth,
+  getObserverSystem,
+  getOvResult,
+} from '#/shared/api/ov-client/index'
 import { cn } from '#/shared/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '#/shared/ui/card'
 
-const route = getRouteApi('/monitoring')
+type ObserverComponent = {
+  has_errors: boolean
+  is_healthy: boolean
+  name: string
+  status: string
+}
+
+type MonitoringOverview = {
+  components: Record<string, ObserverComponent>
+  errors: string[]
+  healthy: boolean
+  version?: string
+}
 
 const MONITOR_TYPES = [
   ['overview', LayoutDashboardIcon],
@@ -50,14 +60,50 @@ const MONITOR_TYPES = [
 
 type MonitorType = (typeof MONITOR_TYPES)[number][0]
 
-/** CacheFS stats come from metrics, not an observer component, so the tab has no health. */
-const CACHE_TAB = 'cache'
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
 
-type MonitorTab = MonitorType | typeof CACHE_TAB
+function normalizeComponent(
+  name: string,
+  value: unknown,
+): ObserverComponent | undefined {
+  if (!isRecord(value)) return undefined
 
-function parseMonitorTab(value: string | undefined): MonitorTab {
-  if (value === CACHE_TAB) return CACHE_TAB
-  return MONITOR_TYPES.find(([name]) => name === value)?.[0] ?? 'overview'
+  return {
+    has_errors: value.has_errors === true,
+    is_healthy: value.is_healthy === true,
+    name: typeof value.name === 'string' ? value.name : name,
+    status: typeof value.status === 'string' ? value.status : '',
+  }
+}
+
+async function fetchMonitoringOverview(
+  headers?: Record<string, string>,
+): Promise<MonitoringOverview> {
+  const [health, observer] = await Promise.all([
+    getOvResult<Record<string, unknown>>(getHealth()),
+    getOvResult<Record<string, unknown>>(getObserverSystem({ headers })),
+  ])
+  const rawComponents = isRecord(observer.components) ? observer.components : {}
+  const components: Record<string, ObserverComponent> = {}
+
+  for (const [name] of MONITOR_TYPES) {
+    if (name === 'overview') continue
+    const component = normalizeComponent(name, rawComponents[name])
+    if (component) components[name] = component
+  }
+
+  return {
+    components,
+    errors: Array.isArray(observer.errors)
+      ? observer.errors.filter(
+          (error): error is string => typeof error === 'string',
+        )
+      : [],
+    healthy: observer.is_healthy === true,
+    version: typeof health.version === 'string' ? health.version : undefined,
+  }
 }
 
 function HealthBadge({
@@ -71,7 +117,7 @@ function HealthBadge({
     <Badge
       variant="outline"
       className={cn(
-        'gap-1.5 font-normal',
+        styles.badge,
         healthy === undefined
           ? 'text-muted-foreground'
           : healthy
@@ -94,55 +140,48 @@ function HealthBadge({
   )
 }
 
-export function MonitoringRoute() {
+export function MonitoringRoute({
+  management = false,
+}: {
+  management?: boolean
+}) {
   const { i18n, t } = useTranslation('monitoringPage')
   const { identityScopeKey, serverMode } = useAppConnection()
-  const navigate = useNavigate({ from: '/monitoring' })
-  const activeType = parseMonitorTab(route.useSearch().tab)
-  const setActiveType = (tab: MonitorTab) =>
-    void navigate({
-      replace: true,
-      search: { tab: tab === 'overview' ? undefined : tab },
-    })
+  const scoped = useAdminSpaceHeaders(management)
+  const scopeUnavailable = management && scoped.headers === null
+  const canFetch =
+    serverMode !== 'offline' &&
+    (!management || !scoped.isLoading) &&
+    !scopeUnavailable
+  const [activeType, setActiveType] = React.useState<MonitorType>('overview')
   const monitoringQuery = useQuery({
-    enabled: serverMode !== 'offline',
-    queryFn: fetchMonitoringOverview,
-    queryKey: monitoringOverviewQueryKey(identityScopeKey),
+    enabled: canFetch,
+    queryFn: () => {
+      if (!canFetch) {
+        // eslint-disable-next-line studio-i18n/no-literal-message -- internal query guard; UI renders dedicated unavailable alert
+        throw new Error('Monitoring space scope is unavailable')
+      }
+      return fetchMonitoringOverview(scoped.headers ?? undefined)
+    },
+    queryKey: [
+      'monitoring-overview',
+      identityScopeKey,
+      management ? scoped.scopeKey : null,
+    ],
+    meta: { adminSpaceScope: management ? scoped.scopeKey : undefined },
     refetchInterval: 10_000,
     retry: false,
     staleTime: 5_000,
   })
-  const cacheQuery = useQuery({
-    enabled: serverMode !== 'offline',
-    queryFn: fetchCacheStats,
-    queryKey: ['console-cache-stats', identityScopeKey],
-    refetchInterval: CACHE_STATS_REFETCH_MS,
-    retry: false,
-    select: normalizeCacheStats,
-  })
-  // Show the tab only with CacheFS on, unless a link asked for it directly.
-  const showCacheTab =
-    cacheQuery.data?.enabled === true || activeType === CACHE_TAB
   const overview = monitoringQuery.data
   const selectedComponent =
-    activeType === 'overview' || activeType === CACHE_TAB
-      ? undefined
-      : overview?.components[activeType]
+    activeType === 'overview' ? undefined : overview?.components[activeType]
   const SelectedMonitorIcon =
-    activeType === CACHE_TAB
-      ? ZapIcon
-      : (MONITOR_TYPES.find(([name]) => name === activeType)?.[1] ??
-        ActivityIcon)
+    MONITOR_TYPES.find(([name]) => name === activeType)?.[1] ?? ActivityIcon
   const healthyCount = Object.values(overview?.components ?? {}).filter(
     (component) => component.is_healthy && !component.has_errors,
   ).length
   const totalCount = Object.keys(overview?.components ?? {}).length
-  const unhealthyTypes = MONITOR_TYPES.slice(1)
-    .map(([name]) => name)
-    .filter((name) => {
-      const component = overview?.components[name]
-      return component && (!component.is_healthy || component.has_errors)
-    })
   const updatedAt = monitoringQuery.dataUpdatedAt
     ? new Intl.DateTimeFormat(i18n.resolvedLanguage, {
         hour: '2-digit',
@@ -152,37 +191,27 @@ export function MonitoringRoute() {
     : undefined
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {t('title')}
-            </h1>
-            {overview?.version ? (
-              <Badge variant="outline" className="font-mono font-normal">
-                {t('version', {
-                  version: stripVersionPrefix(overview.version),
-                })}
-              </Badge>
-            ) : null}
-          </div>
-          <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
-            {t('description')}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {updatedAt ? (
-            <span className="text-xs text-muted-foreground">
-              {t('updatedAt', { time: updatedAt })}
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <h1>{t('title')}</h1>
+        <div className={styles.headerControls}>
+          {overview?.version && (
+            <span>
+              {t('version', { version: stripVersionPrefix(overview.version) })}
             </span>
-          ) : null}
+          )}
+          {updatedAt && <span>{t('updatedAt', { time: updatedAt })}</span>}
           <Button
             type="button"
-            variant="outline"
-            size="sm"
-            disabled={monitoringQuery.isFetching}
-            onClick={() => void monitoringQuery.refetch()}
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('refresh')}
+            title={t('refresh')}
+            disabled={!canFetch || monitoringQuery.isFetching}
+            onClick={() => {
+              if (!canFetch) return
+              void monitoringQuery.refetch()
+            }}
           >
             <RefreshCwIcon
               className={cn(
@@ -190,10 +219,16 @@ export function MonitoringRoute() {
                 monitoringQuery.isFetching && 'animate-spin',
               )}
             />
-            {t('refresh')}
           </Button>
         </div>
       </header>
+      {management &&
+        (activeType === 'overview' ||
+          activeType === 'models' ||
+          activeType === 'vikingdb') && <AdminScopeFilters />}
+      {!scoped.isLoading && scopeUnavailable && (
+        <p role="status">{t(scoped.unavailableKey)}</p>
+      )}
 
       {serverMode === 'offline' ? (
         <Alert>
@@ -201,17 +236,20 @@ export function MonitoringRoute() {
           <AlertTitle>{t('offline.title')}</AlertTitle>
           <AlertDescription>
             {t('offline.description')}{' '}
-            <Link to="/settings" className="font-medium text-primary underline">
+            <Link
+              to={management ? '/admin/settings' : '/settings'}
+              className="font-medium text-primary underline"
+            >
               {t('offline.action')}
             </Link>
           </AlertDescription>
         </Alert>
-      ) : monitoringQuery.isLoading ? (
+      ) : (management && scoped.isLoading) || monitoringQuery.isLoading ? (
         <Card className="min-h-64 items-center justify-center">
           <RefreshCwIcon className="size-5 animate-spin text-muted-foreground" />
           <p className="text-sm text-muted-foreground">{t('loading')}</p>
         </Card>
-      ) : monitoringQuery.isError ? (
+      ) : scopeUnavailable ? null : monitoringQuery.isError ? (
         <Alert variant="destructive">
           <CircleAlertIcon />
           <AlertTitle>{t('loadFailed')}</AlertTitle>
@@ -223,12 +261,12 @@ export function MonitoringRoute() {
         </Alert>
       ) : (
         <>
-          <Card className="gap-0 overflow-hidden py-0">
-            <CardContent className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <Card className={styles.summary}>
+            <CardContent className={styles.summaryContent}>
               <div className="flex items-center gap-3">
                 <div
                   className={cn(
-                    'flex size-10 items-center justify-center rounded-xl',
+                    styles.summaryIcon,
                     overview?.healthy
                       ? 'bg-emerald-500/10 text-emerald-600'
                       : 'bg-destructive/10 text-destructive',
@@ -252,23 +290,6 @@ export function MonitoringRoute() {
                       total: totalCount,
                     })}
                   </p>
-                  {unhealthyTypes.length > 0 ? (
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-                      <span>{t('summary.attention')}</span>
-                      {unhealthyTypes.map((name) => (
-                        <Button
-                          key={name}
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0 text-destructive"
-                          onClick={() => setActiveType(name)}
-                        >
-                          {t(`tabs.${name}`)}
-                        </Button>
-                      ))}
-                    </div>
-                  ) : null}
                 </div>
               </div>
               <HealthBadge
@@ -285,7 +306,7 @@ export function MonitoringRoute() {
           <div
             role="tablist"
             aria-label={t('tabs.label')}
-            className="flex max-w-full gap-1 overflow-x-auto rounded-xl border bg-muted/20 p-1"
+            className={styles.tabs}
           >
             {MONITOR_TYPES.map(([name, Icon]) => (
               <button
@@ -293,6 +314,8 @@ export function MonitoringRoute() {
                 type="button"
                 role="tab"
                 aria-selected={activeType === name}
+                id={`monitor-tab-${name}`}
+                aria-controls="monitor-panel"
                 className={cn(
                   'flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -306,28 +329,15 @@ export function MonitoringRoute() {
                 {t(`tabs.${name}`)}
               </button>
             ))}
-            {showCacheTab ? (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeType === CACHE_TAB}
-                className={cn(
-                  'flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  activeType === CACHE_TAB
-                    ? 'bg-background font-medium text-foreground shadow-xs'
-                    : 'hover:bg-background/60 hover:text-foreground',
-                )}
-                onClick={() => setActiveType(CACHE_TAB)}
-              >
-                <ZapIcon className="size-4" />
-                {t(`tabs.${CACHE_TAB}`)}
-              </button>
-            ) : null}
           </div>
 
           {activeType === 'overview' ? (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div
+              className={styles.grid}
+              role="tabpanel"
+              id="monitor-panel"
+              aria-labelledby="monitor-tab-overview"
+            >
               {MONITOR_TYPES.slice(1).map(([name, Icon]) => {
                 const component = overview?.components[name]
                 const healthy = component
@@ -340,10 +350,10 @@ export function MonitoringRoute() {
                     className="group rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => setActiveType(name)}
                   >
-                    <Card className="h-full gap-3 p-4 transition-colors group-hover:border-primary/35 group-hover:bg-muted/15">
+                    <Card className={styles.componentCard}>
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-2">
-                          <div className="flex size-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                          <div className={styles.componentIcon}>
                             <Icon className="size-4" />
                           </div>
                           <CardTitle>{t(`tabs.${name}`)}</CardTitle>
@@ -368,7 +378,12 @@ export function MonitoringRoute() {
               })}
             </div>
           ) : (
-            <Card className="gap-0 overflow-hidden py-0">
+            <Card
+              role="tabpanel"
+              id="monitor-panel"
+              aria-labelledby={`monitor-tab-${activeType}`}
+              className="gap-0 overflow-hidden py-0"
+            >
               <CardHeader className="border-b px-5 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -380,48 +395,28 @@ export function MonitoringRoute() {
                       </p>
                     </div>
                   </div>
-                  {activeType === CACHE_TAB ? null : (
-                    <HealthBadge
-                      healthy={
-                        selectedComponent
-                          ? selectedComponent.is_healthy &&
+                  <HealthBadge
+                    healthy={
+                      selectedComponent
+                        ? selectedComponent.is_healthy &&
+                          !selectedComponent.has_errors
+                        : undefined
+                    }
+                    label={
+                      !selectedComponent
+                        ? t('health.unknown')
+                        : selectedComponent.is_healthy &&
                             !selectedComponent.has_errors
-                          : undefined
-                      }
-                      label={
-                        !selectedComponent
-                          ? t('health.unknown')
-                          : selectedComponent.is_healthy &&
-                              !selectedComponent.has_errors
-                            ? t('health.healthy')
-                            : t('health.unhealthy')
-                      }
-                    />
-                  )}
+                          ? t('health.healthy')
+                          : t('health.unhealthy')
+                    }
+                  />
                 </div>
               </CardHeader>
               <CardContent className="px-5 py-5">
-                {activeType !== CACHE_TAB ? (
-                  <ObserverStatusContent
-                    status={selectedComponent?.status ?? ''}
-                  />
-                ) : cacheQuery.isError ? (
-                  <Alert variant="destructive">
-                    <CircleAlertIcon />
-                    <AlertTitle>{t('cache.loadFailed')}</AlertTitle>
-                    <AlertDescription>
-                      {cacheQuery.error instanceof Error
-                        ? cacheQuery.error.message
-                        : String(cacheQuery.error)}
-                    </AlertDescription>
-                  </Alert>
-                ) : cacheQuery.data ? (
-                  <CacheStatsContent stats={cacheQuery.data} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    {t('loading')}
-                  </p>
-                )}
+                <ObserverStatusContent
+                  status={selectedComponent?.status ?? ''}
+                />
               </CardContent>
             </Card>
           )}

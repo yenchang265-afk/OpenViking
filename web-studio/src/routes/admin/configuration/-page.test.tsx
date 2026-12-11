@@ -3,6 +3,10 @@ import { OpenVikingConfigurationPage } from '#/features/admin/account-configurat
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
+vi.mock('#/features/connection/components/admin-scope-filters', () => ({
+  AdminScopeFilters: () => <div>scope-filter</div>,
+}))
+
 const state = vi.hoisted(() => ({ role: 'admin' }))
 vi.mock('#/features/connection/hooks/use-app-connection', () => ({
   useAppConnection: () => ({
@@ -17,9 +21,6 @@ vi.mock('react-i18next', () => ({
 vi.mock('#/features/admin/account-configuration/experience-setting', () => ({
   EvolutionSettingRow: () => <span>experience setting</span>,
 }))
-vi.mock('#/features/admin/account-configuration/approval-policy', () => ({
-  ApprovalPolicySection: () => <span>approval policy</span>,
-}))
 afterEach(cleanup)
 it.each(['root', 'admin'])(
   'provides a general configuration page with account settings for %s',
@@ -30,7 +31,6 @@ it.each(['root', 'admin'])(
       screen.getByRole('heading', { name: 'modes.configuration' }),
     ).toBeTruthy()
     expect(screen.getByText('experience setting')).toBeTruthy()
-    expect(screen.getByText('approval policy')).toBeTruthy()
     expect(screen.queryByRole('tab')).toBeNull()
     expect(screen.queryByText('modes.serverConfiguration')).toBeNull()
     expect(screen.queryByText('studioSettings.theme')).toBeNull()

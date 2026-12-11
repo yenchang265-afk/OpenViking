@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as AgentExperienceRouteRouteImport } from './routes/agent-experience/route'
-import { Route as ApprovalsRouteRouteImport } from './routes/approvals/route'
 import { Route as ArrangerRouteRouteImport } from './routes/arranger/route'
 import { Route as ConfigRouteImport } from './routes/config'
 import { Route as DirectoryRouteRouteImport } from './routes/directory/route'
@@ -30,14 +29,19 @@ import { Route as SessionsRouteRouteImport } from './routes/sessions/route'
 import { Route as SettingsRouteRouteImport } from './routes/settings/route'
 import { Route as SkillsRouteRouteImport } from './routes/skills/route'
 import { Route as TasksRouteRouteImport } from './routes/tasks/route'
+import { Route as UsageRouteImport } from './routes/usage'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as VikingbotRouteRouteImport } from './routes/vikingbot/route'
 import { Route as WatchesRouteRouteImport } from './routes/watches/route'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminConfigurationRouteImport } from './routes/admin/configuration'
+import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
 import { Route as AdminGatewayRouteRouteImport } from './routes/admin/gateway/route'
+import { Route as AdminMonitoringRouteImport } from './routes/admin/monitoring'
+import { Route as AdminRequestLogsRouteImport } from './routes/admin/request-logs'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
-import { Route as AdminStudioFeaturesRouteImport } from './routes/admin/studio-features'
+import { Route as AdminSpacesRouteImport } from './routes/admin/spaces'
+import { Route as AdminTasksRouteImport } from './routes/admin/tasks'
 import { Route as AdminUsersRouteRouteImport } from './routes/admin/users/route'
 import { Route as AgentExperienceIndexRouteImport } from './routes/agent-experience/index'
 import { Route as AgentExperienceExperienceUriRouteImport } from './routes/agent-experience/$experienceUri'
@@ -87,11 +91,6 @@ const AdminRouteRoute = AdminRouteRouteImport.update({
 const AgentExperienceRouteRoute = AgentExperienceRouteRouteImport.update({
   id: '/agent-experience',
   path: '/agent-experience',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApprovalsRouteRoute = ApprovalsRouteRouteImport.update({
-  id: '/approvals',
-  path: '/approvals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArrangerRouteRoute = ArrangerRouteRouteImport.update({
@@ -179,6 +178,11 @@ const TasksRouteRoute = TasksRouteRouteImport.update({
   path: '/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UsageRoute = UsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -204,9 +208,24 @@ const AdminConfigurationRoute = AdminConfigurationRouteImport.update({
   path: '/configuration',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminDashboardRoute = AdminDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminGatewayRouteRoute = AdminGatewayRouteRouteImport.update({
   id: '/gateway',
   path: '/gateway',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminMonitoringRoute = AdminMonitoringRouteImport.update({
+  id: '/monitoring',
+  path: '/monitoring',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminRequestLogsRoute = AdminRequestLogsRouteImport.update({
+  id: '/request-logs',
+  path: '/request-logs',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminSettingsRoute = AdminSettingsRouteImport.update({
@@ -214,9 +233,14 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminStudioFeaturesRoute = AdminStudioFeaturesRouteImport.update({
-  id: '/studio-features',
-  path: '/studio-features',
+const AdminSpacesRoute = AdminSpacesRouteImport.update({
+  id: '/spaces',
+  path: '/spaces',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminTasksRoute = AdminTasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminUsersRouteRoute = AdminUsersRouteRouteImport.update({
@@ -408,7 +432,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/agent-experience': typeof AgentExperienceRouteRouteWithChildren
-  '/approvals': typeof ApprovalsRouteRoute
   '/arranger': typeof ArrangerRouteRoute
   '/directory': typeof DirectoryRouteRoute
   '/filesystem': typeof FilesystemRouteRoute
@@ -428,12 +451,17 @@ export interface FileRoutesByFullPath {
   '/memories': typeof MemoriesRoute
   '/onboarding': typeof OnboardingRoute
   '/playground': typeof PlaygroundRoute
+  '/usage': typeof UsageRoute
   '/users': typeof UsersRouteWithChildren
   '/admin/gateway': typeof AdminGatewayRouteRouteWithChildren
   '/admin/users': typeof AdminUsersRouteRouteWithChildren
   '/admin/configuration': typeof AdminConfigurationRouteWithChildren
+  '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/monitoring': typeof AdminMonitoringRoute
+  '/admin/request-logs': typeof AdminRequestLogsRoute
   '/admin/settings': typeof AdminSettingsRoute
-  '/admin/studio-features': typeof AdminStudioFeaturesRoute
+  '/admin/spaces': typeof AdminSpacesRoute
+  '/admin/tasks': typeof AdminTasksRoute
   '/agent-experience/$experienceUri': typeof AgentExperienceExperienceUriRoute
   '/compile/new': typeof CompileNewRoute
   '/connections/$profileId': typeof ConnectionsProfileIdRoute
@@ -472,7 +500,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/approvals': typeof ApprovalsRouteRoute
   '/arranger': typeof ArrangerRouteRoute
   '/directory': typeof DirectoryRouteRoute
   '/filesystem': typeof FilesystemRouteRoute
@@ -490,9 +517,14 @@ export interface FileRoutesByTo {
   '/memories': typeof MemoriesRoute
   '/onboarding': typeof OnboardingRoute
   '/playground': typeof PlaygroundRoute
+  '/usage': typeof UsageRoute
   '/users': typeof UsersRouteWithChildren
+  '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/monitoring': typeof AdminMonitoringRoute
+  '/admin/request-logs': typeof AdminRequestLogsRoute
   '/admin/settings': typeof AdminSettingsRoute
-  '/admin/studio-features': typeof AdminStudioFeaturesRoute
+  '/admin/spaces': typeof AdminSpacesRoute
+  '/admin/tasks': typeof AdminTasksRoute
   '/agent-experience/$experienceUri': typeof AgentExperienceExperienceUriRoute
   '/compile/new': typeof CompileNewRoute
   '/connections/$profileId': typeof ConnectionsProfileIdRoute
@@ -534,7 +566,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/agent-experience': typeof AgentExperienceRouteRouteWithChildren
-  '/approvals': typeof ApprovalsRouteRoute
   '/arranger': typeof ArrangerRouteRoute
   '/directory': typeof DirectoryRouteRoute
   '/filesystem': typeof FilesystemRouteRoute
@@ -554,12 +585,17 @@ export interface FileRoutesById {
   '/memories': typeof MemoriesRoute
   '/onboarding': typeof OnboardingRoute
   '/playground': typeof PlaygroundRoute
+  '/usage': typeof UsageRoute
   '/users': typeof UsersRouteWithChildren
   '/admin/gateway': typeof AdminGatewayRouteRouteWithChildren
   '/admin/users': typeof AdminUsersRouteRouteWithChildren
   '/admin/configuration': typeof AdminConfigurationRouteWithChildren
+  '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/monitoring': typeof AdminMonitoringRoute
+  '/admin/request-logs': typeof AdminRequestLogsRoute
   '/admin/settings': typeof AdminSettingsRoute
-  '/admin/studio-features': typeof AdminStudioFeaturesRoute
+  '/admin/spaces': typeof AdminSpacesRoute
+  '/admin/tasks': typeof AdminTasksRoute
   '/agent-experience/$experienceUri': typeof AgentExperienceExperienceUriRoute
   '/compile/new': typeof CompileNewRoute
   '/connections/$profileId': typeof ConnectionsProfileIdRoute
@@ -602,7 +638,6 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/agent-experience'
-    | '/approvals'
     | '/arranger'
     | '/directory'
     | '/filesystem'
@@ -622,12 +657,17 @@ export interface FileRouteTypes {
     | '/memories'
     | '/onboarding'
     | '/playground'
+    | '/usage'
     | '/users'
     | '/admin/gateway'
     | '/admin/users'
     | '/admin/configuration'
+    | '/admin/dashboard'
+    | '/admin/monitoring'
+    | '/admin/request-logs'
     | '/admin/settings'
-    | '/admin/studio-features'
+    | '/admin/spaces'
+    | '/admin/tasks'
     | '/agent-experience/$experienceUri'
     | '/compile/new'
     | '/connections/$profileId'
@@ -666,7 +706,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/approvals'
     | '/arranger'
     | '/directory'
     | '/filesystem'
@@ -684,9 +723,14 @@ export interface FileRouteTypes {
     | '/memories'
     | '/onboarding'
     | '/playground'
+    | '/usage'
     | '/users'
+    | '/admin/dashboard'
+    | '/admin/monitoring'
+    | '/admin/request-logs'
     | '/admin/settings'
-    | '/admin/studio-features'
+    | '/admin/spaces'
+    | '/admin/tasks'
     | '/agent-experience/$experienceUri'
     | '/compile/new'
     | '/connections/$profileId'
@@ -727,7 +771,6 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/agent-experience'
-    | '/approvals'
     | '/arranger'
     | '/directory'
     | '/filesystem'
@@ -747,12 +790,17 @@ export interface FileRouteTypes {
     | '/memories'
     | '/onboarding'
     | '/playground'
+    | '/usage'
     | '/users'
     | '/admin/gateway'
     | '/admin/users'
     | '/admin/configuration'
+    | '/admin/dashboard'
+    | '/admin/monitoring'
+    | '/admin/request-logs'
     | '/admin/settings'
-    | '/admin/studio-features'
+    | '/admin/spaces'
+    | '/admin/tasks'
     | '/agent-experience/$experienceUri'
     | '/compile/new'
     | '/connections/$profileId'
@@ -794,7 +842,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   AgentExperienceRouteRoute: typeof AgentExperienceRouteRouteWithChildren
-  ApprovalsRouteRoute: typeof ApprovalsRouteRoute
   ArrangerRouteRoute: typeof ArrangerRouteRoute
   DirectoryRouteRoute: typeof DirectoryRouteRoute
   FilesystemRouteRoute: typeof FilesystemRouteRoute
@@ -814,6 +861,7 @@ export interface RootRouteChildren {
   MemoriesRoute: typeof MemoriesRoute
   OnboardingRoute: typeof OnboardingRoute
   PlaygroundRoute: typeof PlaygroundRoute
+  UsageRoute: typeof UsageRoute
   UsersRoute: typeof UsersRouteWithChildren
   CompileNewRoute: typeof CompileNewRoute
   ConnectionsProfileIdRoute: typeof ConnectionsProfileIdRoute
@@ -846,13 +894,6 @@ declare module '@tanstack/react-router' {
       path: '/agent-experience'
       fullPath: '/agent-experience'
       preLoaderRoute: typeof AgentExperienceRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/approvals': {
-      id: '/approvals'
-      path: '/approvals'
-      fullPath: '/approvals'
-      preLoaderRoute: typeof ApprovalsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/arranger': {
@@ -974,6 +1015,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/usage': {
+      id: '/usage'
+      path: '/usage'
+      fullPath: '/usage'
+      preLoaderRoute: typeof UsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/users': {
       id: '/users'
       path: '/users'
@@ -1009,11 +1057,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConfigurationRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/dashboard': {
+      id: '/admin/dashboard'
+      path: '/dashboard'
+      fullPath: '/admin/dashboard'
+      preLoaderRoute: typeof AdminDashboardRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/gateway': {
       id: '/admin/gateway'
       path: '/gateway'
       fullPath: '/admin/gateway'
       preLoaderRoute: typeof AdminGatewayRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/monitoring': {
+      id: '/admin/monitoring'
+      path: '/monitoring'
+      fullPath: '/admin/monitoring'
+      preLoaderRoute: typeof AdminMonitoringRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/request-logs': {
+      id: '/admin/request-logs'
+      path: '/request-logs'
+      fullPath: '/admin/request-logs'
+      preLoaderRoute: typeof AdminRequestLogsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/settings': {
@@ -1023,11 +1092,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/studio-features': {
-      id: '/admin/studio-features'
-      path: '/studio-features'
-      fullPath: '/admin/studio-features'
-      preLoaderRoute: typeof AdminStudioFeaturesRouteImport
+    '/admin/spaces': {
+      id: '/admin/spaces'
+      path: '/spaces'
+      fullPath: '/admin/spaces'
+      preLoaderRoute: typeof AdminSpacesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/tasks': {
+      id: '/admin/tasks'
+      path: '/tasks'
+      fullPath: '/admin/tasks'
+      preLoaderRoute: typeof AdminTasksRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/users': {
@@ -1338,8 +1414,12 @@ interface AdminRouteRouteChildren {
   AdminGatewayRouteRoute: typeof AdminGatewayRouteRouteWithChildren
   AdminUsersRouteRoute: typeof AdminUsersRouteRouteWithChildren
   AdminConfigurationRoute: typeof AdminConfigurationRouteWithChildren
+  AdminDashboardRoute: typeof AdminDashboardRoute
+  AdminMonitoringRoute: typeof AdminMonitoringRoute
+  AdminRequestLogsRoute: typeof AdminRequestLogsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
-  AdminStudioFeaturesRoute: typeof AdminStudioFeaturesRoute
+  AdminSpacesRoute: typeof AdminSpacesRoute
+  AdminTasksRoute: typeof AdminTasksRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminConnectionsProfileIdRoute: typeof AdminConnectionsProfileIdRoute
   AdminConnectionsNewRoute: typeof AdminConnectionsNewRoute
@@ -1353,8 +1433,12 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminGatewayRouteRoute: AdminGatewayRouteRouteWithChildren,
   AdminUsersRouteRoute: AdminUsersRouteRouteWithChildren,
   AdminConfigurationRoute: AdminConfigurationRouteWithChildren,
+  AdminDashboardRoute: AdminDashboardRoute,
+  AdminMonitoringRoute: AdminMonitoringRoute,
+  AdminRequestLogsRoute: AdminRequestLogsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
-  AdminStudioFeaturesRoute: AdminStudioFeaturesRoute,
+  AdminSpacesRoute: AdminSpacesRoute,
+  AdminTasksRoute: AdminTasksRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminConnectionsProfileIdRoute: AdminConnectionsProfileIdRoute,
   AdminConnectionsNewRoute: AdminConnectionsNewRoute,
@@ -1430,7 +1514,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRouteRoute: AdminRouteRouteWithChildren,
   AgentExperienceRouteRoute: AgentExperienceRouteRouteWithChildren,
-  ApprovalsRouteRoute: ApprovalsRouteRoute,
   ArrangerRouteRoute: ArrangerRouteRoute,
   DirectoryRouteRoute: DirectoryRouteRoute,
   FilesystemRouteRoute: FilesystemRouteRoute,
@@ -1450,6 +1533,7 @@ const rootRouteChildren: RootRouteChildren = {
   MemoriesRoute: MemoriesRoute,
   OnboardingRoute: OnboardingRoute,
   PlaygroundRoute: PlaygroundRoute,
+  UsageRoute: UsageRoute,
   UsersRoute: UsersRouteWithChildren,
   CompileNewRoute: CompileNewRoute,
   ConnectionsProfileIdRoute: ConnectionsProfileIdRoute,

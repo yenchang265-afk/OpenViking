@@ -9,7 +9,7 @@ afterEach(() => {
   return i18n.changeLanguage('en')
 })
 
-it.each(['zh-CN', 'en'])(
+it.each(['zh-TW', 'en'])(
   'keeps raw diagnostics secondary to the %s toast summary',
   async (language) => {
     await i18n.changeLanguage(language)

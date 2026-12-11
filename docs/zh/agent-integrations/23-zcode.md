@@ -4,7 +4,7 @@
 
 ## 安裝
 
-前置條件：macOS 或 Linux、Node.js 18+，以及 ZCode。安裝過程中會引導配置 OpenViking 連線資訊；詢問要接入哪些 Agent 時選擇 **ZCode**。`zcode` 在 `PATH` 中或 `~/.zcode` 存在時會預設選中它。
+前置條件：Node.js 18+（Windows 上為 22+），以及 ZCode。安裝過程中會引導配置 OpenViking 連線資訊；詢問要接入哪些 Agent 時選擇 **ZCode**。`zcode` 在 `PATH` 中或 `~/.zcode` 存在時會預設選中它。
 
 連線託管例項時，選擇 **OpenViking 託管服務**，再選擇服務商：
 
@@ -15,10 +15,19 @@
 
 服務執行在本機時選擇 **自建 / 本地**（`http://127.0.0.1:1933`）。遠端自建服務選擇**自定義 URL**並填寫其地址；已有連線時，此選項顯示為**自定義 URL / 保持當前**。
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
+
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
+```
+
+:::
 
 安裝後重啟 ZCode 生效。
 
@@ -56,9 +65,17 @@ ZCode 註冊 `SessionStart`、`UserPromptSubmit`、`Stop`，外加作用於 `Rea
 
 重新執行安裝命令即可升級。解除安裝：
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness zcode
 ```
+
+```powershell [Windows PowerShell (Beta)]
+& ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --uninstall --yes --harness zcode
+```
+
+:::
 
 解除安裝只移除 OpenViking 的 Hook、`openviking` MCP 服務、它安裝的 skill 以及執行時檔案，其他配置保持不變。
 

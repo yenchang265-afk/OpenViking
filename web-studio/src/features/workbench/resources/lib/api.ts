@@ -1,5 +1,4 @@
 import {
-  deleteFs,
   deleteResources,
   getContentAbstract,
   getContentOverview,
@@ -9,11 +8,7 @@ import {
   getFsTree,
   getOvResult,
   normalizeOvClientError,
-  ovClient,
-  postContentReindex,
   postContentWrite,
-  postFsMkdir,
-  postFsMv,
   postResourcesCp,
   postResourcesMv,
 } from '#/shared/api/ov-client/index'
@@ -80,10 +75,6 @@ export async function fetchFsList(
           simple: options.simple,
           sort_by: options.sortBy ?? 'mtime',
           sort_order: options.sortOrder ?? 'desc',
-          // Not in the generated client yet; the server accepts it on /fs/ls.
-          ...(options.extraFields?.length
-            ? { extra_fields: options.extraFields }
-            : {}),
         },
       }),
     )
@@ -200,6 +191,7 @@ export async function fetchFsStat(
     )
     const data = result as Record<string, unknown>
     const rawModTime = data.mod_time ?? data.modTime ?? data.modified_at ?? ''
+    const access = data.access
     return {
       uri,
       name: fileNameFromUri(uri),
@@ -215,6 +207,14 @@ export async function fetchFsStat(
       modTimestamp: null,
       abstract: String(data.abstract ?? ''),
       overview: String(data.overview ?? ''),
+      access:
+        access === 'denied' ||
+        access === 'container' ||
+        access === 'read' ||
+        access === 'write' ||
+        access === 'manage'
+          ? access
+          : undefined,
     }
   } catch (error) {
     // Callers that need to surface read failures (e.g. clicking a missing or
@@ -305,154 +305,20 @@ export async function deleteSharedResource(
 export async function saveFileContent(
   uri: string,
   content: string,
-  expectedContent?: string,
+  signal?: AbortSignal,
 ): Promise<void> {
-  try {
-    const digest =
-      expectedContent === undefined
-        ? undefined
-        : await crypto.subtle.digest(
-            'SHA-256',
-            new TextEncoder().encode(expectedContent),
-          )
-    const body = {
-      uri,
-      content,
-      mode: 'replace',
-      wait: false,
-      ...(digest
-        ? {
-            expected_content_sha256: Array.from(
-              new Uint8Array(digest),
-              (byte) => byte.toString(16).padStart(2, '0'),
-            ).join(''),
-          }
-        : {}),
-    }
-    await getOvResult<ContentWriteResult>(postContentWrite({ body }))
-  } catch (error) {
-    throw toVikingApiError(error)
-  }
-}
-
-/** Keep documents that reference shared editor assets valid after an asset rename. */
-export async function updateResourceImageReferences(
-  oldName: string,
-  newName: string,
-): Promise<void> {
-  const { entries } = await fetchFsList('viking://resources', {
-    recursive: true,
-    absLimit: 10000,
-    output: 'original',
-  })
-  for (const entry of entries) {
-    const isDocument = ['.md', '.markdown', '.html', '.htm'].some((ext) =>
-      entry.name.toLowerCase().endsWith(ext),
-    )
-    if (entry.isDir || !isDocument) continue
-    const { content } = await fetchFileContent(entry.uri)
-    const relative = entry.uri.slice('viking://resources/'.length)
-    const maxDepth = Math.max(0, relative.split('/').length - 1)
-    let updated = content
-    for (let depth = 0; depth <= maxDepth; depth++) {
-      const prefix = `${'../'.repeat(depth)}assets/`
-      updated = updated
-        .split(`${prefix}${oldName}`)
-        .join(`${prefix}${encodeURIComponent(newName)}`)
-        .split(`${prefix}${encodeURIComponent(oldName)}`)
-        .join(`${prefix}${encodeURIComponent(newName)}`)
-    }
-    updated = updated
-      .split(`viking://resources/assets/${oldName}`)
-      .join(`viking://resources/assets/${encodeURIComponent(newName)}`)
-    if (updated !== content) await saveFileContent(entry.uri, updated, content)
-  }
-}
-
-export async function removeResource(
-  uri: string,
-  options: { recursive?: boolean } = {},
-): Promise<void> {
-  try {
-    await getOvResult<unknown>(
-      deleteFs({ query: { uri, recursive: options.recursive } }),
-    )
-  } catch (error) {
-    throw toVikingApiError(error)
-  }
-}
-
-/** Creates an empty text file; fails when `uri` already exists. */
-export async function createTextFile(uri: string): Promise<void> {
   try {
     await getOvResult<ContentWriteResult>(
       postContentWrite({
-        body: { uri, content: '', mode: 'create', wait: false },
+        signal,
+        body: {
+          uri,
+          content,
+          mode: 'replace',
+          wait: false,
+        },
       }),
     )
-  } catch (error) {
-    throw toVikingApiError(error)
-  }
-}
-
-export async function createDirectory(uri: string): Promise<void> {
-  try {
-    await getOvResult<unknown>(postFsMkdir({ body: { uri } }))
-  } catch (error) {
-    throw toVikingApiError(error)
-  }
-}
-
-export async function moveResource(
-  fromUri: string,
-  toUri: string,
-): Promise<void> {
-  try {
-    await getOvResult<unknown>(
-      postFsMv({ body: { from_uri: fromUri, to_uri: toUri } }),
-    )
-  } catch (error) {
-    throw toVikingApiError(error)
-  }
-}
-
-export type ReindexMode = 'vectors_only' | 'semantic_and_vectors'
-
-/** Starts a background reindex of `uri`; resolves with the tracking task id. */
-export async function reindexResource(
-  uri: string,
-  mode: ReindexMode,
-): Promise<{ taskId: string }> {
-  try {
-    const result = await getOvResult<{ task_id?: unknown }>(
-      postContentReindex({ body: { uri, mode, wait: false } }),
-    )
-    return { taskId: typeof result.task_id === 'string' ? result.task_id : '' }
-  } catch (error) {
-    throw toVikingApiError(error)
-  }
-}
-
-type FsAttrsResult = {
-  attrs?: { created_by?: unknown; updated_by?: unknown }
-}
-
-export type ResourceAuthors = { createdBy: string; updatedBy: string }
-
-/** User ids that first uploaded and last changed `uri`; '' when unknown. */
-export async function fetchResourceAuthors(
-  uri: string,
-  signal?: AbortSignal,
-): Promise<ResourceAuthors> {
-  try {
-    const result = await getOvResult<FsAttrsResult>(
-      ovClient.client.get({ query: { uri }, signal, url: '/api/v1/fs/attrs' }),
-    )
-    const { created_by: createdBy, updated_by: updatedBy } = result.attrs ?? {}
-    return {
-      createdBy: typeof createdBy === 'string' ? createdBy : '',
-      updatedBy: typeof updatedBy === 'string' ? updatedBy : '',
-    }
   } catch (error) {
     throw toVikingApiError(error)
   }

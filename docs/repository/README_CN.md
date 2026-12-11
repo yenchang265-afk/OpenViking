@@ -206,6 +206,8 @@ ov grep "openviking" --uri viking://resources/volcengine/OpenViking/docs/zh
 
 1. 執行官方安裝器。它需要聯網並寫入我的主目錄，如果被你的沙箱攔住，請向我申請批准：
    curl -fsSL https://openviking.ai/install | bash -s -- --yes --lang zh --url <SERVER_URL> --api-key <API_KEY>
+   Windows 上改為在 PowerShell 中執行：
+   & ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --yes --install-node --lang zh --url <SERVER_URL> --api-key <API_KEY>
 2. 裝好後讀 OpenViking 的接入引導，按它帶我完成設定。匯入歷史、寫協作規則這類選擇，引導會讓你先問我。docs.openviking.ai 和 docs.openviking.net 是同一個文件站，哪個打得開用哪個：
    https://docs.openviking.ai/agents/zh/onboarding.md
 
@@ -226,6 +228,12 @@ curl -fsSL https://openviking.ai/install | bash
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
 
+Windows 上（Beta）在 PowerShell 中執行：
+
+```powershell
+irm https://openviking.ai/install.ps1 | iex
+```
+
 </details>
 
 裝完後重啟 agent。指令碼結尾會列出每個工具的後續步驟，例如：
@@ -241,7 +249,7 @@ Codex 首次啟動會停在 `Hooks need review`，選 `Trust all and continue`�
 
 試一下：讓它記住你的一個偏好，過一會兒開個新會話再問。記憶在後臺整理，剛說完查不到是正常的。
 
-安裝指令碼需要 macOS 或 Linux、Node.js 18+ 和 curl，不用 sudo。Windows 請使用[桌面客戶端](#桌面客戶端beta)。
+macOS 和 Linux 上，安裝指令碼需要 Node.js 18+ 和 curl，不用 sudo。Windows 上用系統自帶的 PowerShell 即可執行，不需要 WSL、Git for Windows 或管理員許可權；沒有 Node.js 時會提出幫你安裝。
 
 各整合的接入文件：
 

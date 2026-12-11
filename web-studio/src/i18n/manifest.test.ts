@@ -40,7 +40,7 @@ it('keeps both manifests identical except for language and translated descriptio
   expect(english.lang).toBe('en')
   expect(chinese.lang).toBe('zh-TW')
   expect(chinese.description).toBe(
-    'Business Context Platform — 面向智慧體的上下文資料庫介面',
+    'OpenViking Studio — 面向智慧體的上下文資料庫介面',
   )
   expect({
     ...chinese,

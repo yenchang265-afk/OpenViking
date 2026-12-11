@@ -6,7 +6,7 @@
 
 ## 安裝
 
-前置條件：[OpenCode](https://opencode.ai/) 2.0.15+、Node.js 18+，以及一個 OpenViking 服務（託管或自建；本地服務可用 `curl http://localhost:1933/health` 檢查）。服務端啟用了鑑權時，還需要 OpenViking API key。
+前置條件：[OpenCode](https://opencode.ai/) 2.0.15+、Node.js 18+（Windows 上為 22+），以及一個 OpenViking 服務（託管或自建；本地服務可用 `curl http://localhost:1933/health` 檢查）。服務端啟用了鑑權時，還需要 OpenViking API key。
 
 > **從 OpenCode 1.x 升級：** 外掛只支援 OpenCode 2，在 OpenCode 1.x 上不做任何事。請升級 OpenCode，或固定使用 `@openviking/opencode-plugin@2026.11.26`，這是最後一個支援 OpenCode 1.x 的版本。
 
@@ -17,10 +17,19 @@
 - **火山引擎：** 輸入服務 API key，URL 由安裝器填寫。
 - **BytePlus：** 輸入 API key。見 [BytePlus 接入指南](../guides/27-byteplus-setup.md)。
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
+
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
+```
+
+:::
 
 安裝器把外掛作為本地檔案外掛複製到 `~/.config/opencode/plugins/`，在 `~/.config/opencode/opencode.json` 中寫入 `openviking` MCP server 條目，並配置 `~/.openviking/ovcli.conf`。
 

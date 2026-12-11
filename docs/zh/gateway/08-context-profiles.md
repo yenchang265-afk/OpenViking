@@ -100,7 +100,7 @@ description: 建立上下文配置，決定 OpenViking 閘道器為每個閘道�
 - 會話已經存在時（例如由更早版本的閘道器或另一種提交方式建立），閘道器在這段對話第一次寫入前，以及修改 `openviking_auto_commit` 之後的第一次寫入前，把它的自動提交策略（`auto_commit_policy`）改成當前方式的設定。
 - OpenViking Server 0.5.0 及以上版本預設繼承使用者的記憶策略，包括[記憶型別](../api/16-memory.md)限制，閘道器的提交不生成 Working Memory；更早版本的 Server 上，閘道器建立會話時關閉 Working Memory。要為會話策略指定型別，用管理 API 或 `X-OpenViking-Context` 請求頭把 `capture_memory_types` 設為這些型別的名稱，例如 `["preferences","events"]`；設為空列表時只儲存對話，不提取記憶。Studio 中沒有這項設定，在 Studio 中儲存配置時保留原值。OpenViking 不認識的名稱會使這段對話的每次儲存都失敗，見[配置參考](13-configuration.md#profile-saving)。
 
-**交給 OpenViking 提交。** 閘道器配置 `openviking_auto_commit: true`（見[閘道器欄位](13-configuration.md#gateway-fields)）時，閘道器不提交，也不計時，而是把這三項寫入會話的 `auto_commit_policy`，由 OpenViking 的會話自動提交完成，適合開啟了會話自動提交的 OpenViking Server。唯一的例外是剛開啟這項設定時：之前已經在等待的空閒提交仍由閘道器執行，因為這些會話要等對話再儲存一輪之後，OpenViking 才會自動提交。三項設定的含義不變，與預設方式的區別如下：
+**交給 OpenViking 提交。** 閘道器配置 `openviking_auto_commit: true`（見[閘道器欄位](13-configuration.md#gateway-fields)）時，閘道器不提交，也不計時，而是把這三項寫入會話的 `auto_commit_policy`，由 OpenViking 的會話自動提交完成，適合開啟了會話自動提交的 OpenViking Server。唯一的例外是剛開啟這項設定時：之前已經在等待的空閒提交仍由閘道器執行，因為這些會話要等對話再儲存一輪之後，OpenViking 才會自動提交。這類提交只在金鑰記錄裡還有金鑰時執行：這種方式下，直接使用的 OpenViking 金鑰的記錄不存金鑰，原有記錄在下次續期時去掉金鑰，記錄裡沒有金鑰的提交不再執行。三項設定的含義不變，與預設方式的區別如下：
 
 - 按提交閾值提交在任何 Server 上都有效；如果之前的一次提交還在提取記憶，OpenViking 跳過這次提交，由之後的寫入或空閒提交補上。
 - 空閒提交只在 OpenViking Server 開啟 `memory.session_auto_commit.enabled`（0.4.x 版本為 `memory.session_auto_commit.idle_enabled`）時發生，開源版 Server 預設關閉，見[配置指南](../guides/01-configuration.md#session-auto-commit-配置)。沒有開啟時，達不到提交閾值的對話只儲存為訊息，不會歸檔，也不會提取記憶。

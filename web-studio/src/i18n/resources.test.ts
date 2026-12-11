@@ -1,23 +1,5 @@
 import { describe, expect, it } from 'vitest'
-
-import { resources, supportedLanguages, toSupportedLanguage } from './resources'
-
-describe('i18n resources', () => {
-  it('only ships English and Traditional Chinese', () => {
-    expect(supportedLanguages).toEqual(['en', 'zh-TW'])
-  })
-
-  it.each(['zh', 'zh-CN', 'zh-cn', 'zh-Hans', 'zh-HK', 'zh-TW'])(
-    'maps %s to zh-TW',
-    (lng) => {
-      expect(toSupportedLanguage(lng)).toBe('zh-TW')
-    },
-  )
-
-  it.each(['en', 'en-US', 'fr'])('leaves %s unchanged', (lng) => {
-    expect(toSupportedLanguage(lng)).toBe(lng)
-  })
-})
+import { normalizeLanguage, resources } from './resources'
 
 function flatten(value: unknown, prefix = ''): Record<string, string> {
   if (typeof value === 'string') return { [prefix]: value }
@@ -49,5 +31,28 @@ describe('all Studio translation resources', () => {
       expect(chinese[key].trim(), key).not.toBe('')
       expect(placeholders(chinese[key] ?? ''), key).toEqual(placeholders(text))
     }
+  })
+
+  it('normalizes Chinese and English language tags without clobbering other locales', () => {
+    for (const variant of [
+      'zh',
+      'zh-TW',
+      'zh_CN',
+      'zh-Hans',
+      'zh-Hans-CN',
+      'zh-SG',
+      'zh-TW',
+      'zh-HK',
+      'ZH-Hant-TW',
+    ]) {
+      expect(normalizeLanguage(variant), variant).toBe('zh-TW')
+    }
+
+    for (const variant of ['en', 'en-US', 'en_GB', 'EN-AU']) {
+      expect(normalizeLanguage(variant), variant).toBe('en')
+    }
+
+    expect(normalizeLanguage('ja-JP')).toBe('ja-JP')
+    expect(normalizeLanguage('fr')).toBe('fr')
   })
 })

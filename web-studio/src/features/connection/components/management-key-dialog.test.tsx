@@ -54,7 +54,7 @@ afterEach(async () => {
 })
 async function open() {
   render(<ManagementKeyDialog />)
-  fireEvent.click(screen.getByRole('button', { name: '管理後臺' }))
+  fireEvent.click(screen.getByRole('button', { name: '管理團隊' }))
   await screen.findByRole('dialog', { name: '配置管理許可權' })
 }
 

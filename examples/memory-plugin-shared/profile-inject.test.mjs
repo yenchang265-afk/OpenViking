@@ -449,7 +449,7 @@ test("a peer profile left with only headings after dedup is omitted", async () =
 
 
 test("a small profile budget bounds CJK and mixed-language elision", async () => {
-  for (const profile of ["偏好简洁回答。".repeat(400), HEAVY_PROFILE, "中文".repeat(250) + "\n" + "ascii ".repeat(2000)]) {
+  for (const profile of ["偏好簡潔回答。".repeat(400), HEAVY_PROFILE, "中文".repeat(250) + "\n" + "ascii ".repeat(2000)]) {
     const { fetchJSON } = fakeServer({ profile });
     const result = await buildProfileBlock(fetchJSON, 500);
     assert.ok(result.tokens <= 500, `profile used ${result.tokens} tokens`);

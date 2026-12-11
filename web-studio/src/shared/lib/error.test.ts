@@ -5,7 +5,7 @@ import { getErrorMessage, getLocalizedErrorMessage } from './error'
 afterEach(() => i18n.changeLanguage('en'))
 
 describe('localized error summaries', () => {
-  it.each(['zh-CN', 'en'])(
+  it.each(['zh-TW', 'en'])(
     'translates known errors in %s without replacing diagnostics',
     async (language) => {
       await i18n.changeLanguage(language)

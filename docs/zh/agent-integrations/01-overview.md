@@ -49,6 +49,24 @@ OpenViking 可以作為多種 Agent 執行時的上下文後端（記憶、資�
 
 上述編碼宿主、OpenClaw、Hermes 和 [magpie](./16-capability-reference.md#magpie) 共用一套外掛流程，處理召回、開場上下文、採集、提交和離線重試。每個宿主接入自己的事件，並在工具 hook 支援時使用共享的 `viking://` 防護。安裝、身份、工具和可用生命週期事件仍因宿主而異，見[宿主差異](./16-capability-reference.md#host-differences)。
 
+## 安裝外掛 {#install-the-plugins}
+
+一個安裝器即可接入 Claude Code、Codex、Cursor、TRAE、CodeBuddy Code、Qoder CLI、GitHub Copilot、DeepSeek Harness、OpenCode、pi、ZCode、Kimi Code 和 Antigravity。它會找出本機已有的 Agent，詢問 OpenViking 連線資訊，並在動手前列出每一項改動：
+
+::: code-group
+
+```bash [macOS / Linux]
+curl -fsSL https://openviking.ai/install | bash
+```
+
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+```
+
+:::
+
+Windows 上用系統自帶的 PowerShell 即可執行，不需要 WSL 或 Git for Windows；沒有 Node.js 時會提出幫你安裝。選項和細節見[統一安裝器](./16-capability-reference.md#_3-1-2-unified-installer)。
+
 ## 橫向對比各整合能力
 
 共享流程的基線、各宿主的差異，以及其他整合在工具、召回、提交、壓縮和降級上的區別，見[整合能力參考](./16-capability-reference.md)。

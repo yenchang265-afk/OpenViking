@@ -12,7 +12,7 @@ npm install @openviking/react @arco-design/web-react@2.66.15
 
 `react` 和 `react-dom` 是 peer 依賴，版本範圍是 `^18.2.0 || ^19.0.0`。包只提供 ESM 入口。
 
-FilePreview 和 VikingBot 用可選 peer 依賴 `@ark-design/ui` 渲染，內建它們的 FileBrowser 和 Console 同樣需要。版本和配套包見 [FilePreview](../components/file-preview) 與 [VikingBot](../components/viking-bot) 頁面的「引入」。
+FilePreview 與 VikingBot 已內建所需的 Agentic UI 元件，不再需要安裝可選的 `@ark-design/ui` peer 依賴。
 
 ## 引入樣式
 
@@ -89,7 +89,7 @@ FileTree 的高度是父容器的 100%，所以外層要設定高度。示例沒
 
 - 元件和它的型別從 `@openviking/react/components/<名稱>` 匯入，例如 `file-tree`，每個元件的確切路徑見它頁面的「引入」。
 - 根入口 `@openviking/react` 也匯出元件本體和主 Props 型別，例如 `FileTree` 和 `FileTreeProps`；其餘型別只從子路徑匯入。
-- FilePreview 是例外：它依賴可選 peer `@ark-design/ui`，只從 `@openviking/react/components/file-preview` 子路徑匯出，不在根入口裡。
+- FilePreview 是例外：只從 `@openviking/react/components/file-preview` 子路徑匯出，不在根入口裡。
 
 ## 使用一個區塊
 
@@ -113,7 +113,7 @@ export function Browser({ apiKey }: { apiKey: string }) {
 
 - `baseURL` 是服務地址，不含 `/api/v1`。
 - FileBrowser 的高度是父容器的 100%，外層要設定高度。
-- FileBrowser 預覽檔案內容需要先安裝可選 peer 依賴 `@ark-design/ui`，見上文「安裝」。
+- FileBrowser 通過內建的 [FilePreview](../components/file-preview) 預覽檔案內容，無需額外安裝 peer 依賴。
 - 登入、帳號作用域和路由由宿主負責。
 - 其餘身份欄位、`requestOptions` 和各區塊的規則見[區塊](../modules/)。
 

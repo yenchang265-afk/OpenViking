@@ -17,7 +17,14 @@ curl -fsSL https://openviking.ai/install | bash -s -- --harness claude
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
 
-僅支援 macOS 和 Linux。Claude Code 和 Codex 共用這一個安裝指令碼（去掉 `--harness claude` 可互動勾選）：它會詢問 OpenViking 服務地址和 API key，檢查服務，列出將要修改的內容，確認後從 OpenViking 釋出版安裝 `openviking-memory`。Claude Code 2.1.224 及以上版本之後會自行更新外掛。stdio MCP 代理執行時讀取 `ovcli.conf`，不再需要 shell wrapper 或 `.mcp.json` 渲染。重複執行安全。
+Windows 上（Beta）在 PowerShell 中執行：
+
+```powershell
+& ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --harness claude
+# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
+```
+
+Claude Code 和 Codex 共用這一個安裝指令碼（去掉 `--harness claude` 可互動勾選）：它會詢問 OpenViking 服務地址和 API key，檢查服務，列出將要修改的內容，確認後從 OpenViking 釋出版安裝 `openviking-memory`。Claude Code 2.1.224 及以上版本之後會自行更新外掛。stdio MCP 代理執行時讀取 `ovcli.conf`，不再需要 shell wrapper 或 `.mcp.json` 渲染。重複執行安全。
 
 如果你更喜歡手動操作，按下面四步走。
 

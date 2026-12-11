@@ -49,7 +49,6 @@ OpenClaw 外掛包版本邊界：
 - `2026.5.3` 開始，OpenClaw 在安裝包時會校驗 TypeScript 外掛入口是否有編譯後的 JavaScript 產物。
 - `2026.5.4` 及之後，已安裝/全域外掛如果缺少編譯後的 JavaScript，執行時不再回退載入 `.ts` 原始碼，外掛可能被跳過。
 - 推薦的 `openclaw plugins install clawhub:@openviking/openclaw-plugin` 會安裝已經發布並包含 `dist/*.js` 的外掛包，普通使用者不需要本地編譯。
-- `ov-install` 是備用/原始碼安裝路徑。當 ClawHub 或 OpenClaw 外掛管理器路徑不可用、被限流，或者明確需要測試原始碼 ref 時才使用。目標 OpenClaw `>= 2026.5.3` 時，它會在安裝過程中編譯外掛。
 
 快速檢查：
 
@@ -397,32 +396,6 @@ python examples/openclaw-plugin/health_check_tools/ov-healthcheck.py
 ```
 
 該指令碼會注入一次真實對話，並在 OpenViking 側驗證會話捕獲、提交、歸檔和記憶提取。詳見 [health_check_tools/HEALTHCHECK-ZH.md](./health_check_tools/HEALTHCHECK-ZH.md)。
-
-## 備用路徑：ov-install
-
-`ov-install` 是備用路徑，不是主安裝方式。僅當 `openclaw plugins install clawhub:@openviking/openclaw-plugin` 無法訪問 ClawHub、被限流，或者你明確需要從 Git 分支/原始碼 ref 安裝測試時使用。
-
-先嚐試 OpenClaw 外掛管理器。如果該路徑不可用，再執行：
-
-```bash
-npm install -g openclaw-openviking-setup-helper
-ov-install
-```
-
-常用備用/原始碼引數：
-
-| 引數 | 含義 |
-| --- | --- |
-| `--workdir PATH` | 指定 OpenClaw state 目錄 |
-| `--plugin-version=REF` | 指定外掛版本：npm 版本、npm dist-tag 或 Git ref（外掛版本 2026.12.4 及之後的 Git ref 需要 `openclaw-openviking-setup-helper` 2026.12.4 或更高版本） |
-| `--current-version` | 檢視 helper 記錄的當前版本 |
-| `--base-url URL` | OpenViking 伺服器地址（啟用非互動模式） |
-| `--api-key KEY` | OpenViking API key |
-| `--peer-role ROLE` | 記憶歸屬：`none`、`assistant` 或 `sender` |
-| `--peer-prefix PREFIX` | assistant `peer_id` / actor peer 值的字首 |
-| `--update` | 更新 helper 管理的安裝 |
-
-面向使用者的安裝，請先使用 `openclaw plugins install clawhub:@openviking/openclaw-plugin`。只有作為備用路徑時才選擇 `ov-install`。
 
 ## 從 ov-install 遷移到 openclaw plugin install
 

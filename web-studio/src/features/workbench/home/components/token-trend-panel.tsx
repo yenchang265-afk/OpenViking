@@ -6,12 +6,11 @@ import {
   EmptyState,
   Panel,
   SectionHeading,
-  StaleNotice,
 } from '#/features/workbench/home/components/panel'
 import { TOKEN_SERIES_DAYS } from '#/features/workbench/home/constants/dashboard'
 import {
-  formatDateRange,
-  getSeriesRange,
+  formatNumber,
+  getLastDaysRange,
   isDisabledPayload,
 } from '#/features/workbench/home/lib/format'
 import { normalizeTokenSeries } from '#/features/workbench/home/lib/normalize'
@@ -35,7 +34,7 @@ export function TokenTrendPanel({
   disabledMessage,
   isError,
   isLoading,
-  staleMessage,
+  showTotal = false,
   t,
 }: {
   data: ConsoleSeries<TokenSeriesItem> | undefined
@@ -43,13 +42,15 @@ export function TokenTrendPanel({
   disabledMessage?: string
   isError: boolean
   isLoading: boolean
-  staleMessage?: string
+  showTotal?: boolean
   t: HomeT
 }) {
   const items = normalizeTokenSeries(data?.items)
   const disabled = Boolean(disabledProp) || isDisabledPayload(data)
-  const range = getSeriesRange(data, TOKEN_SERIES_DAYS)
-  const rangeLabel = formatDateRange(range.startDate, range.endDate)
+  const rangeLabel =
+    data?.start_date && data.end_date
+      ? `${data.start_date} - ${data.end_date}`
+      : `${getLastDaysRange(TOKEN_SERIES_DAYS).startDate} - ${getLastDaysRange(TOKEN_SERIES_DAYS).endDate}`
 
   return (
     <Panel>
@@ -59,9 +60,20 @@ export function TokenTrendPanel({
             {rangeLabel}
           </span>
         }
-        description={t('tokenTrend.description')}
+        description={showTotal ? undefined : t('tokenTrend.description')}
         title={t('tokenTrend.title')}
       />
+      {showTotal && !isLoading && !isError && !disabled ? (
+        <p className="mb-4 text-2xl font-semibold tabular-nums">
+          {formatNumber(
+            items.reduce(
+              (sum, item) =>
+                sum + item.vlm_input + item.vlm_output + item.embedding_input,
+              0,
+            ),
+          )}
+        </p>
+      ) : null}
 
       {isLoading ? (
         <Skeleton className="h-72 w-full" />
@@ -72,16 +84,9 @@ export function TokenTrendPanel({
       ) : items.length === 0 ? (
         <EmptyState>{t('tokenTrend.empty')}</EmptyState>
       ) : (
-        <>
-          {staleMessage ? (
-            <div className="mb-3">
-              <StaleNotice message={staleMessage} />
-            </div>
-          ) : null}
-          <Suspense fallback={<Skeleton className="h-72 w-full" />}>
-            <TokenTrendChart items={items} t={t} />
-          </Suspense>
-        </>
+        <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+          <TokenTrendChart items={items} t={t} />
+        </Suspense>
       )}
     </Panel>
   )

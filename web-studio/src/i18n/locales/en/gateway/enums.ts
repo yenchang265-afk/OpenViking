@@ -40,22 +40,21 @@ const enums = {
   },
   captureReason: {
     history_changed:
-      'The conversation history changed, so saving continues in a new Business Context Platform session',
+      'The conversation history changed, so saving continues in a new OpenViking session',
     continued_after_idle:
-      'A saved turn continued after a pause, so saving continues in a new Business Context Platform session',
+      'A saved turn continued after a pause, so saving continues in a new OpenViking session',
     history_changed_during_delivery:
-      'The history changed while saving, so saving continues in a new Business Context Platform session',
+      'The history changed while saving, so saving continues in a new OpenViking session',
     manual_reset: 'Resynced by an administrator',
     delivery_recovered: 'Saving works again',
-    delivery_failed: 'Saving to Business Context Platform failed',
-    invalid_archive_id:
-      'Business Context Platform returned an unexpected archive',
+    delivery_failed: 'Saving to OpenViking failed',
+    invalid_archive_id: 'OpenViking returned an unexpected archive',
     gateway_key_missing: "The key's record was missing",
     stage_failed: "A finished turn couldn't be queued for saving",
-    save_timeout: 'Saving to Business Context Platform timed out',
-    save_failed: 'Saving to Business Context Platform failed',
-    delivered: 'Saved to Business Context Platform',
-    committed: 'Committed in Business Context Platform',
+    save_timeout: 'Saving to OpenViking timed out',
+    save_failed: 'Saving to OpenViking failed',
+    delivered: 'Saved to OpenViking',
+    committed: 'Committed in OpenViking',
   },
   recallReason: {
     recalled: 'Memory added',
@@ -68,19 +67,18 @@ const enums = {
     tools_require_full_history:
       'Responses requests must send the full conversation and set store: false',
     upstream_tools_disabled:
-      'Business Context Platform tools are turned off for this upstream',
+      'OpenViking tools are turned off for this upstream',
     tools_multiple_choices: 'The request asked for several choices (n > 1)',
     tools_structured_output: 'The request asked for structured output',
     tools_non_function: 'The client sent tools that are not functions',
     tools_forced_choice: 'The client required a specific tool',
     deepseek_reasoning_history_required:
       'DeepSeek thinking is on and earlier reasoning cannot be sent back',
-    tool_name_collision:
-      'The client already has Business Context Platform tools',
+    tool_name_collision: 'The client already has OpenViking tools',
     tools_unavailable:
-      "Business Context Platform's tool list couldn't be loaded when this conversation first needed it",
+      "OpenViking's tool list couldn't be loaded when this conversation first needed it",
     tools_not_selected_at_session_start:
-      'This conversation has no Business Context Platform tools',
+      'This conversation has no OpenViking tools',
   },
   toolStopReason: {
     token_budget: 'Tool token budget reached',
@@ -90,25 +88,19 @@ const enums = {
     hard: 'Told the model to start a new window now',
   },
   openviking: {
-    unavailable:
-      "Business Context Platform is unreachable or didn't answer in time",
-    timeout: "Business Context Platform didn't answer in time",
+    unavailable: "OpenViking is unreachable or didn't answer in time",
+    timeout: "OpenViking didn't answer in time",
     circuitOpen:
-      'Business Context Platform stopped answering for this account, so it was skipped for now',
-    budgetExhausted:
-      'The time allowed for Business Context Platform calls ran out',
-    unauthorized:
-      'Business Context Platform rejected the key. It may be wrong or revoked.',
-    httpStatus: 'Business Context Platform returned HTTP {{status}}',
-    errorCode: 'Business Context Platform reported error {{code}}',
-    versionMismatch:
-      'Business Context Platform is older than the gateway requires',
-    identityMissing:
-      "Business Context Platform couldn't tell which user this key belongs to",
+      'OpenViking stopped answering for this account, so it was skipped for now',
+    budgetExhausted: 'The time allowed for OpenViking calls ran out',
+    unauthorized: 'OpenViking rejected the key. It may be wrong or revoked.',
+    httpStatus: 'OpenViking returned HTTP {{status}}',
+    errorCode: 'OpenViking reported error {{code}}',
+    versionMismatch: 'OpenViking is older than the gateway requires',
+    identityMissing: "OpenViking couldn't tell which user this key belongs to",
     rootKey:
       "Root API keys aren't accepted. Use a user API key from this account.",
-    otherAccount:
-      'This Business Context Platform API key belongs to another account.',
+    otherAccount: 'This OpenViking API key belongs to another account.',
   },
   degradation: {
     memory_store_failure: {
@@ -154,27 +146,27 @@ const enums = {
     hidden_reply_without_anchor: {
       label: 'No usable model reply',
       explanation:
-        'The model used Business Context Platform tools but returned no content to continue the conversation with. The next request cannot reuse those tool results.',
+        'The model used OpenViking tools but returned no content to continue the conversation with. The next request cannot reuse those tool results.',
       action: 'Retry the question or start a new conversation.',
     },
     hidden_tool_history_unavailable: {
       label: 'Tool history unavailable',
       explanation:
-        'This Claude conversation used Business Context Platform tools, but the current request cannot use them. The gateway removed earlier thinking and continues sending the conversation text.',
+        'This Claude conversation used OpenViking tools, but the current request cannot use them. The gateway removed earlier thinking and continues sending the conversation text.',
       action:
         'Check why tools were skipped, restore the original settings or start a new conversation.',
     },
     hidden_tool_loop_failed: {
-      label: 'Business Context Platform tools failed',
+      label: 'OpenViking tools failed',
       explanation:
-        'A model call failed while the model was using Business Context Platform tools, and the client received an error.',
+        'A model call failed while the model was using OpenViking tools, and the client received an error.',
       action:
-        'Check that the upstream supports tool calls, or turn off Business Context Platform tools for that upstream.',
+        'Check that the upstream supports tool calls, or turn off OpenViking tools for that upstream.',
     },
     capture_parse_failure: {
       label: 'Reply not saved',
       explanation:
-        "The streamed reply couldn't be read, so it wasn't saved to Business Context Platform. The client wasn't affected.",
+        "The streamed reply couldn't be read, so it wasn't saved to OpenViking. The client wasn't affected.",
       action: 'No action needed unless it happens often.',
     },
     compaction_failed: {
@@ -187,8 +179,8 @@ const enums = {
     revocation_check_unavailable: {
       label: 'Key not verified',
       explanation:
-        "Business Context Platform couldn't confirm the gateway key, so the request was served without checking whether the key was revoked.",
-      action: 'Check that Business Context Platform is reachable and healthy.',
+        "OpenViking couldn't confirm the gateway key, so the request was served without checking whether the key was revoked.",
+      action: 'Check that OpenViking is reachable and healthy.',
     },
   },
 }

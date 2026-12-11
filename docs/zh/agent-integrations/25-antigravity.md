@@ -4,7 +4,7 @@
 
 ## 安裝
 
-前置條件：macOS 或 Linux、Node.js 18+，以及 Antigravity 應用或 `agy`。安裝過程中會引導配置 OpenViking 連線資訊；詢問要接入哪些 Agent 時選擇 **Antigravity**。`agy` 在 `PATH` 中或 `~/.gemini/config` 存在時會預設選中它。
+前置條件：Node.js 18+（Windows 上為 22+），以及 Antigravity 應用或 `agy`。安裝過程中會引導配置 OpenViking 連線資訊；詢問要接入哪些 Agent 時選擇 **Antigravity**。`agy` 在 `PATH` 中或 `~/.gemini/config` 存在時會預設選中它。
 
 連線託管例項時，選擇 **OpenViking 託管服務**，再選擇服務商：
 
@@ -15,16 +15,33 @@
 
 服務執行在本機時選擇 **自建 / 本地**（`http://127.0.0.1:1933`）。遠端自建服務選擇**自定義 URL**並填寫其地址；已有連線時，此選項顯示為**自定義 URL / 保持當前**。
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
 
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
+```
+
+:::
+
 已經用 `ov config` 儲存過連線時，可以不經詢問直接安裝：
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash -s -- --yes --harness antigravity
 ```
+
+```powershell [Windows PowerShell (Beta)]
+& ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --yes --harness antigravity
+```
+
+:::
 
 安裝後重啟 Antigravity 應用，或開啟新的 `agy` 會話生效。
 
@@ -62,9 +79,17 @@ Antigravity 註冊 `SessionStart`、`PreInvocation`、`Stop`，外加作用於�
 
 重新執行安裝命令即可升級。解除安裝：
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness antigravity
 ```
+
+```powershell [Windows PowerShell (Beta)]
+& ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --uninstall --yes --harness antigravity
+```
+
+:::
 
 解除安裝移除外掛目錄和執行時檔案。外掛目錄不是 OpenViking 寫入的時，解除安裝會保留它。
 
@@ -74,6 +99,7 @@ curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harnes
 |------|------------|
 | 安裝器在外掛目錄處停止 | `~/.gemini/config/plugins/openviking-memory` 已存在且不是 OpenViking 寫入的。移走它後重新執行安裝器。 |
 | 每個 OpenViking 工具出現兩次 | 你自己的 `mcp_config.json` 和外掛都定義了 OpenViking 服務。重新執行安裝器，它會保留你的服務並去掉外掛的那一份。 |
+| Windows 上安裝器提示 hook 需要更新版本的 agy | Node.js 不在 `PATH` 中，hook 用完整路徑啟動 `node.exe`，這需要 agy 1.5.8 及以上或 Antigravity 應用 2.33.0 及以上。升級 agy，或把 Node.js 加入 `PATH`，然後重新執行安裝器。 |
 | MCP 連不上 | 檢查 `~/.openviking/ovcli.conf` 中的 URL/API Key，然後開啟新會話。 |
 | 需要詳細診斷 | 以 `OPENVIKING_DEBUG=1` 啟動 `agy`，檢視 `~/.openviking/logs/antigravity-hooks.log`。從程式塢開啟的桌面應用讀不到 shell 中設定的環境變數。 |
 

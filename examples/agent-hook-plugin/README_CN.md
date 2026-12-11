@@ -6,7 +6,13 @@
 curl -fsSL https://openviking.ai/install | bash
 ```
 
-安裝指令碼會詢問要安裝哪些宿主以及 OpenViking 連線資訊。要從倉庫 checkout 安裝，在倉庫根目錄執行 `bash examples/memory-plugin-shared/install.sh --harness <cursor|trae|trae-cn|zcode|kimicode|codebuddy|qoder|copilot|antigravity>`。
+Windows 上（Beta）在 PowerShell 中執行：
+
+```powershell
+irm https://openviking.ai/install.ps1 | iex
+```
+
+安裝指令碼會詢問要安裝哪些宿主以及 OpenViking 連線資訊。要從倉庫 checkout 安裝，在倉庫根目錄執行 `bash examples/memory-plugin-shared/install.sh --harness <cursor|trae|trae-cn|zcode|kimicode|codebuddy|qoder|copilot|antigravity>`；Windows 上執行 `node examples\memory-plugin-shared\installer\install.mjs`，選項相同。
 
 ## 目錄結構
 

@@ -55,16 +55,16 @@ describe('enum labels', () => {
     expect(windowReminderLabel(zhT, 'soft')).toBe('已提醒模型儘快開啟新視窗')
   })
 
-  it('explains Business Context Platform reasons by pattern', () => {
+  it('explains OpenViking reasons by pattern', () => {
     expect(openVikingReason(t, 'openviking_http_503')).toBe(
-      'Business Context Platform returned HTTP 503',
+      'OpenViking returned HTTP 503',
     )
     expect(openVikingReason(t, 'openviking_http_401')).toContain('rejected')
     expect(openVikingReason(t, 'openviking_RATE_LIMITED')).toBe(
-      'Business Context Platform reported error RATE_LIMITED',
+      'OpenViking reported error RATE_LIMITED',
     )
     expect(openVikingReason(t, 'openviking_unreachable')).toBe(
-      "Business Context Platform is unreachable or didn't answer in time",
+      "OpenViking is unreachable or didn't answer in time",
     )
     expect(openVikingReason(t, 'history_changed')).toBeUndefined()
   })
@@ -78,10 +78,10 @@ describe('enum labels', () => {
       'unreachable',
     )
     expect(captureReasonLabel(t, 'openviking_http_503')).toBe(
-      'Business Context Platform returned HTTP 503',
+      'OpenViking returned HTTP 503',
     )
     expect(captureReasonLabel(t, 'save_timeout')).toBe(
-      'Saving to Business Context Platform timed out',
+      'Saving to OpenViking timed out',
     )
     expect(recallReasonLabel(t, 'empty')).toBe('Nothing relevant found')
     expect(recallReasonLabel(t, undefined)).toBe('')
@@ -115,7 +115,7 @@ describe('enum labels', () => {
 })
 
 describe('gatewayErrorMessage', () => {
-  it('maps known server messages and Business Context Platform reasons', () => {
+  it('maps known server messages and OpenViking reasons', () => {
     expect(
       gatewayErrorMessage(
         t,
@@ -143,13 +143,13 @@ describe('gatewayErrorMessage', () => {
       gatewayErrorMessage(
         t,
         new GatewayError(
-          'Business Context Platform key belongs to another account',
+          'OpenViking key belongs to another account',
           403,
           undefined,
           'other_account',
         ),
       ),
-    ).toBe('This Business Context Platform API key belongs to another account.')
+    ).toBe('This OpenViking API key belongs to another account.')
   })
 
   it('summarizes by category and keeps unexplained messages', () => {
@@ -160,13 +160,13 @@ describe('gatewayErrorMessage', () => {
       gatewayErrorMessage(
         t,
         new GatewayError(
-          'Business Context Platform Gateway is not enabled',
+          'OpenViking Gateway is not enabled',
           503,
           undefined,
           'not_enabled',
         ),
       ),
-    ).toBe('The gateway is not enabled on this Business Context Platform server.')
+    ).toBe('The gateway is not enabled on this OpenViking server.')
     expect(gatewayErrorMessage(t, new Error('socket hang up'))).toBe(
       'socket hang up',
     )

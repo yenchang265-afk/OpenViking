@@ -1,4 +1,4 @@
-import { ApprovalPolicySection } from '#/features/admin/account-configuration/approval-policy'
+import { AdminScopeFilters } from '#/features/connection/components/admin-scope-filters'
 import { EvolutionSettingRow } from '#/features/admin/account-configuration/experience-setting'
 import { useAppConnection } from '#/features/connection/hooks/use-app-connection'
 import { useTranslation } from 'react-i18next'
@@ -14,12 +14,12 @@ export function OpenVikingConfigurationPage() {
           {t('modes.configurationDescription')}
         </p>
       </header>
+      <AdminScopeFilters />
       <div className="overflow-hidden rounded-xl border bg-card">
         <h2 className="px-6 py-4 font-medium">
           {t('modes.accountConfiguration', { account: connection.accountId })}
         </h2>
         <EvolutionSettingRow key={identityScopeKey} />
-        <ApprovalPolicySection key={`approval-${identityScopeKey}`} />
       </div>
     </section>
   )

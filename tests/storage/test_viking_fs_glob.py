@@ -236,7 +236,7 @@ async def test_glob_preserves_entry_types_in_flat_and_detailed_results(monkeypat
     async def missing_stat(uri, **_kwargs):
         raise NotFoundError(uri, "file")
 
-    monkeypatch.setattr(fs, "stat", missing_stat)
+    monkeypatch.setattr(fs, "stat_raw", missing_stat)
     detailed = await fs.glob("**/*", uri="viking://resources", ctx=_default_ctx(), extra_fields=[])
     assert detailed == {
         "matches": [

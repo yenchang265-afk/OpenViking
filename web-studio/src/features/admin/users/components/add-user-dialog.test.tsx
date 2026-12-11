@@ -11,7 +11,7 @@ afterEach(async () => {
 })
 
 it('translates both roles and responds to UI language changes without changing API values', async () => {
-  await i18n.changeLanguage('zh-CN')
+  await i18n.changeLanguage('zh-TW')
   const create = vi.fn()
   render(
     <AddUserDialog

@@ -90,9 +90,8 @@ const resources = {
     description:
       'Upload a local file to the server. File type is auto-detected via magic bytes.',
     dropzone: {
-      title: 'Drag & drop files or folders here, or click to select',
-      hint: 'Up to 10 files at a time. Each folder is uploaded as one resource.',
-      selectFolder: 'Select folder',
+      title: 'Drag & drop a file here, or click to select',
+      hint: 'Up to 10 files at a time.',
       supportedFormats:
         'Supports PDF, Word, PPTX, Excel, Markdown, code files, images, and more',
     },
@@ -102,10 +101,6 @@ const resources = {
       type: 'Type',
       unknown: 'Unknown type',
       remove: 'Remove',
-      folderFiles_one: '{{count}} file',
-      folderFiles_other: '{{count}} files',
-      scanning_one: 'Reading folder… {{count}} file found',
-      scanning_other: 'Reading folder… {{count}} files found',
     },
     targetUri: 'Target URI',
     'targetUri.placeholder': 'viking://resources/',
@@ -135,17 +130,7 @@ const resources = {
     success: 'Resource added successfully',
     fileBlocked: '"{{name}}" is not a supported file type.',
     fileTooLarge: '"{{name}}" exceeds the {{size}} file size limit.',
-    fileEmpty: '"{{name}}" is empty, so there is nothing to index.',
     tooManyFiles: 'Only the first {{count}} files were kept.',
-    folderEmpty: '"{{name}}" has no supported files to upload.',
-    folderSkipped:
-      'Skipped {{count}} hidden, unsupported or filtered file(s) in "{{name}}" (by .gitignore, ignore dirs, include or exclude).',
-    folderTooManyFiles:
-      '"{{name}}" has {{files}} files; the upload limit is {{max}}. Exclude generated folders with .gitignore or ignore dirs, or pick a smaller folder.',
-    folderTooLarge:
-      '"{{name}}" is {{size}}; the upload limit is {{max}}. Pick a smaller folder or remove large files.',
-    folderZipFailed: 'Could not package "{{name}}" for upload.',
-    folderReadFailed: 'Could not read the folder "{{name}}".',
     error: 'Request Failed',
     dirPicker: {
       scope: 'Resource scope',
@@ -199,6 +184,7 @@ const resources = {
     },
     configurationGuide: {
       title: 'How do I configure this?',
+      documentation: 'Open the server configuration guide',
     },
     git: {
       refType: 'Revision',
@@ -261,8 +247,7 @@ const resources = {
         endpoints:
           'Set connector.enable=true in ov.conf. Set connector.connector to the full doc/add endpoint URL and connector.tracker to the full task/info endpoint URL.',
         allow: 'Add tos to connector.allowed_add_types.',
-        restart:
-          'Restart Business Context Platform, then import with tos://bucket/path.',
+        restart: 'Restart OpenViking, then import with tos://bucket/path.',
         noDocumentation:
           'Your Connector deployment provides the service endpoints; Studio does not fill them automatically. A dedicated TOS Connector deployment guide is not currently available.',
       },
@@ -287,6 +272,8 @@ const resources = {
     'processingMode.semantic': 'Semantic understanding and vectors',
     'processingMode.vectorsOnly': 'Vectors only',
     waitForProcessing: 'Wait for processing to finish',
+    timeout: 'Wait Timeout (seconds)',
+    'timeout.placeholder': 'No limit when empty',
     sourceName: 'Resource Name',
     'sourceName.placeholder': 'Optional override for the detected source name',
     tags: 'Retrieval Tags',
@@ -308,7 +295,6 @@ const resources = {
       'include.placeholder': '*.py, *.md',
       exclude: 'Exclude Pattern',
       'exclude.placeholder': '*.log, *.tmp',
-      hint: 'Folders are filtered by their own .gitignore and these options before upload, like ov add-resource --include/--exclude/--ignore-dirs. Include and exclude match file names (e.g. *.md); an exclude ending in / skips a path (e.g. docs/drafts/). Separate entries with commas.',
     },
   },
   resources: {
@@ -316,12 +302,7 @@ const resources = {
       title: 'File Processing Tasks',
       empty: 'No processing tasks',
       toggleError: 'Toggle error details',
-      cancel: 'Cancel',
-      cancelAria: 'Cancel uploading {{name}}',
       errors: {
-        uploadCancelled: 'Upload cancelled',
-        proxyTooLarge:
-          "The upload was rejected by a proxy in front of the server because the request is too large (HTTP 413). Ask your administrator to raise the proxy's request body limit, for example client_max_body_size in nginx.",
         tempUploadMissingId: 'The temporary upload did not return a file ID.',
         cancelled: 'Processing cancelled',
         failed: 'Processing failed',
@@ -335,10 +316,8 @@ const resources = {
         cancelled: 'Cancelled',
         pending: 'Queued',
         uploading: 'Uploading',
-        uploadingProgress: 'Uploading {{progress}}%',
         processing: 'Processing',
         success: 'Processed',
-        pendingApproval: 'Waiting for approval',
         failed: 'Processing failed',
       },
     },
@@ -409,44 +388,7 @@ const resources = {
       },
     },
     filePreview: {
-      editor: {
-        htmlPreview: 'HTML preview',
-        existingImage: 'Existing image',
-        alt: 'Image description',
-        libraryFailed: 'Unable to load existing images.',
-        noImages:
-          'No images found beside this document or in its assets folder.',
-        imageTotal: 'Images in one draft must total at most 10 MiB.',
-        conflict:
-          'This file changed on the server. Compare the latest content with your draft and merge your changes before saving again.',
-        latest: 'Show latest server content',
-        merged: 'I have merged the latest changes',
-        source: 'Source',
-        split: 'Split preview',
-        rich: 'Rich text',
-        richUnsupported:
-          'This document contains syntax that requires source editing to preserve its content.',
-        insertImage: 'Insert image',
-        imageBusy: 'Preparing image…',
-        imageFailed: 'Unable to insert the image.',
-        imageTypes: 'Choose a PNG, JPEG, GIF, or WebP image up to 10 MiB.',
-        saved: 'No unsaved changes',
-        unsaved: 'Unsaved changes',
-        discard: 'Discard unsaved changes?',
-        fullscreen: 'Fullscreen editor',
-        exitFullscreen: 'Exit fullscreen',
-        bold: 'Bold',
-        italic: 'Italic',
-        heading: 'Heading',
-        bulletList: 'Bullet list',
-        orderedList: 'Numbered list',
-        codeBlock: 'Code block',
-        undo: 'Undo',
-        redo: 'Redo',
-        link: 'Link',
-        linkUrl:
-          'Enter an https://, http://, or mailto: URL (leave blank to remove the link)',
-      },
+      viewMode: 'View mode',
       editFailed: 'Unable to load the complete file for editing.',
       saveFailed: 'Unable to save the file.',
       directoryLevels: {
@@ -466,6 +408,7 @@ const resources = {
       jsonFormatFailed: 'JSON formatting failed. Showing the raw content.',
       loadFile: 'Load anyway',
       loadingContent: 'Reading content...',
+      truncated: 'The preview shows only part of this file.',
       loadingEditor: 'Loading editor...',
       markdownPreview: 'Preview',
       markdownSource: 'Source',
@@ -499,7 +442,6 @@ const resources = {
         emptyJsonl: 'Empty JSONL.',
         emptyMessage: 'Empty message',
         expand: 'Expand',
-        invalidLine: 'invalid',
         noArguments: 'No arguments',
         recordCount: '{{count}} record',
         recordCount_other: '{{count}} records',
@@ -626,7 +568,7 @@ const resources = {
       title: 'Search failed',
       fallback: 'The request could not be completed. Please try again.',
       network:
-        'The Business Context Platform service could not be reached. Check the connection URL, service status, or CORS configuration.',
+        'The OpenViking service could not be reached. Check the connection URL, service status, or CORS configuration.',
       code: 'Error code',
       status: 'HTTP status',
       requestId: 'Request ID',

@@ -84,10 +84,19 @@ Claude Code、Codex、Cursor、TRAE / TRAE CN、ZCode、OpenCode、pi 共用同�
 
 舊版安裝器連線 BytePlus 時使用**自定義 URL**。
 
-```bash
+::: code-group
+
+```bash [macOS / Linux]
 curl -fsSL https://openviking.ai/install | bash
 # AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
 ```
+
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+# AI agent 如不確定是否執行，可先閱讀指令碼頭部，其中寫明瞭它會做什麼、如何核實。
+```
+
+:::
 
 | Harness | 專屬整合 |
 |---------|----------|

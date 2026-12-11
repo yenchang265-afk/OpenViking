@@ -4,6 +4,7 @@ import { useAppConnection } from '#/features/connection/hooks/use-app-connection
 import { flushCredentialStorage } from '#/features/connection/lib/credential-storage'
 import { formatHostedIdentity } from '#/features/connection/lib/identity-label'
 import {
+  CLOUD_SETUP_URL,
   StudioSetupError,
   StudioSetupRequestError,
   verifyStudioSetup,
@@ -12,7 +13,7 @@ import type { ConnectionProfile } from '#/features/connection/lib/profiles'
 import {
   connectionProfileFingerprint,
   isValidConnectionUrl,
-  settingsProfileConnection,
+  normalizeProfileConnection,
 } from '#/features/connection/lib/profiles'
 import { newConnectionPath } from '#/features/connection/lib/studio-mode'
 import { createRandomUuid } from '#/shared/lib/browser-crypto'
@@ -29,6 +30,13 @@ import {
 } from '#/shared/ui/dialog'
 import { Field, FieldLabel } from '#/shared/ui/field'
 import { Input } from '#/shared/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#/shared/ui/select'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronDownIcon } from 'lucide-react'
 import * as React from 'react'
@@ -83,8 +91,10 @@ export function ConnectionProfilesList({ editorId }: { editorId?: string }) {
           id: createRandomUuid(),
           name: '',
           connection: {
-            // Settings only creates open-source connections.
-            serviceSelection: 'opensource',
+            serviceSelection:
+              currentConnection.serviceSelection === 'volcengine'
+                ? 'volcengine'
+                : 'opensource',
             baseUrl: currentConnection.baseUrl,
             adminApiKey: '',
             apiKey: '',
@@ -111,27 +121,23 @@ export function ConnectionProfilesList({ editorId }: { editorId?: string }) {
   const [directoryScope, setDirectoryScope] = React.useState<string | null>(
     null,
   )
-  // Settings only saves open-source connections; a legacy hosted profile
-  // stays hosted only while its official address is unchanged.
-  const savedConnection = (edited: ConnectionProfile) =>
-    settingsProfileConnection(
-      edited.connection,
-      profiles.find((profile) => profile.id === edited.id)?.connection ??
-        edited.connection,
-    )
-  const directoryConnection = draft ? savedConnection(draft) : null
   const currentDirectoryScope = draft
     ? JSON.stringify([
         draft.id,
-        directoryConnection?.serviceSelection,
+        draft.connection.serviceSelection,
         draft.connection.baseUrl,
         draft.connection.adminApiKey,
       ])
     : null
   const hasControlKey =
-    directoryConnection?.serviceSelection === 'opensource' &&
-    Boolean(draft?.connection.adminApiKey.trim())
+    draft?.connection.serviceSelection === 'opensource' &&
+    Boolean(draft.connection.adminApiKey.trim())
   const [deleting, setDeleting] = React.useState<ConnectionProfile | null>(null)
+  const openSourceUrlRef = React.useRef(
+    draft?.connection.serviceSelection === 'volcengine'
+      ? ''
+      : draft?.connection.baseUrl || '',
+  )
   function closeEditor() {
     setDraft(null)
     void navigate({ to: settingsPath })
@@ -143,7 +149,7 @@ export function ConnectionProfilesList({ editorId }: { editorId?: string }) {
       setError(t('profiles.invalidUrl'))
       return
     }
-    let connection = savedConnection(draft)
+    let connection = normalizeProfileConnection(draft.connection)
     const changed =
       !original ||
       connectionProfileFingerprint(original.connection) !==
@@ -388,10 +394,64 @@ export function ConnectionProfilesList({ editorId }: { editorId?: string }) {
                       {...PLAIN_INPUT_PROPS}
                     />
                   </Field>
+                  <Field className="gap-2">
+                    <FieldLabel htmlFor="profile-provider">
+                      {t('serviceType')}
+                    </FieldLabel>
+                    <Select
+                      value={draft.connection.serviceSelection}
+                      items={[
+                        {
+                          value: 'opensource',
+                          label: t('providers.opensource'),
+                        },
+                        {
+                          value: 'volcengine',
+                          label: t('providers.volcengine'),
+                        },
+                      ]}
+                      onValueChange={(value) => {
+                        if (value !== 'opensource' && value !== 'volcengine')
+                          return
+                        setDirectoryIdentitySelected(false)
+                        if (
+                          draft.connection.serviceSelection !== 'volcengine'
+                        ) {
+                          openSourceUrlRef.current = draft.connection.baseUrl
+                        }
+                        setDraft({
+                          ...draft,
+                          connection: {
+                            ...draft.connection,
+                            baseUrl:
+                              value === 'volcengine'
+                                ? CLOUD_SETUP_URL
+                                : openSourceUrlRef.current,
+                            serviceSelection: value,
+                            apiKey: '',
+                          },
+                        })
+                      }}
+                    >
+                      <SelectTrigger
+                        id="profile-provider"
+                        className="w-full data-[size=default]:h-10"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent align="start">
+                        <SelectItem value="opensource">
+                          {t('providers.opensource')}
+                        </SelectItem>
+                        <SelectItem value="volcengine">
+                          {t('providers.volcengine')}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
                   {PROFILE_FIELDS.filter(
                     (field) =>
-                      (savedConnection(draft).serviceSelection !==
-                        'volcengine' ||
+                      (draft.connection.serviceSelection === 'opensource' ||
                         field === 'baseUrl' ||
                         field === 'apiKey') &&
                       !(
@@ -408,6 +468,10 @@ export function ConnectionProfilesList({ editorId }: { editorId?: string }) {
                           id={`profile-${key}`}
                           className="h-10"
                           required={key === 'baseUrl'}
+                          readOnly={
+                            key === 'baseUrl' &&
+                            draft.connection.serviceSelection === 'volcengine'
+                          }
                           type={
                             key === 'apiKey' || key === 'adminApiKey'
                               ? 'password'
@@ -445,7 +509,7 @@ export function ConnectionProfilesList({ editorId }: { editorId?: string }) {
                       {directoryScope === currentDirectoryScope && (
                         <SetupIdentityDirectory
                           key={currentDirectoryScope}
-                          connection={savedConnection(draft)}
+                          connection={draft.connection}
                           disabled={false}
                           onSelect={({ accountId, userId }) => {
                             setDirectoryIdentitySelected(true)

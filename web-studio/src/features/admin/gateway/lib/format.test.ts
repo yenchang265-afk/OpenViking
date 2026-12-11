@@ -31,7 +31,7 @@ describe('time', () => {
   })
 
   it('speaks the requested language', () => {
-    expect(formatRelativeTime(seconds - 180, 'zh-CN', now)).toBe('3分钟前')
+    expect(formatRelativeTime(seconds - 180, 'zh-TW', now)).toBe('3分鐘前')
   })
 
   it('formats absolute and clock times', () => {
@@ -58,7 +58,7 @@ describe('numbers', () => {
     expect(humanizeSeconds(45, 'en')).toBe('45 sec')
     expect(humanizeSeconds(600, 'en')).toBe('10 min')
     expect(humanizeSeconds(5400, 'en')).toBe('1.5 hr')
-    expect(humanizeSeconds(600, 'zh-CN')).toBe('10分钟')
+    expect(humanizeSeconds(600, 'zh-TW')).toBe('10分鐘')
   })
 
   it('formats byte sizes', () => {
@@ -95,6 +95,6 @@ it('shortens long ids', () => {
 it('formats small cost estimates with three significant digits and arbitrary currency labels', () => {
   expect(formatCost(0.000012345, 'USD', 'en')).toBe('0.0000123 USD')
   expect(formatCost(1234.5, 'credits', 'en')).toBe('1,230 credits')
-  expect(formatCost(0, 'CNY', 'zh-CN')).toBe('0 CNY')
+  expect(formatCost(0, 'CNY', 'zh-TW')).toBe('0 CNY')
   expect(formatCost(1.25, '', 'en')).toBe('1.25')
 })

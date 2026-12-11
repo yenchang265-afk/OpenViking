@@ -382,7 +382,7 @@ describe('shouldRedirectToLoginOnApiError', () => {
         {
           statusCode: 403,
           code: 'PERMISSION_DENIED',
-          details: { reason: 'insufficient_scope' },
+          details: { feishu_code: 1770032 },
         },
         acceptClientError,
       ),

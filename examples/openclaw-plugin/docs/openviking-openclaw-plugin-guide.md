@@ -57,7 +57,7 @@ npm test
 npm run build
 ```
 
-共享 flow 由第一條命令生成到 `shared/`，該目錄不提交（`npm run prepack` 和 `build.sh` 也會生成）。原始碼 ref 安裝由 ov-install 按 `install-manifest.json` 的 `files.sources` 直接下載同一 ref 的 `examples/agent-hook-plugin/lib/`。釋出包必須帶 `dist/`、共享 `.mjs` 模組、清單和 skills；備份安裝路徑還需要完整原始檔清單，見 [package contract](./openviking-install-package-contract.md)。
+共享 flow 由第一條命令生成到 `shared/`，該目錄不提交（`npm run prepack` 和 `build.sh` 也會生成）。釋出包必須帶 `dist/`、共享 `.mjs` 模組、清單和 skills，見 [package contract](./openviking-install-package-contract.md)。
 
 升級外掛與升級伺服器是兩次獨立操作。回滾時安裝經過驗證的舊外掛版本，恢復對應配置備份並重啟；切換 peer 模式不會自動遷移已抽取記憶。
 

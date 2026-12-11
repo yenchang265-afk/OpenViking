@@ -244,8 +244,7 @@ Hermes 目錄外掛使用當前 profile 的 `config.yaml` 中的 `mcp_servers.op
 跨輪去重（`dedup_turns`）：
 
 - 服務端在 context 模式下的預設值是 **0**，即關閉。共享流程傳送 5（`recallDedupTurns`）。直接呼叫 API 時必須自己傳送 `dedup_turns`，只帶會話 ID 不會開啟去重。
-- 視窗按訊息條數計算，不按對話輪。同時捕獲使用者和助手訊息時，5 大約覆蓋兩輪。
-- 關閉自動捕獲但開啟召回時，訊息數不會增長，已注入過的記憶會在整個會話裡一直被抑制。設定 `OPENVIKING_RECALL_DEDUP_TURNS=0` 可以關閉去重。
+- 視窗按該會話的召回次數計算，不按訊息條數。共享流程每次使用者提問召回一次，所以 5 表示已注入的記憶在接下來五次提問中跳過，與每輪追加多少條訊息、是否開啟自動捕獲都無關。設定 `OPENVIKING_RECALL_DEDUP_TURNS=0` 可以關閉去重。
 - OpenClaw 現在從 `before_prompt_build` 呼叫共享流程，使用相同的跨輪去重，併為本輪重試快取已接納的上下文塊。聊天物件型別的宿主將當前 peer 納入召回快取和重複提問判定，不同傳送者的相同提問會分別查詢。
 
 <a id="_3-2-2-decision-matrix"></a>
@@ -532,7 +531,25 @@ pi 保留可選的歸檔接管功能。OpenClaw 將歷史和壓縮交給宿主�
 
 ### 統一安裝器
 
-`examples/memory-plugin-shared/install.sh` 安裝共享流程的編碼宿主：Claude Code、Codex、TraeCode CLI 2.0、Cursor、TRAE、TRAE CN、ZCode、Kimi Code、CodeBuddy Code、Qoder CLI、GitHub Copilot、Antigravity、OpenCode、pi 和 DSH，也可以安裝 ov CLI。OpenClaw、Hermes 和 magpie 保留各自的安裝渠道。注意：
+安裝器（macOS 和 Linux 上是 `examples/memory-plugin-shared/install.sh`，Windows 上是 `install.ps1`）安裝共享流程的編碼宿主：Claude Code、Codex、TraeCode CLI 2.0、Cursor、TRAE、TRAE CN、ZCode、Kimi Code、CodeBuddy Code、Qoder CLI、GitHub Copilot、Antigravity、OpenCode、pi 和 DSH，也可以安裝 ov CLI。OpenClaw、Hermes 和 magpie 保留各自的安裝渠道。
+
+::: code-group
+
+```bash [macOS / Linux]
+curl -fsSL https://openviking.ai/install | bash
+# 帶選項：
+curl -fsSL https://openviking.ai/install | bash -s -- --yes --harness claude,codex --url <server-url> --api-key <api-key>
+```
+
+```powershell [Windows PowerShell (Beta)]
+irm https://openviking.ai/install.ps1 | iex
+# 帶選項：
+& ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --yes --harness claude,codex --url <server-url> --api-key <api-key>
+```
+
+:::
+
+注意：
 
 - 不帶 `--harness` 時顯示多選選單。各外掛自帶的 setup 指令碼會替你傳入 `--harness`。通過 `curl` 管道執行時，從 `/dev/tty` 讀取輸入。
 - 從文件站下載；在倉庫 checkout 中執行時，使用本地 checkout。
@@ -540,6 +557,15 @@ pi 保留可選的歸檔接管功能。OpenClaw 將歷史和壓縮交給宿主�
 - 憑據步驟為本地服務端、OpenViking Service 或自定義 URL 寫入 `~/.openviking/ovcli.conf`。已有配置會先顯示當前值（API key 打碼），再讓你選擇保留或修改。
 - `--uninstall` 支援 Cursor、TRAE、TRAE CN、ZCode、Kimi Code、CodeBuddy Code、Qoder CLI、GitHub Copilot 和 Antigravity。其他整合通過宿主自己的外掛管理解除安裝，安裝結束時會列印對應命令。
 - 需要 Node.js 18 或更高版本。
+
+Windows 上（Beta）安裝器接受同樣的選項，支援的 Agent 也和 macOS、Linux 上一樣。Windows 自帶的 PowerShell 即可執行，不需要 WSL、Git for Windows 或管理員許可權。有幾處不同：
+
+- 本文件中的 `~` 指 `%USERPROFILE%`，連線資訊儲存在 `%USERPROFILE%\.openviking\ovcli.conf`。在 PowerShell 命令中，把頁面上的 `~` 換成 `$HOME`，例如 `node $HOME/.config/opencode/plugins/openviking/scripts/ov-memory-doctor.mjs`。
+- Windows 檔案沒有 `0600` 許可權位：安裝器寫入的檔案沿用使用者目錄的許可權，其他使用者無法訪問。
+- 需要 Node.js 22 或更高版本。沒有 Node.js 或版本過低時，安裝器會提出安裝最新 LTS：為當前使用者裝到 `%LOCALAPPDATA%\OpenViking\node`。帶 `--yes` 或沒有終端時，只有加上 `--install-node` 才會安裝。裝好 Node.js 後，先關閉並重新開啟終端和編輯器，再重啟 Agent，它們才能找到 `node`。
+- 直接 `irm ... | iex` 無法帶選項，可以先設定對應的環境變數：`OPENVIKING_YES=1`、`OPENVIKING_HARNESS`、`OPENVIKING_URL`、`OPENVIKING_API_KEY`、`OPENVIKING_LANG`、`OPENVIKING_INSTALL_NODE=1`。
+- 如果某個 Agent 正開著並佔用外掛檔案，安裝器會提示；退出該 Agent 後重新執行安裝器即可。
+- 在 Windows on Arm 上會跳過 ov CLI，它暫無該平臺的版本。各 Agent 不依賴它。
 
 <a id="_3-1-3-credential-systems"></a>
 

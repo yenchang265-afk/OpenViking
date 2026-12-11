@@ -10,11 +10,7 @@
 
 ## 引入
 
-FilePreview 用可選 peer `@ark-design/ui` 的 FileViewer 渲染正文。版本需滿足 `>=0.0.0-beta.7`，用 `beta` 標籤或具體版本號安裝；它把 `@arco-design/web-react`、`three` 和 `@types/three` 宣告為必需 peer，需要一併安裝：
-
-```bash
-npm install @ark-design/ui@beta @arco-design/web-react three@^0.180.0 @types/three@^0.180.0
-```
+FilePreview 已內建 FileViewer 正文渲染器，不再需要安裝可選的 `@ark-design/ui` peer 依賴：
 
 ```tsx
 import { FilePreview } from '@openviking/react/components/file-preview';
@@ -424,12 +420,12 @@ import '@openviking/react/components/file-preview/style.css';
 - 目錄頁籤：摘要只讀，沒有 `editing`；只有一個層級時不顯示層級切換。
 - 兩種 `levels`：檔案頁籤的 `levels` 顯示為路徑行下的按鈕組，每級可以單獨提供 `editing`，回撥是 `onLevelChange`；目錄頁籤的 `levels` 顯示為標題行下的下劃線頁籤，回撥是 `onActiveLevelChange`。
 - 鍵盤：頁籤行和目錄頁籤的層級切換支援方向鍵、Home 和 End；儲存期間所有頁籤停用。
-- 匯出：元件和型別從 `@openviking/react/components/file-preview` 匯出，包根入口不匯出 `FilePreview`；`FileViewerResource`、`ViewerHandle`、`ConfirmSlotProps` 和 `DownloadSlotProps` 從 `@ark-design/ui/file-viewer/core` 匯入。
+- 匯出：元件和型別（含 `FileViewerResource`、`ViewerHandle`、`ConfirmSlotProps` 和 `DownloadSlotProps`）均從 `@openviking/react/components/file-preview` 匯出，包根入口不匯出 `FilePreview`。
 
 ### 內容與格式
 
 - 二進位制內容：PDF、Office 文件和圖片用 `source.file` 或 `source.url` 傳入，不要解碼成字串放進 `content`。
-- 支援的格式：Markdown、程式碼、JSON 與 JSONL、純文本、HTML、diff 與 patch、CSV、TSV、XLSX、PDF、DOCX、PPTX、圖片、影片，以及 MP3、WAV 音訊；CAD 與 3D 模型不在其中。具體副檔名以 `@ark-design/ui` 的渲染器為準。
+- 支援的格式：Markdown、程式碼、JSON 與 JSONL、純文本、HTML、diff 與 patch、CSV、TSV、XLSX、PDF、DOCX、PPTX、圖片、影片，以及 MP3、WAV 音訊；CAD 與 3D 模型不在其中。具體副檔名以內建 FileViewer 渲染器為準。
 - 圖片與影片：使用瀏覽器原生元素顯示，按副檔名（png、jpg、jpeg、gif、webp、avif、bmp、ico、svg；mp4、webm、mov）、`fileType` 或 MIME 識別，能否顯示取決於瀏覽器。
 - 圖片與影片的邊界：沒有原始碼檢視，也不能編輯；音訊（mp3、wav）由 FileViewer 播放。
 - 圖片顯示：按比例居中，右下角顯示原始畫素尺寸，點選在彈窗裡放大；影片使用原生播放控制元件，不自動播放。
@@ -545,7 +541,7 @@ import '@openviking/react/components/file-preview/style.css';
 | `--ov-ui-radius`                    | 麵包屑選單項的圓角          | `6px`                         |
 | `--ov-ui-font-mono`                 | 路徑與編輯區的字型          | `ui-monospace, monospace`     |
 
-正文由 `@ark-design/ui` 渲染，顏色主要取自 Arco 的 `--color-*`、`--primary-*` 變數。在應用入口載入一份 Arco 顏色主題，例如 `@ark-design/ui/styles/aml-theme.css` 或 `@arco-design/web-react/dist/css/arco.css`；未載入時這些變數沒有值，正文的顏色樣式不會生效。暗色下還要在 `<body>` 上設定 `arco-theme="dark"`，與 `<html>` 上的 `.dark` 同時生效。
+正文由內建 FileViewer 渲染，顏色主要取自 Arco 的 `--color-*`、`--primary-*` 變數。在應用入口載入一份 Arco 顏色主題，例如 `@ark-design/ui/styles/aml-theme.css` 或 `@arco-design/web-react/dist/css/arco.css`；未載入時這些變數沒有值，正文的顏色樣式不會生效。暗色下還要在 `<body>` 上設定 `arco-theme="dark"`，與 `<html>` 上的 `.dark` 同時生效。
 
 ## 埋點
 

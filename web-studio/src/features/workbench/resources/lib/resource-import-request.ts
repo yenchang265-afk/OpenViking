@@ -61,6 +61,11 @@ export function buildResourceImportCommonBody({
     create_parent: createParent,
     telemetry: true,
     wait: sourceCapabilities.nativeOptions ? additionalOptions.wait : false,
+    ...(sourceCapabilities.nativeOptions &&
+    additionalOptions.wait &&
+    additionalOptions.timeout.trim()
+      ? { timeout: Number(additionalOptions.timeout) }
+      : {}),
     directly_upload_media: sourceCapabilities.nativeOptions
       ? directlyUploadMedia
       : true,
@@ -91,7 +96,11 @@ export function buildResourceImportCommonBody({
   if (instruction.trim() && sourceCapabilities.nativeOptions) {
     body.instruction = instruction.trim()
   }
-  // Directory scan options apply to uploaded folders too, as in the CLI.
+  if (mode !== 'remote') return body
+
+  if (watchEnabled && sourceCapabilities.watch) {
+    body.watch_interval = Number(watchInterval)
+  }
   if (ignoreDirs.trim() && sourceCapabilities.nativeOptions) {
     body.ignore_dirs = ignoreDirs.trim()
   }
@@ -100,11 +109,6 @@ export function buildResourceImportCommonBody({
   }
   if (exclude.trim() && sourceCapabilities.nativeOptions) {
     body.exclude = exclude.trim()
-  }
-  if (mode !== 'remote') return body
-
-  if (watchEnabled && sourceCapabilities.watch) {
-    body.watch_interval = Number(watchInterval)
   }
 
   const sourceRequestOptions = buildRemoteSourceRequestOptions(

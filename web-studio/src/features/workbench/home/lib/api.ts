@@ -3,7 +3,6 @@ import {
   getConsoleDashboardSummary,
   getConsoleTokens,
   getOvResult,
-  ovClient,
 } from '#/shared/api/ov-client/index'
 
 import {
@@ -17,22 +16,24 @@ import {
 import type {
   ConsoleContextCommitsResult,
   ConsoleDashboardSummaryResult,
-  ConsoleModelRequestRateResult,
-  ConsoleRequestHealthResult,
-  ConsoleRequestHealthWindow,
   ConsoleSeriesQuery,
-  ConsoleTokenRateResult,
-  ConsoleTokenRateWindow,
   ConsoleTokenSeriesResult,
 } from '@ov-server/api/v1/console'
 
-export function fetchConsoleDashboardSummary(): Promise<ConsoleDashboardSummaryResult> {
+export function fetchConsoleDashboardSummary(
+  headers?: Record<string, string>,
+): Promise<ConsoleDashboardSummaryResult> {
   return getOvResult<ConsoleDashboardSummaryResult>(
-    getConsoleDashboardSummary({ query: { timezone: getViewerTimezone() } }),
+    getConsoleDashboardSummary({
+      headers,
+      query: { timezone: getViewerTimezone() },
+    }),
   )
 }
 
-export function fetchConsoleTokenSeries(): Promise<ConsoleTokenSeriesResult> {
+export function fetchConsoleTokenSeries(
+  headers?: Record<string, string>,
+): Promise<ConsoleTokenSeriesResult> {
   const tz = getViewerTimezone()
   const range = getLastDaysRange(TOKEN_SERIES_DAYS, tz)
   const query: ConsoleSeriesQuery = {
@@ -41,49 +42,14 @@ export function fetchConsoleTokenSeries(): Promise<ConsoleTokenSeriesResult> {
     start_date: range.startDate,
     timezone: tz,
   }
-  return getOvResult<ConsoleTokenSeriesResult>(getConsoleTokens({ query }))
-}
-
-export function fetchConsoleTokenRate(
-  window: ConsoleTokenRateWindow,
-): Promise<ConsoleTokenRateResult> {
-  // Not in the generated SDK yet; uses the same configured client.
-  return getOvResult<ConsoleTokenRateResult>(
-    ovClient.client.get({
-      responseType: 'json',
-      url: '/api/v1/console/tokens/rate',
-      query: { window },
-    }),
+  return getOvResult<ConsoleTokenSeriesResult>(
+    getConsoleTokens({ headers, query }),
   )
 }
 
-export function fetchConsoleModelRequestRate(
-  window: ConsoleTokenRateWindow,
-): Promise<ConsoleModelRequestRateResult> {
-  // Not in the generated SDK yet; uses the same configured client.
-  return getOvResult<ConsoleModelRequestRateResult>(
-    ovClient.client.get({
-      responseType: 'json',
-      url: '/api/v1/console/model-requests/rate',
-      query: { window },
-    }),
-  )
-}
-
-export function fetchConsoleRequestHealth(
-  window: ConsoleRequestHealthWindow = '24h',
-): Promise<ConsoleRequestHealthResult> {
-  // Not in the generated SDK yet; uses the same configured client.
-  return getOvResult<ConsoleRequestHealthResult>(
-    ovClient.client.get({
-      responseType: 'json',
-      url: '/api/v1/console/requests/health',
-      query: { window },
-    }),
-  )
-}
-
-export function fetchConsoleContextCommits(): Promise<ConsoleContextCommitsResult> {
+export function fetchConsoleContextCommits(
+  headers?: Record<string, string>,
+): Promise<ConsoleContextCommitsResult> {
   const tz = getViewerTimezone()
   const range = getLastDaysRange(COMMIT_SERIES_DAYS, tz)
   const query: ConsoleSeriesQuery = {
@@ -93,6 +59,6 @@ export function fetchConsoleContextCommits(): Promise<ConsoleContextCommitsResul
     timezone: tz,
   }
   return getOvResult<ConsoleContextCommitsResult>(
-    getConsoleContextCommits({ query }),
+    getConsoleContextCommits({ headers, query }),
   )
 }

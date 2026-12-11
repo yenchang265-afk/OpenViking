@@ -1,6 +1,6 @@
 const overview = {
   description:
-    'How clients use the gateway: requests, prompt caching and memory, and the health of Business Context Platform.',
+    'How clients use the gateway: requests, prompt caching and memory, and the health of OpenViking.',
   loadFailed: "Couldn't load the overview",
   showIssues: 'Show in Requests',
   sampleNote_one:
@@ -12,11 +12,11 @@ const overview = {
     providedUpstreams_other:
       '{{count}} upstreams provided by your gateway admin',
     importedUpstreams_one:
-      "{{count}} upstream, imported from Business Context Platform's model settings",
+      "{{count}} upstream, imported from OpenViking's model settings",
     importedUpstreams_other:
-      "{{count}} upstreams, imported from Business Context Platform's model settings",
+      "{{count}} upstreams, imported from OpenViking's model settings",
     someImportedUpstreams:
-      "{{count}} upstreams, {{imported}} of them imported from Business Context Platform's model settings",
+      "{{count}} upstreams, {{imported}} of them imported from OpenViking's model settings",
     waitUpstreams: 'Waiting for your gateway admin to add an upstream',
     providedProfiles_one: '{{count}} profile provided by your gateway admin',
     providedProfiles_other: '{{count}} profiles provided by your gateway admin',
@@ -69,21 +69,20 @@ const overview = {
     description:
       'Skip the steps below and get a gateway key that works right away.',
     upstreamImport:
-      "Upstream: import the Business Context Platform server's model settings, reusing its API key and quota",
+      "Upstream: import the OpenViking server's model settings, reusing its API key and quota",
     upstreamUse: 'Upstream: use {{names}} ({{models}}, {{protocol}})',
     profileCreate:
       'Context profile: create “{{name}}” with the recommended settings',
     profileUse: 'Context profile: use “{{name}}”',
     keySelf: 'Key: issued for {{user}}',
-    keyPick:
-      'Key: choose the Business Context Platform user who owns it in the next step',
+    keyPick: 'Key: choose the OpenViking user who owns it in the next step',
     action: 'Get a key',
     running: 'Generating…',
     retry: 'Try again',
     locked:
       'Creating a context profile or importing models needs the gateway management key.',
     noUsable:
-      "Business Context Platform's model settings have no model the gateway can relay directly. Fix the issues listed below, or add an upstream yourself in step 1.",
+      "OpenViking's model settings have no model the gateway can relay directly. Fix the issues listed below, or add an upstream yourself in step 1.",
     keyName: 'Quick mode',
     divider: 'Or set up step by step',
   },
@@ -103,13 +102,13 @@ const overview = {
     },
     continuation: {
       label: 'Within-turn cache hit rate',
-      hint: 'Share of input tokens served from the prompt cache on the model calls that continue a turn, such as after a tool result, including calls made while the model uses Business Context Platform tools.',
+      hint: 'Share of input tokens served from the prompt cache on the model calls that continue a turn, such as after a tool result, including calls made while the model uses OpenViking tools.',
       footnote_one: '{{number}} tool step',
       footnote_other: '{{number}} tool steps',
     },
     recall: {
       label: 'Memory entries recalled',
-      hint: 'Memory entries the gateway added to new messages. The average is how long a search in Business Context Platform took, counting only messages that searched.',
+      hint: 'Memory entries the gateway added to new messages. The average is how long a search in OpenViking took, counting only messages that searched.',
       footnote_one: 'Avg {{duration}} over {{number}} search',
       footnote_other: 'Avg {{duration}} over {{number}} searches',
       none: 'No recalls yet',
@@ -156,22 +155,22 @@ const overview = {
     separator: ', ',
   },
   openviking: {
-    title: 'Business Context Platform',
+    title: 'OpenViking',
     description:
       'Finds memory for new messages and stores saved conversations.',
     version: 'Version',
     unreachable:
-      "While Business Context Platform can't be reached, requests still go to the model without memory, and turns that end aren't saved. Once it's back, the next turn of each conversation saves what's missing.",
+      "While OpenViking can't be reached, requests still go to the model without memory, and turns that end aren't saved. Once it's back, the next turn of each conversation saves what's missing.",
     starting:
-      "The gateway hasn't finished its first check of Business Context Platform yet. Refresh in a minute.",
+      "The gateway hasn't finished its first check of OpenViking yet. Refresh in a minute.",
   },
   saving: {
     title: 'Saving conversations',
     ok: 'No saving problems in recent requests.',
     failed_one:
-      "{{count}} conversation's latest turn wasn't saved to Business Context Platform. Its next turn saves what's missing.",
+      "{{count}} conversation's latest turn wasn't saved to OpenViking. Its next turn saves what's missing.",
     failed_other:
-      "{{count}} conversations' latest turns weren't saved to Business Context Platform. Their next turn saves what's missing.",
+      "{{count}} conversations' latest turns weren't saved to OpenViking. Their next turn saves what's missing.",
   },
   degraded: {
     title: 'Degraded requests',

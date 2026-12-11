@@ -86,9 +86,8 @@ const resources = {
     title: '新增資源',
     description: '上傳本地檔案到伺服器，檔案型別通過 magic bytes 自動檢測。',
     dropzone: {
-      title: '拖曳多個檔案或資料夾到此處，或點選選擇',
-      hint: '每次最多上傳 10 個檔案；每個資料夾會作為一個資源上傳。',
-      selectFolder: '選擇資料夾',
+      title: '拖拽檔案到此處，或點選選擇檔案',
+      hint: '每次最多上傳 10 個檔案。',
       supportedFormats:
         '支援 PDF、Word、PPTX、Excel、Markdown、程式碼檔案、圖片等',
     },
@@ -98,10 +97,6 @@ const resources = {
       type: '型別',
       unknown: '未知型別',
       remove: '移除',
-      folderFiles_one: '{{count}} 個檔案',
-      folderFiles_other: '{{count}} 個檔案',
-      scanning_one: '正在讀取資料夾… 已找到 {{count}} 個檔案',
-      scanning_other: '正在讀取資料夾… 已找到 {{count}} 個檔案',
     },
     targetUri: '目標 URI',
     'targetUri.placeholder': 'viking://resources/',
@@ -127,17 +122,7 @@ const resources = {
     success: '資源新增成功',
     fileBlocked: '"{{name}}" 不是支援的檔案型別。',
     fileTooLarge: '"{{name}}" 超過 {{size}} 檔案大小限制。',
-    fileEmpty: '"{{name}}" 是空檔案，沒有可索引的內容。',
     tooManyFiles: '僅保留前 {{count}} 個檔案，其餘已忽略。',
-    folderEmpty: '"{{name}}" 中沒有可上傳的支援檔案。',
-    folderSkipped:
-      '已略過 "{{name}}" 中 {{count}} 個隱藏、不支援或被篩選的檔案（依 .gitignore、忽略目錄、包含或排除規則）。',
-    folderTooManyFiles:
-      '"{{name}}" 有 {{files}} 個檔案，上傳上限為 {{max}} 個。請以 .gitignore 或忽略目錄排除自動產生的資料夾，或選擇較小的資料夾。',
-    folderTooLarge:
-      '"{{name}}" 大小為 {{size}}，上傳上限為 {{max}}。請選擇較小的資料夾或移除大型檔案。',
-    folderZipFailed: '無法打包 "{{name}}" 以進行上傳。',
-    folderReadFailed: '無法讀取資料夾 "{{name}}"。',
     error: '請求失敗',
     dirPicker: {
       scope: '資源範圍',
@@ -188,6 +173,7 @@ const resources = {
     },
     configurationGuide: {
       title: '如何配置？',
+      documentation: '檢視服務端配置文件',
     },
     git: {
       refType: '版本定位',
@@ -249,8 +235,7 @@ const resources = {
         endpoints:
           '在 ov.conf 中設定 connector.enable=true；connector.connector 填寫完整的 doc/add 介面 URL，connector.tracker 填寫完整的 task/info 介面 URL。',
         allow: '將 tos 加入 connector.allowed_add_types。',
-        restart:
-          '重啟 Business Context Platform 服務後，再使用 tos://bucket/path 匯入。',
+        restart: '重啟 OpenViking 服務後，再使用 tos://bucket/path 匯入。',
         noDocumentation:
           'Connector 服務地址由部署方提供，Studio 不會自動填寫；當前暫無獨立的 TOS Connector 部署文件。',
       },
@@ -274,6 +259,8 @@ const resources = {
     'processingMode.semantic': '語義理解並生成向量',
     'processingMode.vectorsOnly': '僅生成向量',
     waitForProcessing: '等待處理完成後返回',
+    timeout: '等待超時（秒）',
+    'timeout.placeholder': '不填寫則不限制',
     sourceName: '資源名稱',
     'sourceName.placeholder': '可選，覆蓋自動識別的來源名稱',
     tags: '檢索標籤',
@@ -294,7 +281,6 @@ const resources = {
       'include.placeholder': '*.py, *.md',
       exclude: '排除模式',
       'exclude.placeholder': '*.log, *.tmp',
-      hint: '上傳前會依資料夾自身的 .gitignore 與這些選項篩選檔案，與 ov add-resource --include/--exclude/--ignore-dirs 相同。包含與排除比對檔名（例如 *.md）；以 / 結尾的排除項目會略過該路徑（例如 docs/drafts/）。多個項目以逗號分隔。',
     },
   },
   resources: {
@@ -302,12 +288,7 @@ const resources = {
       title: '檔案處理任務',
       empty: '暫無處理任務',
       toggleError: '展開或收起錯誤詳情',
-      cancel: '取消',
-      cancelAria: '取消上傳 {{name}}',
       errors: {
-        uploadCancelled: '上傳已取消',
-        proxyTooLarge:
-          '上傳請求過大（HTTP 413），已被伺服器前方的代理拒絕。請聯絡管理員調高代理的請求主體大小限制，例如 nginx 的 client_max_body_size。',
         tempUploadMissingId: '臨時上傳未返回檔案 ID。',
         cancelled: '處理已取消',
         failed: '處理失敗',
@@ -321,10 +302,8 @@ const resources = {
         cancelled: '已取消',
         pending: '排隊中',
         uploading: '上傳中',
-        uploadingProgress: '上傳中 {{progress}}%',
         processing: '處理中',
         success: '處理成功',
-        pendingApproval: '等待審核',
         failed: '處理失敗',
       },
     },
@@ -394,41 +373,7 @@ const resources = {
       },
     },
     filePreview: {
-      editor: {
-        htmlPreview: 'HTML 預覽',
-        existingImage: '現有圖片',
-        alt: '圖片說明',
-        libraryFailed: '無法載入現有圖片。',
-        noImages: '此文件旁及 assets 資料夾中沒有圖片。',
-        imageTotal: '一份草稿中的圖片總計不得超過 10 MiB。',
-        conflict:
-          '伺服器上的檔案已變更。請比較最新內容並合併您的草稿，再次儲存。',
-        latest: '顯示伺服器最新內容',
-        merged: '我已合併最新變更',
-        source: '原始碼',
-        split: '分割預覽',
-        rich: '圖文編輯',
-        richUnsupported: '此文件包含需使用原始碼編輯以保留的語法。',
-        insertImage: '插入圖片',
-        imageBusy: '正在準備圖片…',
-        imageFailed: '無法插入圖片。',
-        imageTypes: '請選擇不超過 10 MiB 的 PNG、JPEG、GIF 或 WebP 圖片。',
-        saved: '沒有未儲存的變更',
-        unsaved: '尚未儲存的變更',
-        discard: '放棄尚未儲存的變更？',
-        fullscreen: '全螢幕編輯',
-        exitFullscreen: '離開全螢幕',
-        bold: '粗體',
-        italic: '斜體',
-        heading: '標題',
-        bulletList: '項目清單',
-        orderedList: '編號清單',
-        codeBlock: '程式碼區塊',
-        undo: '復原',
-        redo: '重做',
-        link: '連結',
-        linkUrl: '輸入 https://、http:// 或 mailto: 網址（留空以移除連結）',
-      },
+      viewMode: '檢視模式',
       editFailed: '無法讀取完整檔案用於編輯。',
       saveFailed: '檔案儲存失敗。',
       directoryLevels: {
@@ -448,6 +393,7 @@ const resources = {
       jsonFormatFailed: 'JSON 格式化失敗，已顯示原始內容。',
       loadFile: '仍然載入',
       loadingContent: '正在讀取內容...',
+      truncated: '當前只預覽檔案的部分內容。',
       loadingEditor: '載入編輯器...',
       markdownPreview: '預覽',
       markdownSource: '原始碼',
@@ -481,7 +427,6 @@ const resources = {
         emptyJsonl: '空 JSONL。',
         emptyMessage: '空訊息',
         expand: '展開',
-        invalidLine: '無效',
         noArguments: '無引數',
         recordCount: '{{count}} 條記錄',
         recordCount_other: '{{count}} 條記錄',
@@ -492,7 +437,7 @@ const resources = {
   retrieval: {
     modeDescriptions: {
       find: '按語義查詢相關上下文，適合單次問題。',
-      search: '按語義檢索，可結合工作階段上下文查詢相關內容。',
+      search: '按語義檢索，可結合會話上下文查詢相關內容。',
       grep: '按文本或正規表示式匹配檔案內容。',
       glob: '按路徑萬用字元查詢檔案，例如 **/*.md。',
     },
@@ -500,7 +445,7 @@ const resources = {
     searchPlaceholder: '輸入檢索內容',
     placeholders: {
       find: '輸入語義檢索內容',
-      search: '輸入需要結合工作階段理解的問題',
+      search: '輸入需要結合會話理解的問題',
       grep: '輸入正規表示式或精確文本',
       glob: '輸入檔案模式，例如 **/*.md',
     },
@@ -533,7 +478,7 @@ const resources = {
           label: '自定義 URI',
         },
       },
-      sessionId: '工作階段 ID',
+      sessionId: '會話 ID',
       sessionPlaceholder: 'session_id（可選）',
     },
     advanced: {
@@ -608,7 +553,7 @@ const resources = {
       title: '檢索失敗',
       fallback: '請求未能完成，請稍後重試。',
       network:
-        '請求未能到達 Business Context Platform 服務，請檢查連線地址、服務狀態或跨域配置。',
+        '請求未能到達 OpenViking 服務，請檢查連線地址、服務狀態或跨域配置。',
       code: '錯誤碼',
       status: 'HTTP 狀態',
       requestId: '請求 ID',

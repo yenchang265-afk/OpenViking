@@ -1,4 +1,3 @@
-import { useStudioFeatureToggles } from '#/features/connection/hooks/use-studio-feature-toggles'
 import { useAppConnection } from '#/features/connection/hooks/use-app-connection'
 import { useStudioCapabilities } from '#/features/connection/hooks/use-studio-capabilities'
 import { useStudioService } from '#/features/connection/hooks/use-studio-service'
@@ -13,6 +12,7 @@ import {
   resolveStudioManagementCapabilities,
 } from '#/features/connection/lib/studio-permissions'
 import { featureForPath } from '#/shared/lib/studio-service'
+import { Skeleton } from '#/shared/ui/skeleton'
 import { Button } from '#/shared/ui/button'
 import { Link, useRouterState } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -20,7 +20,14 @@ import { useTranslation } from 'react-i18next'
 
 export function StudioFeatureBoundary({ children }: { children: ReactNode }) {
   const { t } = useTranslation('studio')
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { pathname, taskMonitoringTab } = useRouterState({
+    select: ({ location }) => ({
+      pathname: location.pathname,
+      taskMonitoringTab:
+        location.pathname.replace(/\/$/, '') === '/admin/monitoring' &&
+        location.search.tab === 'tasks',
+    }),
+  })
   const {
     connection,
     connectionRole,
@@ -30,11 +37,16 @@ export function StudioFeatureBoundary({ children }: { children: ReactNode }) {
     studioMode,
   } = useAppConnection()
   const service = useStudioService()
-  const feature = featureForPath(pathname)
+  const path = pathname.replace(/\/$/, '')
+  // The tasks tab uses the admin route and task credential checks.
+  const feature = taskMonitoringTab
+    ? undefined
+    : featureForPath(
+        path === '/admin/request-logs' ? '/request-logs' : pathname,
+      )
   const probe = feature && 'probe' in feature ? feature.probe : undefined
   const cloudProbe =
     service.ready && service.provider === 'volcengine' && Boolean(probe)
-  const toggles = useStudioFeatureToggles()
   const capabilities = useStudioCapabilities()
   const capability = feature ? capabilities[feature.id] : undefined
   if (
@@ -103,25 +115,22 @@ export function StudioFeatureBoundary({ children }: { children: ReactNode }) {
     connection.adminApiKey
   )
     reason = 'managementRequired'
-  if (
-    !reason &&
-    feature?.domain !== 'management' &&
-    feature &&
-    service.provider === 'opensource' &&
-    toggles.isPending
-  )
-    reason = 'checking'
-  if (
-    !reason &&
-    feature?.domain !== 'management' &&
-    feature &&
-    service.provider === 'opensource' &&
-    toggles.isError
-  )
-    reason = 'unknown'
-  if (!reason && feature && !toggles.isEnabled(feature.id))
-    reason = 'featureDisabled'
   if (!reason) return children
+  if (reason === 'checking')
+    return (
+      <div
+        role="status"
+        aria-label={t('providers.checking')}
+        className="flex w-full min-w-0 flex-col gap-6"
+      >
+        <div aria-hidden="true" className="flex flex-col gap-6">
+          <Skeleton className="h-7 w-32" />
+          <Skeleton className="h-5 w-48 max-w-full" />
+          <Skeleton className="h-9 w-64 max-w-full" />
+          <Skeleton className="h-56 w-full rounded-xl" />
+        </div>
+      </div>
+    )
   return (
     <section
       className="mx-auto grid w-full max-w-xl gap-4 rounded-xl border bg-card p-6"

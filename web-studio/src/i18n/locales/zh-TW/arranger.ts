@@ -64,7 +64,8 @@ const arranger = {
     toolUri: '工具 URI',
   },
   live: {
-    directoryWarning: '此目錄下存在異常即時上下文節點，請展開目錄檢查節點狀態。',
+    directoryWarning:
+      '此目錄下存在異常即時上下文節點，請展開目錄檢查節點狀態。',
     statusLabels: {
       VALID: '正常',
       REVIEW: '需複核',

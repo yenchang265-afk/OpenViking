@@ -1445,7 +1445,7 @@ Connector 匯入沒有本地 Work，其 Task 會成為 failed，再結算 Watch 
 
 | 引數 | 型別 | 說明 | 預設值 |
 |------|------|------|--------|
-| `backend` | str | `"local"`、`"s3"` 或 `"memory"` | `"local"` |
+| `backend` | str | `"local"`、`"local_to_nas"`、`"s3"` 或 `"memory"`。`"local_to_nas"` 掛載與 `"local"` 相同的本地目錄，併為 grep 額外啟用並行目錄遍歷——適用於單檔案 I/O 延遲佔主導的本地掛載 NAS 卷 | `"local"` |
 | `timeout` | float | 請求超時時間（秒） | `10.0` |
 | `backups` | object | 多寫儲存配置。配置後頂層 `backend` 作為 primary，`backups.items[]` 作為 backup | `null` |
 | `coordination` | object | Watch 選主和語義任務 revision | `{"provider":"memory"}` |
@@ -1666,7 +1666,7 @@ Python 的 `cache_runtime()` 僅能取得由這些消費者建立的 Runtime；
 
 說明：
 
-- 即使主 AGFS 儲存後端是 `local`、`s3` 或 `memory`，QueueFS 預設仍使用 `sqlite`。
+- 即使主 AGFS 儲存後端是 `local`、`local_to_nas`、`s3` 或 `memory`，QueueFS 預設仍使用 `sqlite`。
 - `mode=shared` 會繼續使用歷史上的全域佇列名稱空間 `/queue`；`mode=worker` 會為每個 worker 隔離到 `/queue/worker-<index|pid>`。
 - `db_path` 僅在 QueueFS backend 為 `sqlite` 或 `sqlite3` 時生效。
 - `recover_stale_sec` 和 `busy_timeout_ms` 僅在 QueueFS backend 為 `sqlite` 或 `sqlite3` 時生效。
@@ -2756,7 +2756,7 @@ Task 記錄檔案位於所屬帳號的系統目錄：
   "storage": {
     "workspace": "string",
     "agfs": {
-      "backend": "local|s3|memory",
+      "backend": "local|local_to_nas|s3|memory",
       "timeout": 10,
       "pathlock": {
         "provider": "filesystem",

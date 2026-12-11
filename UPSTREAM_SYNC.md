@@ -43,7 +43,7 @@ Git may reuse conflict resolutions, but they still need review and staging.
   for follow-up. Investigate relevant changes rather than deleting all matches.
 
 Last documented upstream sync: branch `claude/wonderful-mendel-fue9vm`, through
-upstream `3dac919` (previous: branch `claude/youthful-wright-meyq38`, through `2b68740`).
+upstream `5573452` (previous: same branch, through `3dac919`).
 Confirm ancestry with Git; update this note after each accepted sync.
 
 - The single-provider `cache` shape (`{"backend"|"provider": ..., "params": ...}`) keeps
@@ -112,6 +112,23 @@ Confirm ancestry with Git; update this note after each accepted sync.
 - Usage/audit storage supports the fork's `mysql` backend next to upstream's `postgres`;
   the queue observer keeps the fork's per-context `active_errors` alongside upstream's
   per-account scoping.
+- Web Studio follows upstream's split: `web-studio/legacy/` is the classic UI and stays
+  the default; `web-studio/src/` is upstream's opt-in new UI (built on `../frontend`).
+  The fork's Studio changes live in `legacy/` (imports use `#legacy/`). `src/` follows
+  upstream except: zh-TW locales, no Feishu resource import or VikingBot Feishu provider
+  (the fork's Telegram provider and `vikingbot/api.ts` are used instead), the fork's
+  `resource-source*` helpers, and bot token fields in `home/lib/normalize.ts`.
+  `@openviking/react`/Arco still receive `zh-CN` locale props (they have no zh-TW).
+  Studio's `package.json` adds back the fork-only dependencies `legacy/` imports
+  (tiptap, d3, `ignore`) and keeps the fork's version bumps and security overrides.
+- The MCP endpoint uses MCP SDK 2.x (`MCPServer`); per-user tool filtering lives in
+  `_UserScopedMCPServer` (`list_tools`/`call_tool` overrides).
+- Content writes accept both the fork's `expected_content_sha256` and upstream's
+  `expected_timestamp_version` CAS checks. `PresetOverlayAGFSClient.stat` forwards
+  upstream's `refresh` flag.
+- Remote `path_glob` stays removed, but the tag-indexed glob path and its generic
+  helpers in `viking_fs/_ops.py` follow upstream.
+- `frontend/` keeps the fork's `dompurify` 3.4.17 pin in agentic-ui and react.
 
 ## Chinese text conventions
 

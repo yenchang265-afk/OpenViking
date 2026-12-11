@@ -15,6 +15,15 @@ v0.1.2208 或更新版本。外掛執行在 Magpie 的 Bun 宿主中，舊宿主
 magpie plugin add @openviking/magpie-plugin
 ```
 
+更新或移除：
+
+```sh
+magpie plugin update
+magpie plugin rm @openviking/magpie-plugin
+```
+
+`magpie plugin update` 會更新所有通過 npm 安裝的外掛，從本地路徑新增的外掛會跳過。
+
 從原始碼目錄安裝時先生成共享模組：
 
 ```sh

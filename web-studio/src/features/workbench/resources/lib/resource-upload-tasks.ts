@@ -29,31 +29,6 @@ export function isUploadStatusActive(
   )
 }
 
-/**
- * A local upload can be cancelled until its import request is sent; after that
- * the server may already be processing it.
- */
-export function isCancellableUpload(task: ResourceUploadTask): boolean {
-  return (
-    task.source === 'local' &&
-    (task.status === 'pending' || task.status === 'uploading')
-  )
-}
-
-/**
- * Fallback polling follows only server work this Studio started. Tasks from
- * other clients still show up through pushes and list refreshes, but a stuck
- * one can no longer keep polling alive forever.
- */
-export function needsTaskPolling(tasks: ResourceUploadTask[]): boolean {
-  return tasks.some(
-    (task) =>
-      task.source !== 'server' &&
-      task.serverTaskId !== null &&
-      isUploadStatusActive(task.status),
-  )
-}
-
 function toEpochMillis(value: unknown, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return fallback
@@ -93,15 +68,11 @@ function getServerTaskName(record: TaskRecord): string {
   return record.task_id
 }
 
-/** A held upload finishes its task without importing anything yet. */
-function isHeldForApproval(record: TaskRecord): boolean {
-  return getResultString(record, 'status') === 'pending_approval'
-}
-
-function toUploadStatus(record: TaskRecord): ResourceUploadTaskStatus {
-  const status = record.status
+function toUploadStatus(
+  status: TaskRecord['status'],
+): ResourceUploadTaskStatus {
   if (status === 'completed') {
-    return isHeldForApproval(record) ? 'pending_approval' : 'success'
+    return 'success'
   }
   if (status === 'failed') {
     return 'failed'
@@ -121,15 +92,7 @@ function mergeServerTask(
   fallbackMessages: { failed: string; cancelled: string },
   existing?: ResourceUploadTask,
 ): ResourceUploadTask {
-  // Pushed changes and list reads can arrive out of order; never step back.
-  if (
-    existing?.serverUpdatedAt != null &&
-    typeof record.updated_at === 'number' &&
-    record.updated_at < existing.serverUpdatedAt
-  ) {
-    return existing
-  }
-  const status = toUploadStatus(record)
+  const status = toUploadStatus(record.status)
   const rootUri = getTaskRootUri(record) ?? existing?.rootUri ?? null
   const createdAt =
     existing?.createdAt ?? toEpochMillis(record.created_at, Date.now())
@@ -139,10 +102,7 @@ function mergeServerTask(
       ? existing.fileName
       : getServerTaskName(record)
   const isFinished =
-    status === 'success' ||
-    status === 'pending_approval' ||
-    status === 'failed' ||
-    status === 'cancelled'
+    status === 'success' || status === 'failed' || status === 'cancelled'
   const hasErrorStatus = status === 'failed' || status === 'cancelled'
   const recordErrorDetail =
     hasErrorStatus && typeof record.error === 'string' && record.error.trim()
@@ -195,10 +155,6 @@ function mergeServerTask(
     errorMessage,
     errorMessageOrigin,
     rootUri,
-    serverUpdatedAt:
-      typeof record.updated_at === 'number'
-        ? record.updated_at
-        : (existing?.serverUpdatedAt ?? null),
   }
 }
 
@@ -239,68 +195,4 @@ export function mergeServerTasks(
   }
 
   return nextTasks
-}
-
-/** Apply one pushed task change; tasks started elsewhere go on top. */
-export function upsertServerTask(
-  previous: ResourceUploadTask[],
-  record: TaskRecord,
-  fallbackMessages: { failed: string; cancelled: string },
-): ResourceUploadTask[] {
-  const index = previous.findIndex(
-    (task) => task.serverTaskId === record.task_id,
-  )
-  if (index === -1) {
-    return [mergeServerTask(record, fallbackMessages), ...previous]
-  }
-  return previous.map((task, i) =>
-    i === index ? mergeServerTask(record, fallbackMessages, task) : task,
-  )
-}
-
-/**
- * Link a local upload to its server task. A push can arrive before the import
- * response, so fold that server-only entry into the local task.
- */
-export function attachServerTask(
-  previous: ResourceUploadTask[],
-  localId: string,
-  serverTaskId: string,
-  rootUri: string | null,
-): ResourceUploadTask[] {
-  if (!previous.some((task) => task.id === localId)) {
-    return previous
-  }
-  const pushed = previous.find(
-    (task) => task.source === 'server' && task.serverTaskId === serverTaskId,
-  )
-  return previous
-    .filter((task) => task !== pushed)
-    .map((task) => {
-      if (task.id !== localId) {
-        return task
-      }
-      if (!pushed) {
-        return {
-          ...task,
-          serverTaskId,
-          status: 'processing',
-          progress: null,
-          rootUri,
-        }
-      }
-      return {
-        ...task,
-        serverTaskId,
-        status: pushed.status,
-        progress: pushed.progress,
-        finishedAt: pushed.finishedAt,
-        errorCode: pushed.errorCode,
-        errorDetail: pushed.errorDetail,
-        errorMessage: pushed.errorMessage,
-        errorMessageOrigin: pushed.errorMessageOrigin,
-        rootUri: rootUri ?? pushed.rootUri,
-        serverUpdatedAt: pushed.serverUpdatedAt,
-      }
-    })
 }
