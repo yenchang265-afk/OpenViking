@@ -170,6 +170,8 @@ async def prefetch_contents(
                 try:
                     content = MemoryFileUtils.read(content, uri=uri).content
                 except Exception:
+                    # Best-effort: a memory file that fails to parse keeps its
+                    # raw content instead of dropping the entry.
                     pass
             out[uri] = content
         return out
