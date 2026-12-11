@@ -38,14 +38,14 @@ function renderEntryLoadFailure(): void {
   const message = document.createElement('p')
   message.style.cssText = 'margin:0;font-size:14px;color:#52525b;'
   message.textContent = isZh
-    ? '頁面資源載入失敗（可能版本已更新），請重新整理頁面重試。'
+    ? '页面资源加载失败（可能版本已更新），请刷新页面重试。'
     : 'Failed to load application assets (a new version may have been deployed). Please reload the page.'
 
   const button = document.createElement('button')
   button.type = 'button'
   button.style.cssText =
     'padding:6px 14px;border-radius:6px;border:1px solid #d4d4d8;background:#fff;color:#18181b;font-size:13px;cursor:pointer;'
-  button.textContent = isZh ? '重新整理頁面' : 'Reload'
+  button.textContent = isZh ? '刷新页面' : 'Reload'
   button.addEventListener('click', () => {
     window.location.reload()
   })

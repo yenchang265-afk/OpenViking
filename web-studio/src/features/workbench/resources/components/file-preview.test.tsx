@@ -313,12 +313,12 @@ describe('FilePreview Markdown rendering', () => {
     renderPreview(
       directory,
       onNavigate,
-      '[目標](viking://resources/%E8%B5%84%E6%96%99/%E7%9B%AE%E6%A0%87.md)',
+      '[目标](viking://resources/%E8%B5%84%E6%96%99/%E7%9B%AE%E6%A0%87.md)',
     )
 
-    fireEvent.click(screen.getByRole('link', { name: '目標' }))
+    fireEvent.click(screen.getByRole('link', { name: '目标' }))
 
-    expect(onNavigate).toHaveBeenCalledWith('viking://resources/資料/目標.md')
+    expect(onNavigate).toHaveBeenCalledWith('viking://resources/资料/目标.md')
   })
 
   it.each([file, directory])(
@@ -516,9 +516,9 @@ describe('FilePreview Markdown image navigation and safety', () => {
     ['../photo.jpg', 'viking://resources/photo.jpg'],
     [
       'viking://resources/%E8%B5%84%E6%96%99/%E5%9B%BE%E7%89%87.jpg',
-      'viking://resources/資料/圖片.jpg',
+      'viking://resources/资料/图片.jpg',
     ],
-    ['./圖片.jpg', 'viking://resources/wiki/圖片.jpg'],
+    ['./图片.jpg', 'viking://resources/wiki/图片.jpg'],
     ['./a%23one.jpg', 'viking://resources/wiki/a#one.jpg'],
     ['./a%2523one.jpg', 'viking://resources/wiki/a%23one.jpg'],
   ])('downloads and opens the internal image %s', async (src, uri) => {
@@ -781,7 +781,7 @@ describe('FilePreview OKF semantic sidecars', () => {
           '    strategy: semantic',
           '---',
           '',
-          '**這是 OpenViking 相關專案的 PR 貢獻規範集合。**',
+          '**这是 OpenViking 相关项目的 PR 贡献规范集合。**',
         ].join('\n'),
         fileType: 'markdown',
       }
@@ -803,7 +803,7 @@ describe('FilePreview OKF semantic sidecars', () => {
       expect(screen.getByText('SemanticProcessor')).toBeDefined()
       expect(screen.getByText('parent_refresh')).toBeDefined()
       expect(
-        screen.getByText('這是 OpenViking 相關專案的 PR 貢獻規範集合。'),
+        screen.getByText('这是 OpenViking 相关项目的 PR 贡献规范集合。'),
       ).toBeDefined()
       const article = container.querySelector('article')
       expect(article?.textContent).not.toContain('generated_by:')

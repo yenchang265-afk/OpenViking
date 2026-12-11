@@ -4,11 +4,11 @@ import { useQueries } from '@tanstack/react-query'
 import { useEffect } from 'react'
 
 const PLACEHOLDERS = new Set([
-  '新建對話',
-  '新建會話',
+  '新建对话',
+  '新建会话',
   'New Session',
-  '新建工作臺會話',
-  '新建檔案系統會話',
+  '新建工作台会话',
+  '新建文件系统会话',
   'New conversation',
   'New session',
 ])

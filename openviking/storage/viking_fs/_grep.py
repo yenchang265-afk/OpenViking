@@ -4,6 +4,7 @@
 
 import asyncio
 import sys
+import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 
 from openviking.core.namespace import is_session_uri
@@ -11,7 +12,7 @@ from openviking.observability.log_safety import safe_uri_for_log
 from openviking.pyagfs import compile_grep_pattern
 from openviking.pyagfs.exceptions import AGFSNotSupportedError
 from openviking.server.identity import RequestContext
-from openviking.storage.expr import FilterExpr, RawDSL
+from openviking.storage.expr import FilterExpr, PathScope, RawDSL
 from openviking.storage.scope_filter import build_scope_filter, merge_filters
 from openviking.storage.viking_fs._base import logger
 from openviking_cli.exceptions import InvalidArgumentError, PermissionDeniedError
@@ -174,6 +175,29 @@ class _GrepMixin:
             is_dir_by_uri=is_dir_by_uri,
         )
         return self._attach_grep_tags(result, tags_by_uri)
+
+    async def _get_cached_count(self, uri: str, ctx) -> int:
+        """Get cached count of records for a URI (TTL=1h)."""
+        _COUNT_CACHE_TTL = 3600
+        vector_store = self._get_vector_store()
+
+        # Include account_id in cache key for multi-tenant safety
+        account_id = getattr(ctx, "account_id", None) if ctx else None
+        cache_key = f"{account_id}:{uri}" if account_id else uri
+
+        now = time.time()
+        cached = self._count_cache.get(cache_key)
+        if cached and (now - cached[1]) < _COUNT_CACHE_TTL:
+            return cached[0]
+
+        count = await vector_store.count(filter=PathScope("uri", uri, depth=-1), ctx=ctx)
+        # Evict oldest entries if cache exceeds max size
+        if len(self._count_cache) >= self._count_cache_max_size:
+            oldest_keys = sorted(self._count_cache, key=lambda k: self._count_cache[k][1])
+            for k in oldest_keys[: len(oldest_keys) // 2]:
+                del self._count_cache[k]
+        self._count_cache[cache_key] = (count, now)
+        return count
 
     async def _grep_fs(
         self,

@@ -48,9 +48,9 @@ export function sharedPart(part: MessagePart): VikingBotMessagePart {
       return {
         type: 'text',
         text: part.text
-          .replace(/\n\n當前選中的上下文資源：\s*viking:\/\/[\s\S]*$/u, '')
+          .replace(/\n\n当前选中的上下文资源：\s*viking:\/\/[\s\S]*$/u, '')
           .replace(
-            /\n\n當前使用者在 Playground 中選中的上下文資源是：\s*viking:\/\/[\s\S]*$/u,
+            /\n\n当前用户在 Playground 中选中的上下文资源是：\s*viking:\/\/[\s\S]*$/u,
             '',
           ),
       }

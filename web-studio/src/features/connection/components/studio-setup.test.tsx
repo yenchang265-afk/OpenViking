@@ -352,7 +352,7 @@ it('requires a valid new open-source address before continuing', () => {
 })
 it('switches language immediately without clearing connection fields', () => {
   render(<StudioSetup onComplete={vi.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: '簡體中文' }))
+  fireEvent.click(screen.getByRole('button', { name: '繁體中文' }))
   expect(mocks.language).toHaveBeenCalledWith('zh-TW')
   expect(localStorage.getItem('i18nextLng')).toBe('zh-TW')
   fireEvent.change(screen.getByLabelText('settings:fields.baseUrl'), {
