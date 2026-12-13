@@ -95,6 +95,8 @@ _, _, _ = imageResults, storedImageResults, similarPosters
 | 系統和 observer | `Health`, `CheckConsistency`, `GetStatus`, `IsHealthy`, `QueueStatus`, `VikingDBStatus`, `ModelsStatus` |
 | 管理介面 | `AdminCreateAccount`, `AdminCreateAccountWithOptions`, `AdminListAccounts`, `AdminGetAccount`, `AdminDeleteAccount`, `AdminRegisterUser`, `AdminRegisterUserWithOptions`, `AdminListUsers`, `AdminGetUser`, `AdminRemoveUser`, `AdminSetRole`, `AdminRegenerateKey`, `AdminRegenerateKeyWithOptions` |
 
+`Grep` 和 `GrepMulti` 保留每條命中的 `size`，表示解密後完整檔案的位元組數。返回 map 中的 JSON 數字解碼為 `float64`；大小未知時為 `nil`，舊版服務可能省略欄位。
+
 ## 暫未實現介面
 
 Go SDK v1 的邊界是對齊當前 Python HTTP client，不覆蓋所有 server 路由。

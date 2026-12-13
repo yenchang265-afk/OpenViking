@@ -41,6 +41,8 @@ The client follows the same HTTP API, identity headers, response envelope and er
 
 Existing local file paths are uploaded automatically. In Node.js, `addResource` sends local files and directories through chunked upload sessions (`/api/v1/uploads`): directories are not zipped and one part is read from disk at a time, so memory stays flat for large uploads. It falls back to a single `/api/v1/resources/temp_upload` request (zipping directories) when the server has no chunked uploads or `uploadMode` is `"shared"`; `addSkill` always uses the single request. Other strings are sent to the server as URLs or server-side paths.
 
+`client.grep(uri, pattern)` preserves each match's `size`: the complete file size in bytes after decryption. Unknown sizes are `null`; older servers may omit the field. Use it to choose full or partial reads.
+
 To ingest content without VLM semantic understanding, pass `processingMode: "vectors_only"` to `addResource`. This writes or syncs the resource tree and vectorizes current files, but does not generate or refresh `.abstract.md` / `.overview.md`.
 
 ```ts

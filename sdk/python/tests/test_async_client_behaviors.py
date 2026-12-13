@@ -691,9 +691,7 @@ async def test_connector_resource_requires_an_exact_target_before_transport(sdk_
                 parent="viking://resources/imports",
                 options={"add_type": "wiki"},
             )
-        result = await client.add_resource(
-            "space:home", to=target, options={"add_type": " wiki "}
-        )
+        result = await client.add_resource("space:home", to=target, options={"add_type": " wiki "})
     finally:
         await client.close()
 
@@ -753,6 +751,14 @@ async def test_import_ovpack_uploads_local_file_even_when_url_is_localhost(tmp_p
             "temp_file_id": "upload_pack.ovpack",
         },
     )
+    for domain in (None, "data", "account"):
+        await client.restore_ovpack(str(pack_file), type=domain)
+        expected = {"temp_file_id": "upload_pack.ovpack"}
+        if domain is not None:
+            expected["type"] = domain
+        assert fake_http.post.call_args.kwargs["json"] == expected
+    with pytest.raises(ValueError, match="type account"):
+        await client.restore_ovpack("missing.ovpack", type="account", vector_mode="auto")
 
     # Multi-part bundle directory auto-detects manifest.json and uploads manifest + all parts.
     bundle_dir = tmp_path / "demo-bundle"
@@ -1145,6 +1151,24 @@ async def test_export_and_backup_ovpack_append_default_suffixes(tmp_path):
     assert Path(export_path).read_bytes() == b"exported"
     assert backup_path.endswith("backup-dir.ovpack")
     assert Path(backup_path).read_bytes() == b"backup"
+    assert fake_http.post.call_args.kwargs["json"] == {}
+    for domain, vectors, expected in (
+        (None, None, {}),
+        ("data", False, {"include_vectors": False}),
+        ("account", None, {"type": "account"}),
+        ("account", False, {"type": "account", "include_vectors": False}),
+    ):
+        fake_http.post.side_effect = None
+        fake_http.post.return_value = backup_response
+        await client.backup_ovpack(backup_path, type=domain, include_vectors=vectors)
+        assert fake_http.post.call_args.kwargs["json"] == expected
+    calls = fake_http.post.await_count
+    for domain, vectors in (("account", True), ("full", None), ("unknown", None)):
+        with pytest.raises(ValueError, match="type"):
+            await client.backup_ovpack(
+                str(tmp_path / "missing" / "output"), type=domain, include_vectors=vectors
+            )
+    assert fake_http.post.await_count == calls and not (tmp_path / "missing").exists()
 
 
 @pytest.mark.asyncio

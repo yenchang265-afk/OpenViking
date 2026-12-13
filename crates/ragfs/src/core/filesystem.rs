@@ -630,6 +630,7 @@ pub trait FileSystem: Send + Sync + Any {
             if re.is_match(line) {
                 result.matches.push(GrepMatch::from_lines(
                     rel_file.clone(),
+                    content.len() as u64,
                     &lines,
                     line_index,
                     options.before_context,
@@ -1040,6 +1041,7 @@ mod tests {
 
         assert_eq!(out.count, 1);
         let matched = &out.matches[0];
+        assert_eq!(matched.size, b"first\nbefore\nhit\nafter\n".len() as u64);
         assert_eq!(matched.line, 3);
         let before = matched.before_context.as_ref().unwrap();
         assert_eq!(before.len(), 2);

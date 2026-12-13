@@ -17,7 +17,6 @@ from openviking_cli.exceptions import ConflictError, InvalidArgumentError
 from openviking_cli.session.user_id import UserIdentifier
 from tests.test_task_tracker import _FakeAgfs
 
-
 # Follow-up: these tests depend on the remote Compile Runtime protocol or the
 # operations API that upstream replaced; the in-server Compile port is pending.
 _FORK_SKIP = pytest.mark.skip(reason="in-server Compile port pending (see UPSTREAM_SYNC.md)")
@@ -52,7 +51,9 @@ def test_compile_builtin_skill_uri(skill, valid):
             "/SKILL.md"
         )
     else:
-        with pytest.raises(InvalidArgumentError, match="skill must resolve|not in a supported location"):
+        with pytest.raises(
+            InvalidArgumentError, match="skill must resolve|not in a supported location"
+        ):
             service._normalize_request_uris(request, ctx)
 
 
@@ -195,6 +196,8 @@ async def test_concurrent_submission_retry_and_restart(monkeypatch):
     import ragfs_python
 
     import openviking.service.external_task_service as module
+    from openviking.storage.queuefs.external_task_processor import ExternalTaskProcessor
+    from openviking.storage.queuefs.process_result import ProcessOutcome
     from openviking.storage.queuefs.queue_manager import QueueManager
 
     agfs = _FakeAgfs()
@@ -241,16 +244,17 @@ async def test_concurrent_submission_retry_and_restart(monkeypatch):
         service = ExternalTaskService()
         service.register(provider)
         await manager.prepare_task_tracking(tracker)
-        recovered = await manager.get_queued_tasks(tracker, manager.EXTERNAL_TASK)
-        assert {task.task_id for task in recovered} == {again.task_id, waiting.task_id}
-        await service.restore_tasks(recovered)
 
-        # The interrupted task still owns its target, so the other one rotates behind it.
-        assert not await service.execute(waiting.task_id, other.account_id, other.user.user_id)
+        queue = manager.get_queue(manager.EXTERNAL_TASK)
+        queue.set_dequeue_handler(ExternalTaskProcessor(service))
+        message = await queue.dequeue_raw()
+        assert json.loads(message["data"])["task_id"] == again.task_id
+        # The interrupted task still owns its target until its original ID is ACKed.
+        assert await queue.dequeue_raw() is None
         provider.run.assert_not_awaited()
         # Redelivery re-runs the interrupted task in-process as its owner, to completion.
-        assert await service.execute(again.task_id, ctx.account_id, ctx.user.user_id)
-        # The outcome is persisted before the queue ACK finalizes the status.
+        result = await queue.process_dequeued(message)
+        assert result.outcome is ProcessOutcome.SUCCESS
         resumed = await tracker.get(again.task_id, **owner)
         assert resumed.result == {"done": True}
         assert resumed.error is None
@@ -260,7 +264,12 @@ async def test_concurrent_submission_retry_and_restart(monkeypatch):
             "alice",
             Role.USER,
         )
-        assert await service.execute(waiting.task_id, other.account_id, other.user.user_id)
+        await queue.settle_dequeued(message, result)
+        released = await queue.dequeue_raw()
+        assert json.loads(released["data"])["task_id"] == waiting.task_id
+        result = await queue.process_dequeued(released)
+        assert result.outcome is ProcessOutcome.SUCCESS
+        await queue.settle_dequeued(released, result)
         assert (await tracker.get(waiting.task_id, account_id="acme", user_id="bob")).result == {
             "done": True
         }

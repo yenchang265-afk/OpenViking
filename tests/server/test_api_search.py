@@ -31,9 +31,7 @@ async def test_keyword_search_validates_args_before_the_backend(client: httpx.As
     assert rejected.status_code == 400
     assert rejected.json()["error"]["code"] == "INVALID_ARGUMENT"
 
-    unknown = await client.post(
-        "/api/v1/search/search", json={**payload, "args": {"unknown": 1}}
-    )
+    unknown = await client.post("/api/v1/search/search", json={**payload, "args": {"unknown": 1}})
     assert unknown.status_code == 400
     assert unknown.json()["error"]["code"] == "INVALID_ARGUMENT"
 
@@ -533,7 +531,7 @@ async def test_find_rejects_events_telemetry_request(client_with_resource):
     assert "events" in body["error"]["message"]
 
 
-async def test_grep(client_with_resource):
+async def test_grep(client_with_resource, service):
     client, uri = client_with_resource
     parent_uri = "/".join(uri.split("/")[:-1]) + "/"
     resp = await client.post(
@@ -549,6 +547,11 @@ async def test_grep(client_with_resource):
     body = resp.json()
     assert body["status"] == "ok"
     match = body["result"]["matches"][0]
+    content = await service.viking_fs.read(
+        match["uri"],
+        ctx=RequestContext(user=UserIdentifier.the_default_user(), role=Role.ROOT),
+    )
+    assert match["size"] == len(content)
     assert match["before_context"] == [{"line": 2, "content": ""}]
     assert match["after_context"] == [
         {"line": 4, "content": "This is a sample markdown document for server testing."}

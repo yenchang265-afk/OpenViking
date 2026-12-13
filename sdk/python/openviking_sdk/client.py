@@ -132,6 +132,13 @@ _SESSION_CONFIG_UNSET = object()
 _OptionsT = TypeVar("_OptionsT", bound=Mapping[str, Any])
 
 
+def _validate_pack_type(pack_type: Optional[str]) -> None:
+    if pack_type == "full":
+        raise ValueError("OVPack type full is not implemented")
+    if pack_type not in (None, "data", "account"):
+        raise ValueError(f"Invalid OVPack type: {pack_type}")
+
+
 def _option_keys(options_type: Type[Any]) -> set[str]:
     optional_keys = getattr(options_type, "__optional_keys__", None)
     required_keys = getattr(options_type, "__required_keys__", None)
@@ -2064,6 +2071,7 @@ class AsyncHTTPClient:
         level_limit: Optional[int] = None,
         strict: bool = False,
     ) -> Dict[str, Any]:
+        """Search content; each match's size is complete plaintext bytes, or None if unknown."""
         request_json = {
             "uri": self._normalize_target_uri(uri),
             "pattern": pattern,
@@ -2693,13 +2701,23 @@ class AsyncHTTPClient:
     async def backup_ovpack(
         self,
         to: str,
-        include_vectors: bool = False,
+        include_vectors: Optional[bool] = None,
         max_part_size: Optional[int] = None,
+        type: Optional[str] = "data",
     ) -> str:
+        """Back up data or account metadata; reject unsupported types before download."""
+        _validate_pack_type(type)
+        if type == "account" and include_vectors is True:
+            raise ValueError("include_vectors is not valid for type account")
+        request_data: Dict[str, Any] = {}
+        if type is not None and type != "data":
+            request_data["type"] = type
+        if include_vectors is not None:
+            request_data["include_vectors"] = include_vectors
         if max_part_size is not None:
             return await self._export_pack_bundle(
                 "/api/v1/pack/backup",
-                {"include_vectors": include_vectors},
+                request_data,
                 to,
                 max_part_size,
             )
@@ -2713,7 +2731,7 @@ class AsyncHTTPClient:
             "POST",
             "/api/v1/pack/backup",
             to_path,
-            json={"include_vectors": include_vectors},
+            json=request_data,
         )
         return str(to_path)
 
@@ -2750,8 +2768,15 @@ class AsyncHTTPClient:
         file_path: str,
         on_conflict: Optional[str] = None,
         vector_mode: Optional[str] = None,
+        type: Optional[str] = None,
     ) -> str:
+        """Restore serially to the same account; omit data options for account packages."""
+        _validate_pack_type(type)
+        if type == "account" and (on_conflict is not None or vector_mode is not None):
+            raise ValueError("on_conflict and vector_mode are not valid for type account")
         request_data: Dict[str, Any] = {}
+        if type is not None:
+            request_data["type"] = type
         if on_conflict is not None:
             request_data["on_conflict"] = on_conflict
         if vector_mode is not None:
@@ -4033,6 +4058,7 @@ class SyncHTTPClient:
         level_limit: Optional[int] = None,
         strict: bool = False,
     ) -> Dict[str, Any]:
+        """Search content; each match's size is complete plaintext bytes, or None if unknown."""
         return run_async(
             self._async_client.grep(
                 uri=uri,
@@ -4257,14 +4283,16 @@ class SyncHTTPClient:
     def backup_ovpack(
         self,
         to: str,
-        include_vectors: bool = False,
+        include_vectors: Optional[bool] = None,
         max_part_size: Optional[int] = None,
+        type: Optional[str] = "data",
     ) -> str:
         return run_async(
             self._async_client.backup_ovpack(
                 to,
                 include_vectors=include_vectors,
                 max_part_size=max_part_size,
+                type=type,
             )
         )
 
@@ -4289,12 +4317,14 @@ class SyncHTTPClient:
         file_path: str,
         on_conflict: Optional[str] = None,
         vector_mode: Optional[str] = None,
+        type: Optional[str] = None,
     ) -> str:
         return run_async(
             self._async_client.restore_ovpack(
                 file_path,
                 on_conflict=on_conflict,
                 vector_mode=vector_mode,
+                type=type,
             )
         )
 

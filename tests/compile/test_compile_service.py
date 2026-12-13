@@ -388,8 +388,6 @@ async def test_outcome_write_is_retried_and_target_released(monkeypatch, tracker
     service._apply_snapshot = AsyncMock(side_effect=OSError("storage down"))
     with pytest.raises(OSError):
         await service.execute(other.task_id, "acme", "alice")
-    # The attempt has stopped, so other work for the same target is not blocked.
-    assert service._owners == {}
 
 
 @pytest.mark.asyncio

@@ -110,7 +110,7 @@ async def test_grep_fallback_finds_last_file_at_directory_page_boundaries(
 
     result = await viking_fs._grep_encrypted(root, pattern="needle", level_limit=1)
 
-    assert result["matches"] == [{"line": 1, "uri": target, "content": "needle"}]
+    assert result["matches"] == [{"line": 1, "uri": target, "content": "needle", "size": 6}]
     assert result["files_scanned"] == entry_count
     assert offsets == expected_offsets
     stat.assert_awaited_once_with(root, ctx=None)
@@ -399,16 +399,19 @@ async def test_grep_preserves_dfs_order_and_node_limit(monkeypatch, pattern):
             "line": 1,
             "uri": "viking://resources/dir_a/a1.md",
             "content": "match a1 line1",
+            "size": 34,
         },
         {
             "line": 3,
             "uri": "viking://resources/dir_a/a1.md",
             "content": "match a1 line3",
+            "size": 34,
         },
         {
             "line": 1,
             "uri": "viking://resources/dir_a/a2.md",
             "content": "match a2 line1",
+            "size": 14,
         },
     ]
 
@@ -443,7 +446,7 @@ async def test_grep_allowed_uris_filters_before_node_limit(monkeypatch):
     )
 
     assert result["matches"] == [
-        {"line": 1, "uri": "viking://resources/tagged.md", "content": "match"}
+        {"line": 1, "uri": "viking://resources/tagged.md", "content": "match", "size": 5}
     ]
     assert result["files_scanned"] == 1
 
@@ -461,10 +464,11 @@ async def test_grep_applies_content_transform_before_matching(monkeypatch):
         return []
 
     read_paths = []
+    content_bytes = 'before\nvisible\nafter\n<!-- MEMORY_FIELDS {"secret":"中文"} -->'.encode()
 
     def fake_agfs_read(path, offset=0, size=-1):
         read_paths.append(path)
-        return b'before\nvisible\nafter\n<!-- MEMORY_FIELDS {"secret":"hidden"} -->'
+        return content_bytes
 
     monkeypatch.setattr(fs, "stat_raw", fake_stat)
     monkeypatch.setattr(fs, "ls", fake_ls)
@@ -488,6 +492,7 @@ async def test_grep_applies_content_transform_before_matching(monkeypatch):
             "line": 2,
             "uri": "viking://resources/memory.md",
             "content": "visible",
+            "size": len(content_bytes),
             "before_context": [{"line": 1, "content": "before"}],
             "after_context": [{"line": 3, "content": "after"}],
         }
@@ -696,6 +701,7 @@ async def test_grep_with_context_uses_agfs_and_maps_context(monkeypatch, fs):
             "matches": [
                 {
                     "file": "a.md",
+                    "size": 4096,
                     "line": 2,
                     "content": "needle",
                     "before_context": [{"line": 1, "content": "before"}],
@@ -735,6 +741,7 @@ async def test_grep_with_context_uses_agfs_and_maps_context(monkeypatch, fs):
             "line": 2,
             "uri": "viking://resources/a.md",
             "content": "needle",
+            "size": 4096,
             "before_context": [{"line": 1, "content": "before"}],
             "after_context": [{"line": 3, "content": "after"}],
         }
@@ -746,7 +753,7 @@ async def test_grep_maps_agfs_matches_to_viking_uris(monkeypatch, fs):
     async def fake_grep(**kwargs):
         return {
             "matches": [
-                {"file": "dir/a.md", "line": 2, "content": "first match"},
+                {"file": "dir/a.md", "size": 123, "line": 2, "content": "first match"},
                 {"file": "/dir/b.md", "line_number": 5, "content": "second match"},
             ],
             "files_scanned": 7,
@@ -762,11 +769,13 @@ async def test_grep_maps_agfs_matches_to_viking_uris(monkeypatch, fs):
                 "line": 2,
                 "uri": "viking://resources/dir/a.md",
                 "content": "first match",
+                "size": 123,
             },
             {
                 "line": 5,
                 "uri": "viking://resources/dir/b.md",
                 "content": "second match",
+                "size": None,
             },
         ],
         "count": 2,
