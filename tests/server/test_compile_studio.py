@@ -265,11 +265,15 @@ async def test_concurrent_submission_retry_and_restart(monkeypatch):
             Role.USER,
         )
         await queue.settle_dequeued(message, result)
-        released = await queue.dequeue_raw()
-        assert json.loads(released["data"])["task_id"] == waiting.task_id
-        result = await queue.process_dequeued(released)
-        assert result.outcome is ProcessOutcome.SUCCESS
-        await queue.settle_dequeued(released, result)
+        # Releasing the target delivers the rest, including resubmission duplicates.
+        delivered = []
+        while (released := await queue.dequeue_raw()) is not None:
+            delivered.append(json.loads(released["data"])["task_id"])
+            result = await queue.process_dequeued(released)
+            assert result.outcome is ProcessOutcome.SUCCESS
+            await queue.settle_dequeued(released, result)
+        assert waiting.task_id in delivered
+        assert provider.run.await_count == 2
         assert (await tracker.get(waiting.task_id, account_id="acme", user_id="bob")).result == {
             "done": True
         }
