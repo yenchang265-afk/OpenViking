@@ -459,6 +459,7 @@ class _GrepMixin:
                 "line": line_no,
                 "uri": file_uri,
                 "content": match.get("content", ""),
+                "size": match.get("size"),
             }
             if before_context > 0:
                 mapped_match["before_context"] = match.get("before_context", [])
@@ -771,6 +772,7 @@ class _GrepMixin:
                 if authorized
                 else await self.read(entry_uri, ctx=ctx)
             )
+            size = len(content)
             if isinstance(content, bytes):
                 content = content.decode("utf-8", errors="replace")
             if content_transform is not None:
@@ -784,6 +786,8 @@ class _GrepMixin:
                 before_context,
                 after_context,
             )
+            for match in matches:
+                match["size"] = size
             return matches, 1
         except Exception as e:
             logger.debug(

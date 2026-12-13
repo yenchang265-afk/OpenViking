@@ -42,8 +42,8 @@ Git may reuse conflict resolutions, but they still need review and staging.
   The provider-removal commit explicitly left wizard and bot registry references
   for follow-up. Investigate relevant changes rather than deleting all matches.
 
-Last documented upstream sync: branch `claude/wonderful-mendel-fue9vm`, through
-upstream `5573452` (previous: same branch, through `3dac919`).
+Last documented upstream sync: branch `claude/funny-goodall-o6q97p`, through
+upstream `435740b` (previous: `claude/wonderful-mendel-fue9vm`, through `5573452`).
 Confirm ancestry with Git; update this note after each accepted sync.
 
 - The single-provider `cache` shape (`{"backend"|"provider": ..., "params": ...}`) keeps
@@ -100,6 +100,11 @@ Confirm ancestry with Git; update this note after each accepted sync.
   `openviking.pysvr`) only signs and sends Volcengine/VikingDB requests. It stays out,
   together with its build, packaging and CI hooks (setup.py, Makefile, MANIFEST.in,
   pyproject package data, native bundle and smoke tests).
+- ExternalTaskService follows upstream `f94b4d56`: no in-memory target reservations
+  (`_owners`, `_executing`, `restore_tasks`); QueueFS `serial_key` delivery serializes
+  same-target work. The fork's identity re-check and in-process execution stay.
+- Upstream's offline model queue (`openviking/utils/model_aimd.py`) keys embedding routes
+  without the removed VikingDB STS `session_token`.
 - Grep stays filesystem-only: no `grep` config section, no full-text candidate recall
   (`_resolve_grep_engine`, `_grep_vikingdb_then_fs`, `fulltext_available` probing).
   The API keeps upstream's `strict` flag and `notice` field; the fork never sets the

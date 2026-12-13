@@ -15,7 +15,7 @@ import dataclasses
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Iterable, Mapping, Protocol
+from typing import Any, Awaitable, Callable, Mapping, Protocol
 from uuid import uuid4
 
 from openviking.crypto.encryptor import MAGIC, build_credential_encryptor
@@ -169,11 +169,6 @@ class ExternalTaskService:
     def __init__(self, *, credential_encryptor: Any = None) -> None:
         self.credential_encryptor = credential_encryptor
         self._providers: dict[str, ExternalTaskProvider] = {}
-        # Restored before workers start, then accessed only by the ExternalTask
-        # queue's loop. Restored owners may include multiple
-        # tasks submitted before target serialization was enabled.
-        self._owners: dict[tuple[str | None, str, str], set[str]] = {}
-        self._executing: set[str] = set()
         self._submission_locks = KeyedAsyncLockPool[str]()
         self._submission_dispatcher = OwnerLoopDispatcher()
         self._identity_resolver: IdentityResolver | None = None
@@ -262,54 +257,13 @@ class ExternalTaskService:
             )
         return provider
 
-    def _serialization_key(self, task: TaskRecord) -> tuple[str | None, str, str] | None:
-        target = self._provider(task.task_type).serialization_key(task.meta["request"])
-        return (task.account_id, task.task_type, target) if target is not None else None
-
     def queue_serial_key(self, task: TaskRecord) -> str | None:
         """Scope an explicit provider key across users of the same account."""
-        key = self._serialization_key(task)
-        if key is None:
+        target = self._provider(task.task_type).serialization_key(task.meta["request"])
+        if target is None:
             return None
-        account_id, task_type, target = key
-        scope = [account_id, task_type, "target", target]
+        scope = [task.account_id, task.task_type, "target", target]
         return json.dumps(scope, ensure_ascii=False, separators=(",", ":"))
-
-    @staticmethod
-    def _has_target_claim(task: TaskRecord, auth: Mapping[str, Any]) -> bool:
-        """Return whether Runtime submission or unfinished Compile preparation reserves the target."""
-        if auth.get("external_task_id"):
-            return True
-        checkpoint = auth.get("compile_execution") or {}
-        return task.task_type == "compile" and checkpoint.get("phase") not in (None, "finished")
-
-    async def restore_tasks(self, tasks: Iterable[TaskRecord]) -> None:
-        """Restore target owners from unacknowledged deliveries before queue consumers start."""
-        for task in tasks:
-            if (
-                task.task_type not in self._providers
-                or task.result is not None
-                or task.error is not None
-            ):
-                continue
-            if task.status not in {TaskStatus.RUNNING, TaskStatus.CANCELLING}:
-                continue
-            # Queue admission can mark waiting work running before it starts; only an
-            # unfinished Compile preparation checkpoint then still reserves the target.
-            if task.stage in {None, "queued"}:
-                auth = await self._task_auth(task.task_id, task.account_id, task.user_id)
-                if not self._has_target_claim(task, auth):
-                    continue
-            key = self._serialization_key(task)
-            if key is not None:
-                self._owners.setdefault(key, set()).add(task.task_id)
-
-    def _release(self, task: TaskRecord) -> None:
-        key = self._serialization_key(task)
-        if key is not None and key in self._owners:
-            self._owners[key].discard(task.task_id)
-            if not self._owners[key]:
-                del self._owners[key]
 
     async def create(
         self,
@@ -409,8 +363,8 @@ class ExternalTaskService:
         if idempotency_key and task.meta.get("submission_hash") != request_hash:
             raise ConflictError("Idempotency-Key was already used with different parameters")
         if idempotency_key and task.meta.get("submission_token") != token:
-            # Recover a creation interrupted before queue delivery. Duplicate
-            # deliveries are safe: execute claims each task before submitting.
+            # Recover a creation interrupted before queue delivery.
+            # QueueFS serializes deliveries for the same Compile target.
             await self._resume_submission(task, ctx)
             return task
         fail_on_error = True
@@ -541,7 +495,6 @@ class ExternalTaskService:
     async def execute(self, task_id: str, account_id: str, user_id: str) -> bool:
         """Return False when this delivery must rotate behind other target work."""
         tracker = get_task_tracker()
-        claimed = False
         try:
             task = await tracker.get(task_id, account_id=account_id, user_id=user_id)
             if task is None or task.status in {
@@ -569,16 +522,6 @@ class ExternalTaskService:
                     user_id=user_id,
                 )
                 return True
-            key = self._serialization_key(task)
-            owners = self._owners.get(key, set()) if key is not None else set()
-            if task_id in self._executing or (owners and task_id not in owners):
-                return False
-            # No await between checking and claiming: concurrent deliveries on the
-            # queue loop cannot both acquire an unoccupied target.
-            if key is not None:
-                self._owners.setdefault(key, set()).add(task_id)
-            self._executing.add(task_id)
-            claimed = True
             on_start = getattr(provider, "on_start", None)
             if on_start is not None:
                 # Lifecycle hooks read the decrypted identity and execution checkpoint.
@@ -599,14 +542,14 @@ class ExternalTaskService:
                         started = "busy"
                 except Exception as exc:
                     # A failure here must still become the task's outcome; an escaped
-                    # exception would leave the delivery unacked and the target claimed.
+                    # exception would leave the delivery unacked.
                     logger.exception("Durable task %s failed before starting", task_id)
                     code = exc.code if isinstance(exc, ExternalTaskError) else "INTERNAL"
                     started = ExternalTaskSnapshot(
                         status="failed", error_code=code, error_message=str(exc)
                     )
                 if started == "busy":
-                    # Another instance owns the target; the finally block releases it here.
+                    # Another instance owns the target; QueueFS retries this delivery.
                     return False
                 if isinstance(started, ExternalTaskSnapshot):
                     await self._persist_outcome(
@@ -622,12 +565,6 @@ class ExternalTaskService:
                 raise
             await run_to_completion(lambda: self.cancel_recovered(task_id, account_id, user_id))
             raise
-        finally:
-            # Execution is in-process, so once this delivery exits nothing writes
-            # to the target any more; a redelivery claims it again.
-            if claimed:
-                self._executing.remove(task_id)
-                self._release(task)
 
     async def _execute_task(
         self,
@@ -653,7 +590,7 @@ class ExternalTaskService:
 
         try:
             # Any failure before or during the attempt must become a recorded outcome;
-            # an escaped exception would leave the message unacked and the target claimed.
+            # an escaped exception would leave the message unacked.
             attempt = int(task.meta.get("attempts") or 0) + 1
             if attempt > MAX_TASK_ATTEMPTS:
                 raise ExternalTaskError(
@@ -726,7 +663,6 @@ class ExternalTaskService:
             or task.result is not None
             or task.error is not None
         ):
-            self._release(task)
             return
         await self._apply_snapshot(
             ExternalTaskSnapshot(status="cancelled"),
@@ -782,7 +718,6 @@ class ExternalTaskService:
         ):
             # Another worker or a deletion already ended the task (its credentials are
             # cleared): never apply this attempt's effects or overwrite that outcome.
-            self._release(task)
             return True
         if snapshot.stage is not None or snapshot.meta:
             stage = snapshot.stage or snapshot.status
@@ -848,8 +783,6 @@ class ExternalTaskService:
                     account_id=account_id,
                     user_id=user_id,
                 )
-            if task is not None:
-                self._release(task)
 
         await run_to_completion(finalize)
         return True

@@ -142,10 +142,9 @@ async def test_on_start_busy_rotates_until_target_is_free(monkeypatch, tracker):
     provider.on_start = AsyncMock(side_effect=lambda task: next(states))
     task = await _submit(service)
 
-    # Another instance owns the target: rotate without running or keeping the claim.
+    # Another instance owns the target: rotate without running.
     assert not await service.execute(task.task_id, "acme", "alice")
     run.assert_not_awaited()
-    assert not service._owners and not service._executing
 
     assert await service.execute(task.task_id, "acme", "alice")
     run.assert_awaited_once()
@@ -280,7 +279,6 @@ async def test_on_start_failure_is_recorded_and_releases_target(monkeypatch, tra
     assert current.error == "INTERNAL: snapshot commit failed"
     # on_finish still runs, so the lifecycle can release the target.
     assert finished == ["failed"]
-    assert not service._owners and not service._executing
 
 
 @pytest.mark.asyncio

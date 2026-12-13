@@ -105,9 +105,6 @@ async def test_compile_interrupted_by_restart_runs_again_to_completion(tmp_path,
     state["manager"] = manager
     try:
         await manager.prepare_task_tracking(state["tracker"])
-        restored = await manager.get_queued_tasks(state["tracker"], manager.EXTERNAL_TASK)
-        assert [item.task_id for item in restored] == [task.task_id]
-        await service.restore_tasks(restored)
         manager.start()
 
         async def completed():

@@ -302,6 +302,8 @@ result = client.find(query="hello", limit=5)
 print(result)
 ```
 
+`client.grep(uri, pattern)` 返回的 `matches` 包含 `size`，表示解密後完整檔案的位元組數。大小未知時為 `None`，舊版服務可能省略欄位。可透過 `match.get("size")` 判斷全文讀取還是按行區域性讀取。
+
 ### MCP Server 與即時上下文
 
 ```python

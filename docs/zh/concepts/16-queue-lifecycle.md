@@ -144,9 +144,9 @@ admission busy 或本地 finalization 未完成時返回 `ProcessResult.retry()`
 External 業務結果儲存最多嘗試三次；向外傳播的執行、清理及
 Task/Work 儲存異常均不 ACK，已處理的業務失敗在 Work 結算後 ACK。
 取消沿用通用 Task middleware 契約；ACK 沿用通用佇列行為，寫入失敗記錄
-warning，訊息留待恢復，消費繼續。本版本 ExternalTaskService 保留基線的目標
-佔用和執行保護，並在 worker 啟動前恢復佔用，以相容未攜帶 key 的舊訊息；
-這些過渡保護計劃在下個版本移除。
+warning，訊息留待恢復，消費繼續。ExternalTaskService 依賴 QueueFS 序列投遞。
+在支援 `serial_key` 之前入隊的 Compile 訊息沒有同目標序列保護。
+如果佇列中仍有這類訊息，請先處理完再升級。
 
 SessionCommit 的首次提交和恢復入隊均按帳號/使用者生成 `group_key`，
 讓同用戶的併發會話共用流式 Memory 批處理器。等待前一個 archive 時返回

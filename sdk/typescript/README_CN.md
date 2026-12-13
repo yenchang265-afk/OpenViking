@@ -39,6 +39,8 @@ SDK 與 Python `openviking-sdk`、Go SDK 使用相同的 HTTP API、身份請求
 
 Node.js 中存在的本地檔案路徑會自動上傳，目錄會先壓縮後上傳；其他字串會作為 URL 或服務端路徑傳送。
 
+`client.grep(uri, pattern)` 保留每條命中的 `size`，表示解密後完整檔案的位元組數。大小未知時為 `null`，舊版服務可能省略欄位，可據此選擇全文或區域性讀取。
+
 如果只希望入庫並生成向量、不走 VLM 語義理解，可以給 `addResource` 傳 `processingMode: "vectors_only"`。該模式會寫入/同步資源樹並向量化當前檔案，但不會生成或重新整理 `.abstract.md` / `.overview.md`。
 
 ```ts
