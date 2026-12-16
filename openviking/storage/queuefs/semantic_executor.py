@@ -46,6 +46,7 @@ from openviking.utils.content_hash import content_md5
 from openviking.utils.ingest_options import IngestOptions
 from openviking.utils.log_correlation import log_correlation
 from openviking.utils.model_aimd import (
+    any_route_rate_limited,
     explicit_model_error_kind,
     raise_semantic_model_errors,
     record_summary_degradation,
@@ -319,6 +320,7 @@ class SemanticTreeExecutor:
         self._closed = False
         self._failure: Optional[Exception] = None
         self._stats = SemanticTreeStats()
+        self._recorded_failures: set[tuple[str, int]] = set()
         self._file_change_status: Dict[str, bool] = {}
         self._dir_change_status: Dict[str, bool] = {}
         self._parent_aggregation_stats: Dict[str, _ParentAggregationStats] = {}
@@ -394,7 +396,15 @@ class SemanticTreeExecutor:
             raise_semantic_model_errors.get() and explicit_model_error_kind(error) is None
         ):
             raise error
-        if self._context_type == "skill":
+        # Skills fail on any node error. Other work tolerates degraded summaries,
+        # except when the model was rate limited: an empty summary there is not a
+        # property of the content, so the task must fail and be retried.
+        if self._context_type == "skill" or any_route_rate_limited(error):
+            # A node error re-raised to an outer handler must be reported once.
+            key = (uri, id(error))
+            if key in self._recorded_failures:
+                return
+            self._recorded_failures.add(key)
             message = f"{uri}: {error}"
             self._stats.failures.append(message)
             kind = model_error_kind(error)
