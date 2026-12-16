@@ -272,7 +272,9 @@ def _download_relpath(url: str, meta: Dict[str, Any]) -> str:
     parts = urlsplit(url)
     segments = [unquote(segment) for segment in parts.path.split("/") if segment]
     original_filename = meta.get("original_filename") or "download"
-    filename = _sanitize_filename(str(original_filename)) or "download"
+    filename = (
+        _sanitize_filename(str(original_filename), preserve_extension=True) or "download"
+    )
     if segments:
         parents = [_sanitize_filename(segment) for segment in segments[:-1]]
         parents = [segment for segment in parents if segment]
