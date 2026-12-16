@@ -256,6 +256,109 @@ async def test_semantic_executor_stats_collects_nodes(monkeypatch):
     )
 
 
+class _FailingSummaryProcessor(_FakeProcessor):
+    def __init__(self, error):
+        super().__init__()
+        self.error = error
+
+    async def _generate_single_file_summary(self, file_path, llm_sem=None, ctx=None):
+        if file_path.endswith("/bad.txt"):
+            raise self.error
+        return await super()._generate_single_file_summary(file_path, llm_sem=llm_sem, ctx=ctx)
+
+
+class _FailingDirectoryProcessor(_FakeProcessor):
+    def __init__(self, error):
+        super().__init__()
+        self.error = error
+
+    async def _generate_directory_semantics(self, dir_uri, *args, **kwargs):
+        raise self.error
+
+
+async def _run_resource_executor(monkeypatch, processor):
+    root_uri = "viking://resources/root"
+    tree = {
+        root_uri: [
+            {"name": "good.txt", "isDir": False},
+            {"name": "bad.txt", "isDir": False},
+        ]
+    }
+    fake_fs = _FakeVikingFS(tree)
+    monkeypatch.setattr(
+        "openviking.storage.queuefs.semantic_executor.get_viking_fs", lambda: fake_fs
+    )
+    _patch_semantic_config(monkeypatch)
+    executor = SemanticTreeExecutor(
+        processor=processor,
+        context_type="resource",
+        max_concurrent_llm=2,
+        ctx=RequestContext(user=UserIdentifier("acc1", "user1"), role=Role.USER),
+    )
+    await executor.run(root_uri)
+    await asyncio.sleep(0)
+    return root_uri, executor.get_stats()
+
+
+def _rate_limit_errors():
+    from openviking.models.model_error import ModelError, ModelErrorKind
+    from openviking.utils.model_aimd import ModelRecoveryExhausted
+
+    return [
+        ModelRecoveryExhausted(RuntimeError("429 Too Many Requests")),
+        ModelError(ModelErrorKind.RATE_LIMIT_ERROR, "429"),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", _rate_limit_errors())
+async def test_rate_limited_file_summary_is_recorded_as_failure(monkeypatch, error):
+    root_uri, stats = await _run_resource_executor(monkeypatch, _FailingSummaryProcessor(error))
+
+    assert len(stats.failures) == 1
+    assert stats.failures[0].startswith(f"{root_uri}/bad.txt: ")
+    assert stats.failure_errors[0]["uri"] == f"{root_uri}/bad.txt"
+
+
+@pytest.mark.asyncio
+async def test_non_rate_limited_file_summary_failure_stays_degraded(monkeypatch):
+    from openviking.models.model_error import ModelError, ModelErrorKind
+
+    error = ModelError(ModelErrorKind.TRANSIENT_SERVICE_ERROR, "503")
+    _, stats = await _run_resource_executor(monkeypatch, _FailingSummaryProcessor(error))
+
+    assert stats.failures == []
+
+
+@pytest.mark.asyncio
+async def test_rate_limited_directory_summary_is_recorded_once(monkeypatch):
+    from openviking.utils.model_aimd import ModelRecoveryExhausted
+
+    error = ModelRecoveryExhausted(RuntimeError("429"))
+    root_uri, stats = await _run_resource_executor(monkeypatch, _FailingDirectoryProcessor(error))
+
+    assert stats.failures == [f"{root_uri}: {error}"]
+
+
+def test_semantic_message_work_fails_when_stats_have_failures():
+    from openviking.storage.queuefs.semantic_work import SemanticMessageWork
+
+    processor = SimpleNamespace(merged=[])
+    processor._merge_request_stats = lambda telemetry_id, **kw: processor.merged.append(kw)
+    work = SemanticMessageWork(processor, SimpleNamespace(telemetry_id="t1"), None)
+
+    assert work.failure_result(SemanticTreeStats()) is None
+    result = work.failure_result(
+        SemanticTreeStats(
+            failures=["viking://resources/root/bad.txt: 429"],
+            failure_errors=[{"uri": "viking://resources/root/bad.txt", "message": "429"}],
+        )
+    )
+
+    assert result is not None and result.error == "viking://resources/root/bad.txt: 429"
+    assert processor.merged == [{"error_count": 1}]
+
+
 @pytest.mark.asyncio
 async def test_semantic_executor_bounds_active_node_work(monkeypatch):
     root_uri = "viking://resources/root"

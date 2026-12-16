@@ -18,6 +18,7 @@ from openviking.storage.viking_fs import get_viking_fs
 from openviking.utils.image_search import prepare_image_bytes_for_model
 from openviking.utils.media_limits import MAX_MEDIA_FILE_BYTES
 from openviking.utils.model_aimd import (
+    any_route_rate_limited,
     explicit_model_error_kind,
     raise_semantic_model_errors,
     record_summary_degradation,
@@ -329,7 +330,10 @@ async def generate_image_summary(
             return {"name": file_name, "summary": f"Unsupported image format: {str(e)}"}
         raise
     except Exception as e:
-        if raise_semantic_model_errors.get() and explicit_model_error_kind(e) is None:
+        if any_route_rate_limited(e) or (
+            raise_semantic_model_errors.get() and explicit_model_error_kind(e) is None
+        ):
+            # A rate-limited summary is a failure, not a degraded result.
             raise
         record_summary_degradation(
             e, summary_type="image", account_id=ctx.account_id if ctx is not None else None
@@ -508,7 +512,10 @@ async def _generate_media_summary(
     except (_InvalidMediaContentError, _MediaTooLargeError):
         return result
     except Exception as error:
-        if raise_semantic_model_errors.get() and explicit_model_error_kind(error) is None:
+        if any_route_rate_limited(error) or (
+            raise_semantic_model_errors.get() and explicit_model_error_kind(error) is None
+        ):
+            # A rate-limited summary is a failure, not a degraded result.
             raise
         record_summary_degradation(
             error, summary_type=media_type, account_id=ctx.account_id if ctx is not None else None
