@@ -55,6 +55,7 @@ class VikingURI:
     """
 
     SCHEME = "viking"
+    _MAX_SEGMENT_CHARS = 50
     # SCOPES that can be listed in root directory (ov ls)
     LISTABLE_SCOPES = {
         "resources",
@@ -280,8 +281,16 @@ class VikingURI:
         )
         # Merge consecutive underscores
         safe = re.sub(r"_+", "_", safe)
-        # Strip leading/trailing underscores and dots, limit length
-        safe = safe.strip("_.")[:50]
+        # Strip leading/trailing underscores and dots, limit length. Trim the
+        # stem rather than the whole segment so a file extension survives
+        # (``<long>.md`` must not become ``<...>.m`` and be parsed as MATLAB).
+        safe = safe.strip("_.")
+        if len(safe) > VikingURI._MAX_SEGMENT_CHARS:
+            ext_match = re.search(r"\.[A-Za-z0-9]{1,10}$", safe)
+            ext = ext_match.group(0) if ext_match and ext_match.start() > 0 else ""
+            stem = safe[: len(safe) - len(ext)][: VikingURI._MAX_SEGMENT_CHARS - len(ext)]
+            stem = stem.rstrip("_.")
+            safe = f"{stem}{ext}" if stem else safe[: VikingURI._MAX_SEGMENT_CHARS]
         # Defuse Win32 reserved device names (CON/PRN/NUL/AUX/COM1../LPT9..)
         # so the segment is a valid path component on Windows, mirroring PR
         # #4517's guard on the memory path.

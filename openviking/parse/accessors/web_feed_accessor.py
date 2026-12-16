@@ -137,19 +137,32 @@ def _resolve_override(kwargs: Dict[str, Any]) -> Optional[bool]:
     return None
 
 
-def _sanitize_filename(name: str, max_len: int = 120) -> str:
+_FILENAME_EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]{1,10}$")
+
+
+def _sanitize_filename(name: str, max_len: int = 120, *, preserve_extension: bool = False) -> str:
     """Make a string safe to use as a single path segment.
 
     Keeps unicode (e.g. CJK titles) readable; only strips path separators,
     reserved/control characters, and trims length. The resulting stem becomes
     the page node's title downstream, so readability matters.
+
+    With ``preserve_extension``, an over-long name is trimmed in its stem so
+    that a trailing extension survives (``<long>.md`` never becomes ``.m``,
+    which would then be routed to the wrong parser).
     """
     name = (name or "").strip()
     # Replace path separators, control chars, and filesystem-reserved chars.
     name = re.sub(r'[\\/\x00-\x1f<>:"|?*]+', "-", name)
     name = re.sub(r"\s+", " ", name).strip(" .-")
     if len(name) > max_len:
-        name = name[:max_len].strip(" .-")
+        match = _FILENAME_EXTENSION_RE.search(name) if preserve_extension else None
+        if match and match.start() > 0:
+            ext = match.group(0)
+            stem = name[: match.start()][: max(max_len - len(ext), 1)].strip(" .-")
+            name = f"{stem}{ext}" if stem else name[:max_len].strip(" .-")
+        else:
+            name = name[:max_len].strip(" .-")
     return name
 
 
