@@ -76,7 +76,17 @@ class SemanticMessageWork:
             self._lock_closed = True
 
     def failure_result(self, stats: SemanticTreeStats | None) -> ProcessResult | None:
-        return None
+        # Resource and memory work records only rate-limited summaries here;
+        # Skills record every node error.
+        if stats is None or not stats.failures:
+            return None
+        # Report every file error, but settle this queue item only once.
+        self.processor._merge_request_stats(self.msg.telemetry_id, error_count=len(stats.failures))
+        errors = tuple(stats.failure_errors) if stats.failure_errors else tuple(stats.failures)
+        return ProcessResult.failed(
+            "\n".join(stats.failures),
+            errors=errors,
+        )
 
     async def reenqueue(self) -> None:
         async def enqueue(queue, msg):
@@ -166,17 +176,6 @@ class SkillSemanticMessageWork(SemanticMessageWork):
 
         # On failure retain the lease until reenqueue hands it to the retry.
         await run_to_completion(finish)
-
-    def failure_result(self, stats: SemanticTreeStats | None) -> ProcessResult | None:
-        if stats is None or not stats.failures:
-            return None
-        # Report every file error, but settle this queue item only once.
-        self.processor._merge_request_stats(self.msg.telemetry_id, error_count=len(stats.failures))
-        errors = tuple(stats.failure_errors) if stats.failure_errors else tuple(stats.failures)
-        return ProcessResult.failed(
-            "\n".join(stats.failures),
-            errors=errors,
-        )
 
     async def reenqueue(self) -> None:
         async def enqueue(queue, msg):

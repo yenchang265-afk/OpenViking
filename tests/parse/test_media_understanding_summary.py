@@ -340,6 +340,41 @@ async def test_provider_failure_returns_empty_summary(monkeypatch):
     assert result == {"name": "clip.mp4", "summary": ""}
 
 
+async def test_rate_limited_media_summary_raises(monkeypatch):
+    from openviking.models.model_error import ModelError, ModelErrorKind
+
+    client = _lazy_client(side_effect=ModelError(ModelErrorKind.RATE_LIMIT_ERROR, "429"))
+    model_config = SimpleNamespace(model="media-vlm", get_client_instance=lambda: client)
+    monkeypatch.setattr(media_utils, "get_viking_fs", lambda: _FS())
+    monkeypatch.setattr(media_utils, "get_openviking_config", lambda: _config(model_config))
+
+    with pytest.raises(ModelError):
+        await media_utils.generate_video_summary(
+            "viking://resources/video/clip.mp4",
+            "clip.mp4",
+            vlm=client,
+        )
+
+
+async def test_rate_limited_image_summary_raises(monkeypatch):
+    from openviking.models.model_error import ModelError, ModelErrorKind
+
+    class _RateLimitedVLM:
+        async def get_vision_completion_async(self, *, prompt, images):
+            raise ModelError(ModelErrorKind.RATE_LIMIT_ERROR, "429")
+
+    vlm = _RateLimitedVLM()
+    monkeypatch.setattr(media_utils, "get_viking_fs", lambda: _FS(_jpeg_bytes(8, 8)))
+    monkeypatch.setattr(
+        media_utils,
+        "get_openviking_config",
+        lambda: SimpleNamespace(vlm=vlm, image=ImageConfig()),
+    )
+
+    with pytest.raises(ModelError):
+        await media_utils.generate_image_summary("viking://resources/docs/a.jpg", "a.jpg", vlm=vlm)
+
+
 def test_refusal_provider_output_is_rejected():
     for raw in (
         "Unable to analyze this media.",
