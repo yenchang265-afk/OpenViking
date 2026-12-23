@@ -166,6 +166,61 @@ data APIs in `api_key` mode. If a deployment needs an upstream gateway to assert
 `account` / `user`, use `trusted` mode instead of passing identity headers with a
 root key.
 
+### Gateway JWT Claims (MCP)
+
+When MCP clients sit behind a gateway that already verifies their JWT, `api_key` mode can take the account and user from that JWT's claims instead of a personal API key. Personal API keys, OAuth, and Studio keep working; on the configured paths, a JWT takes precedence (see below).
+
+> **Security:** the server reads the claims **without checking the JWT signature**. Enable this only when (1) the gateway verifies each JWT (signature and `exp`), (2) the gateway sets the account and user claims from its own records, never from client input, and (3) the server is reachable only through the gateway. Anyone who can reach the server directly can choose any account and user on the configured paths.
+
+```json
+{
+  "server": {
+    "auth_mode": "api_key",
+    "root_api_key": "your-secret-root-key",
+    "jwt_claim_bridge": {
+      "enabled": true,
+      "token_header": "Authorization",
+      "token_prefix": "Bearer ",
+      "paths": ["/mcp"],
+      "identity": {
+        "account_id": { "source": "claim", "claim": "tenant_id" },
+        "user_id": { "source": "claim", "claim": "sub" }
+      }
+    }
+  }
+}
+```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `enabled` | `false` | Turns the bridge on |
+| `token_header` | `Authorization` | Header that carries the JWT |
+| `token_prefix` | `"Bearer "` | Prefix stripped from the header value; `""` for a raw token |
+| `paths` | `["/mcp"]` | Paths (and their sub-paths) where JWT claims are accepted. Matched after removing the server's root path, if one is set. |
+| `identity.account_id` | — (required) | `{ "claim": "<name>" }`: the claim that carries the account ID |
+| `identity.user_id` | `{ "claim": "sub" }` | The claim that carries the user ID |
+
+Each mapping takes only `claim`, an optional `"source": "claim"`, and an optional `"normalize": "lowercase"`. Unlike [OIDC identity mapping](#identity-mapping-configuration), `fallback`, `regex`, `mapping`, `prefix`, `composite`, and fixed values are rejected at startup: each of them can let a token without the intended claim map to some existing user. Unknown fields in `jwt_claim_bridge` are rejected too.
+
+How a request is handled:
+
+1. On a configured path, a header value whose first segment decodes to a JSON JWT header is treated as a JWT. Anything else, including an OpenViking API key or an OAuth access token, goes through normal authentication.
+2. The token header must appear once; a request with several copies is rejected, so a gateway that appends instead of replacing cannot be bypassed.
+3. The JWT must name a signing `alg` (not `none`) and carry a finite numeric `exp` in the future. There is no clock-skew leeway.
+4. Both claims must be non-empty strings and valid identifiers; invalid values are rejected, never rewritten.
+5. The user must already exist (create it in Studio or with the Admin API) and must not be in deletion. Unknown accounts and users are rejected.
+6. The caller always gets the `USER` role, even if the registered user is an `ADMIN`. Groups and ACLs come from the account store as usual. `X-OpenViking-Account` / `X-OpenViking-User` headers are ignored.
+
+A JWT on a configured path takes precedence over `X-API-Key`. If the JWT is unusable (expired, unknown user, and so on), the request is rejected even when it also carries a valid API key; there is no fallback.
+
+Notes:
+
+- On `/mcp`, rejected requests still get anonymous MCP discovery (`initialize`, `tools/list`); every tool call returns `401`. When OAuth is enabled, that `401` carries the OAuth discovery header, so some clients may offer an OAuth sign-in.
+- Rotating or revoking the user's API key does not block JWT access. Delete the user, or block it at the gateway.
+- The JWT is not an OpenViking credential, so it is never stored or forwarded. Features that need an OpenViking API key report that one is required: Scheduled Compile, Connector imports (for example via MCP `add_resource`), and Connector credential resolution.
+- Users with the `GLOBAL` role cannot use the bridge.
+- The bridge works only in `api_key` mode; any other mode stops startup.
+
 ## OIDC Authentication
 
 OIDC (OpenID Connect) authentication allows using JWT tokens from external identity providers (Okta, Auth0, Keycloak, Azure AD, etc.) for authentication.

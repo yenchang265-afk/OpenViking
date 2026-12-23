@@ -22,6 +22,7 @@ from pydantic import (
 )
 
 from openviking.scheduling.expiry.config import ExpiryCacheConfig
+from openviking.server.auth.jwt_claim_bridge import JwtClaimBridgeConfig
 from openviking.server.auth.ldap_config import LDAPConfig
 from openviking.server.auth.oidc_config import OIDCConfig
 from openviking.server.identity import AuthMode
@@ -568,6 +569,8 @@ class ServerConfig(BaseModel):
     # OIDC/LDAP authentication configuration
     oidc: Optional[OIDCConfig] = None
     ldap: Optional[LDAPConfig] = None
+    # Gateway-verified JWT claims as identity on selected paths (api_key mode only)
+    jwt_claim_bridge: Optional[JwtClaimBridgeConfig] = None
     profile_enabled: bool = False
     cors_origins: List[str] = Field(default_factory=lambda: ["*"])
     with_bot: bool = False  # Enable Bot API proxy to Vikingbot
@@ -935,3 +938,13 @@ def validate_server_config(config: ServerConfig) -> None:
         sys.exit(1)
 
     plugin_cls().validate_config(config)
+
+    bridge = config.jwt_claim_bridge
+    if bridge is not None and bridge.enabled and effective_auth_mode != AuthMode.API_KEY.value:
+        print(
+            "server.jwt_claim_bridge requires server.auth_mode='api_key'. "
+            "Disable the bridge or switch the auth mode, then restart.",
+            file=sys.stderr,
+            flush=True,
+        )
+        sys.exit(1)
