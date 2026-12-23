@@ -6,4 +6,16 @@
 #   - id: CVE-YYYY-NNNNN
 #     statement: "Why the risk is accepted and what unblocks the fix."
 #     expired_at: YYYY-MM-DD
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-144963
+    paths:
+      - uv.lock
+    statement: >-
+      docutils 0.22.4 (LaTeX writer TeX macro injection) comes only from the
+      optional `doc` extra (sphinx, sphinx-rtd-theme, myst-parser), which the
+      server image does not install; the repo has no Sphinx project (docs are
+      VitePress), so nothing here runs the docutils LaTeX writer. The fix (0.23.1) needs Sphinx 9.2, which requires
+      Python 3.13, while the project supports 3.11.5+, so the lock must keep
+      0.22.4 for 3.11/3.12. Remove once Sphinx for 3.11 allows docutils 0.23
+      or the Python floor reaches 3.13.
+    expired_at: 2027-03-31

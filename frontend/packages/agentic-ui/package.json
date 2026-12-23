@@ -123,7 +123,7 @@
     "jszip": "3.10.1",
     "lodash-es": "^4.17.23",
     "lucide-react": "^0.575.0",
-    "mammoth": "1.12.0",
+    "mammoth": "1.12.3",
     "mathjax-full": "^3.2.2",
     "mdast-util-gfm-footnote": "^2.1.0",
     "mdast-util-gfm-strikethrough": "^2.0.0",
