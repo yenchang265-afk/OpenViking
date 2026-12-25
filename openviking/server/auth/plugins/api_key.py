@@ -5,11 +5,13 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from typing import Optional
 
 from fastapi import Request
 
 from openviking.config.binding import has_valid_cluster_resources
+from openviking.server.auth.jwt_claim_bridge import resolve_bridge_claims
 from openviking.server.auth.plugin import AuthPlugin
 from openviking.server.identity import ResolvedIdentity, Role
 from openviking.server.store_assembly import build_api_key_manager
@@ -71,6 +73,15 @@ class ApiKeyAuthPlugin(AuthPlugin):
     ) -> ResolvedIdentity:
         manager = request.app.state.api_key_manager
 
+        bridged_identity = await self._try_resolve_jwt_claims(request, manager)
+        if bridged_identity is not None:
+            # The JWT claims pin account/user; drop any asserted identity headers.
+            if x_openviking_account:
+                _remove_header(request, b"x-openviking-account")
+            if x_openviking_user:
+                _remove_header(request, b"x-openviking-user")
+            return bridged_identity
+
         if not api_key:
             raise UnauthenticatedError("Missing API Key when resolving identity.")
 
@@ -97,6 +108,30 @@ class ApiKeyAuthPlugin(AuthPlugin):
             _remove_header(request, b"x-openviking-user")
 
         return identity
+
+    async def _try_resolve_jwt_claims(
+        self, request: Request, manager
+    ) -> Optional[ResolvedIdentity]:
+        """Authenticate a registered user from gateway JWT claims (jwt_claim_bridge).
+
+        Returns None when the bridge does not apply, so API-key auth runs as
+        usual. Raises UnauthenticatedError when a bridged JWT is unusable or
+        names a user that is not registered — fail-closed.
+        """
+        config = getattr(request.app.state, "config", None)
+        claims = resolve_bridge_claims(request, getattr(config, "jwt_claim_bridge", None))
+        if claims is None:
+            return None
+        account_id, user_id = claims
+        # Registered, not being deleted; the role is capped at USER.
+        try:
+            identity = await manager.resolve_oauth_identity(account_id, user_id, Role.USER)
+        except UnauthenticatedError:
+            # The underlying messages talk about OAuth tokens; keep the cause generic.
+            raise UnauthenticatedError(
+                "JWT user is not registered, is being deleted, or cannot sign in with a JWT"
+            ) from None
+        return replace(identity, from_jwt_claims=True)
 
     async def _try_resolve_oauth_token(
         self,

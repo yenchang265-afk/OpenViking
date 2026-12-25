@@ -154,6 +154,9 @@ class ResolvedIdentity:
     # rules that target raw API-key auth, since OAuth claims already pin
     # account/user.
     from_oauth: bool = False
+    # True when the identity came from gateway JWT claims (jwt_claim_bridge).
+    # The bearer is not an OpenViking credential, so it is never kept or forwarded.
+    from_jwt_claims: bool = False
 
     def __post_init__(self) -> None:
         self.role = Role.parse(self.role)

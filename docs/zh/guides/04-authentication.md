@@ -487,6 +487,63 @@ Role.register("operator", allowed_token_roles={Role.ADMIN, Role.USER})
 
 ---
 
+## Gateway JWT 宣告橋接（MCP）
+
+MCP 客戶端位於已驗證 JWT 的 gateway 之後時，`api_key` 模式可直接從該 JWT 的宣告（claim）取得 account 與 user，而不需要個人 API Key。個人 API Key、OAuth 與 Studio 照常運作；在設定的路徑上，JWT 優先（見下文）。
+
+> **安全提醒：** 服務端讀取宣告時**不驗證 JWT 簽章**。僅在以下條件全部成立時啟用：(1) gateway 驗證每個 JWT（簽章與 `exp`）；(2) gateway 依自身紀錄設定 account 與 user 宣告，絕不採用客戶端輸入；(3) 服務端只能經由 gateway 存取。任何能直接連到服務端的人，都能在設定的路徑上任意指定 account 與 user。
+
+```json
+{
+  "server": {
+    "auth_mode": "api_key",
+    "root_api_key": "your-secret-root-key",
+    "jwt_claim_bridge": {
+      "enabled": true,
+      "token_header": "Authorization",
+      "token_prefix": "Bearer ",
+      "paths": ["/mcp"],
+      "identity": {
+        "account_id": { "source": "claim", "claim": "tenant_id" },
+        "user_id": { "source": "claim", "claim": "sub" }
+      }
+    }
+  }
+}
+```
+
+| 欄位 | 預設值 | 說明 |
+|------|--------|------|
+| `enabled` | `false` | 啟用橋接 |
+| `token_header` | `Authorization` | 攜帶 JWT 的 header |
+| `token_prefix` | `"Bearer "` | 從 header 值移除的前綴；原始 token 用 `""` |
+| `paths` | `["/mcp"]` | 接受 JWT 宣告的路徑（含子路徑）。若服務端設定了 root path，會先移除再比對。 |
+| `identity.account_id` | —（必填） | `{ "claim": "<名稱>" }`：攜帶 account ID 的宣告 |
+| `identity.user_id` | `{ "claim": "sub" }` | 攜帶 user ID 的宣告 |
+
+每個對映只接受 `claim`、可選的 `"source": "claim"`，以及可選的 `"normalize": "lowercase"`。與 OIDC identity mapping 不同，`fallback`、`regex`、`mapping`、`prefix`、`composite` 與固定值都會在啟動時被拒絕：它們都可能讓缺少預期宣告的 token 對映到某個既有使用者。`jwt_claim_bridge` 中的未知欄位同樣會被拒絕。
+
+請求處理方式：
+
+1. 在設定的路徑上，若 header 值的第一段可解碼為 JSON 格式的 JWT header，就視為 JWT；其他值（包括 OpenViking API Key 或 OAuth access token）走一般認證。
+2. Token header 只能出現一次；帶有多份的請求會被拒絕，避免 gateway 以附加而非取代的方式轉發時被繞過。
+3. JWT 必須指定簽章 `alg`（不可為 `none`），並帶有有限且尚未過期的數值 `exp`。不提供時鐘誤差容忍。
+4. 兩個宣告都必須是非空字串且為合法識別碼；不合法的值直接拒絕，不會改寫。
+5. 使用者必須已存在（在 Studio 或透過 Admin API 建立），且不在刪除中。未知的 account 或 user 會被拒絕。
+6. 呼叫者一律取得 `USER` 角色，即使已註冊的使用者是 `ADMIN`。Group 與 ACL 照常從帳號儲存取得。`X-OpenViking-Account` / `X-OpenViking-User` header 會被忽略。
+
+在設定的路徑上，JWT 優先於 `X-API-Key`。若 JWT 無法使用（過期、未知使用者等），即使請求同時帶有合法 API Key 也會被拒絕；不會回退。
+
+注意事項：
+
+- 在 `/mcp` 上，被拒絕的請求仍可進行匿名 MCP discovery（`initialize`、`tools/list`）；每個工具呼叫都回傳 `401`。啟用 OAuth 時，該 `401` 會帶有 OAuth discovery header，部分客戶端可能因此提示 OAuth 登入。
+- 輪換或撤銷使用者的 API Key 不會阻擋 JWT 存取；請刪除該使用者，或在 gateway 封鎖。
+- JWT 不是 OpenViking 憑證，因此不會被儲存或轉發。需要 OpenViking API Key 的功能會提示需要金鑰：Scheduled Compile、Connector 匯入（例如透過 MCP `add_resource`）與 Connector 憑證解析。
+- `GLOBAL` 角色的使用者無法使用橋接。
+- 橋接只在 `api_key` 模式下運作；其他模式會阻止啟動。
+
+---
+
 ## 內建認證模式詳情
 
 ### Trusted 模式

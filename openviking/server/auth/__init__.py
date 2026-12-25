@@ -151,7 +151,7 @@ async def _build_request_context(
         group_ids=group_ids,
         actor_peer_id=actor_peer_id,
         from_oauth=identity.from_oauth,
-        api_key=api_key,
+        api_key=None if identity.from_jwt_claims else api_key,
     )
     manager = getattr(request.app.state, "api_key_manager", None)
     deletion = trusted_snapshot["deletion"] if trusted_snapshot is not None else None
