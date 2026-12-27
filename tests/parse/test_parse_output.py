@@ -43,7 +43,7 @@ class _FakeVikingFS:
     async def mkdir(self, uri: str, exist_ok: bool = False, ctx=None) -> None:
         self.dirs.append(uri)
 
-    async def write_file_bytes(self, uri: str, content: bytes, ctx=None) -> None:
+    async def write_file_bytes(self, uri: str, content: bytes, ctx=None, **_kwargs) -> None:
         self.files[uri] = content
 
     async def read_file_bytes(self, uri: str, ctx=None) -> bytes:
@@ -346,7 +346,7 @@ class _PathCapableFakeVikingFS(_FakeVikingFS):
         self.files[uri] = Path(local_path).read_bytes()
         return len(self.files[uri])
 
-    async def write_file_bytes(self, uri: str, content: bytes, ctx=None) -> None:
+    async def write_file_bytes(self, uri: str, content: bytes, ctx=None, **_kwargs) -> None:
         raise AssertionError("path-capable store must not buffer write_from_path")
 
 

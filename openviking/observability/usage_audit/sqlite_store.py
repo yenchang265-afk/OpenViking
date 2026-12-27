@@ -337,19 +337,20 @@ class SQLiteUsageAuditStore:
         if self._audit_retention_per_account <= 0:
             return
         for account_id in accounts:
-            conn.execute(
+            row = conn.execute(
                 """
-                DELETE FROM request_audit
+                SELECT id FROM request_audit
                 WHERE account_id = ?
-                  AND id NOT IN (
-                    SELECT id FROM request_audit
-                    WHERE account_id = ?
-                    ORDER BY id DESC
-                    LIMIT ?
-                  )
+                ORDER BY id DESC
+                LIMIT 1 OFFSET ?
                 """,
-                (account_id, account_id, self._audit_retention_per_account),
-            )
+                (account_id, self._audit_retention_per_account),
+            ).fetchone()
+            if row is not None:
+                conn.execute(
+                    "DELETE FROM request_audit WHERE account_id = ? AND id <= ?",
+                    (account_id, row["id"]),
+                )
 
     def _trim_usage_rows(self, conn, max_dates_by_account: dict[str, str]) -> None:
         cutoff_by_account = self._cutoff_dates(

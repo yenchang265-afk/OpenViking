@@ -238,7 +238,7 @@ async def test_deleting_user_clears_their_mcp_tools(admin_client, admin_app):
 async def restricted_service():
     manager = manager_over_source(MemoryConfigSource())
     await manager.initialize()
-    await manager.patch_account("acme", {"mcp_tools": {"users": {"bob": ["health", "find"]}}})
+    await manager.patch_account("acme", {"mcp_tools": {"users": {"bob": ["read", "find"]}}})
     set_service(SimpleNamespace(runtime_config_manager=manager))
     return manager
 
@@ -254,7 +254,7 @@ async def test_mcp_lists_only_allowed_tools(restricted_service):
         names = {tool.name for tool in await mcp_endpoint.mcp.list_tools()}
     finally:
         mcp_endpoint._mcp_ctx.reset(token)
-    assert names == {"health", "find"}
+    assert names == {"read", "find"}
 
 
 async def test_mcp_lists_all_tools_for_unrestricted_user(restricted_service):
@@ -286,10 +286,10 @@ async def test_mcp_rejects_call_to_disallowed_tool(restricted_service, monkeypat
     try:
         with pytest.raises(ToolError, match="not available"):
             await mcp_endpoint.mcp.call_tool("write", {"uri": "viking://x", "content": "y"})
-        await mcp_endpoint.mcp.call_tool("health", {})
+        await mcp_endpoint.mcp.call_tool("read", {})
     finally:
         mcp_endpoint._mcp_ctx.reset(token)
-    assert calls == ["health"]
+    assert calls == ["read"]
 
 
 async def test_mcp_empty_allowlist_blocks_every_tool(restricted_service):

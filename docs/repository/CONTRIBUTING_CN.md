@@ -79,6 +79,8 @@ OpenViking 重視聚焦且經過充分理解的改動。無論是否使用 AI �
 | Integration | VikingBot 與 Agent 編譯 | `bot`、`ov compile` | `@yeshion23333`、`@fujiajie666` |
 | Client | SDK、CLI 與 LangChain | `sdk`、`crates/ov_cli`、`integrations/frameworks/langchain` | `@zhoujh01`、`@t0saki`、`@ehz0ah` |
 | Product | Web Studio | `web-studio` | `@yufeng201`、`@ZaynJarvis` |
+| Product | OpenViking SuperAgent | `superagent` | `@krsish`、`@ZaynJarvis`、`@t0saki` |
+| Product | OpenViking SuperAgent Console | `superagent/packages/console` | `@yufeng201` |
 | Project | 文件、CI 與 Plugin 釋出 | `docs`、`.github/workflows` | `@yufeng201`、`@ZaynJarvis` |
 
 跨模組改動或 Owner 不明確時，請先確認主要影響域，再 @ `@qin-ctx`、`@ZaynJarvis` 或 `@zhoujh01`。
@@ -125,7 +127,7 @@ uv run openviking-server init
 uv run openviking-server doctor
 ```
 
-配置說明和 Provider 示例見[配置指南](https://docs.openviking.ai/zh/guides/01-configuration)。
+配置說明和 Provider 示例見[配置指南](https://docs.openviking.ai/zh/reference/config/server)。
 
 修改 RAGFS Rust Binding、內建 Rust CLI 或 C++ 擴充後，需要重新構建原生元件：
 

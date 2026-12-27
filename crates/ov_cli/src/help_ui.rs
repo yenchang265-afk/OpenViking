@@ -582,10 +582,16 @@ const COMMAND_HELP_SPECS: &[CommandHelpSpec] = &[
     CommandHelpSpec {
         path: &["grep"],
         purpose: "Search resource content with a text pattern.",
-        examples: &[HelpItem {
-            label: "ov grep \"TODO\" -u viking://projects/acme -i",
-            description: "Find case-insensitive matches in a subtree.",
-        }],
+        examples: &[
+            HelpItem {
+                label: "ov grep \"TODO\" -u viking://projects/acme -i",
+                description: "Find case-insensitive matches in a subtree.",
+            },
+            HelpItem {
+                label: "ov grep \"TODO\" -u viking://resources -l",
+                description: "List unique matching file URIs.",
+            },
+        ],
         next_steps: &[HelpItem {
             label: "ov read <uri>",
             description: "Open a matching resource.",
@@ -887,21 +893,27 @@ const COMMAND_HELP_SPECS: &[CommandHelpSpec] = &[
     },
     CommandHelpSpec {
         path: &["backup"],
-        purpose: "Back up data or account metadata in a restore-only .ovpack.",
+        purpose: "Back up public scopes as OVPack, or all accounts with --full (ROOT only; stop writers first).",
         examples: &[
             HelpItem {
                 label: "ov backup ./openviking-backup.ovpack --include-vectors",
                 description: "Create a backup with vectors when compatible.",
             },
             HelpItem {
-                label: "ov backup ./account.ovpack --type account",
-                description: "Back up users, groups, memberships, and frozen settings without API keys.",
+                label: "ov backup --full --sudo --max-part-size 256MB",
+                description: "Submit a full backup and return its task ID.",
             },
         ],
-        next_steps: &[HelpItem {
-            label: "ov restore ./openviking-backup.ovpack",
-            description: "Restore this backup later.",
-        }],
+        next_steps: &[
+            HelpItem {
+                label: "ov task status <task-id> --sudo",
+                description: "Check the full backup task status.",
+            },
+            HelpItem {
+                label: "ov restore ./openviking-backup.ovpack",
+                description: "Restore an ordinary OVPack backup.",
+            },
+        ],
     },
     CommandHelpSpec {
         path: &["import"],
@@ -923,11 +935,17 @@ const COMMAND_HELP_SPECS: &[CommandHelpSpec] = &[
     },
     CommandHelpSpec {
         path: &["restore"],
-        purpose: "Restore a backup .ovpack, inferring its type unless --type is supplied.",
-        examples: &[HelpItem {
-            label: "ov restore ./openviking-backup.ovpack --on-conflict fail",
-            description: "Restore only if there are no conflicts.",
-        }],
+        purpose: "Restore public scopes, or all saved accounts with --full (ROOT only; stop writers first).",
+        examples: &[
+            HelpItem {
+                label: "ov restore ./openviking-backup.ovpack --on-conflict fail",
+                description: "Restore only if there are no conflicts.",
+            },
+            HelpItem {
+                label: "ov restore ./full-dump.ovpack --full --sudo",
+                description: "Keep writers stopped through success or retry; failures can partially apply.",
+            },
+        ],
         next_steps: &[
             HelpItem {
                 label: "ov status",
@@ -971,19 +989,31 @@ const COMMAND_HELP_SPECS: &[CommandHelpSpec] = &[
     },
     CommandHelpSpec {
         path: &["compile"],
-        purpose: "Use a VikingBot Skill to transform materials into reports, JSON, Wiki pages or other Skill-defined files, or `ov compile memory` to consolidate existing memories in place.",
+        purpose: "Compile materials with a VikingBot Skill, manage configurations and schedules, inspect runs, consolidate memories in place, or compile rules.",
         examples: &[
             HelpItem {
                 label: "ov compile create --compile-name weekly-wiki --from viking://resources/weekly --to viking://resources/wiki --skill viking://agent/skills/monthly_wiki",
                 description: "Save the inputs for the weekly Wiki.",
             },
             HelpItem {
-                label: "ov compile --compile-name weekly-wiki",
-                description: "Run the saved Wiki configuration.",
+                label: "ov compile --compile-name weekly-wiki --idempotency-key weekly-wiki:2026-12-15",
+                description: "Reuse this key only when retrying the same run.",
+            },
+            HelpItem {
+                label: "ov compile update weekly-wiki --auto-update false",
+                description: "Pause scheduled runs and keep the schedule.",
+            },
+            HelpItem {
+                label: "ov compile runs list weekly-wiki --limit 5",
+                description: "Show the five most recent runs.",
             },
             HelpItem {
                 label: "ov compile memory",
                 description: "Consolidate memories in place under viking://~/memories; takes no --from.",
+            },
+            HelpItem {
+                label: "ov compile rules --from viking://resources/standards",
+                description: "Compile rules into viking://~/memories/rules using --from, --instruction, or both.",
             },
         ],
         next_steps: &[
@@ -1057,11 +1087,43 @@ const COMMAND_HELP_SPECS: &[CommandHelpSpec] = &[
                 label: "ov task cancel <task-id>",
                 description: "Cancel one task, including a cmp_ Compile task.",
             },
+            HelpItem {
+                label: "ov task emit --task-type directory_expire --args '{\"older_than\":\"1d\"}'",
+                description: "Emit a single-run directory cleanup task.",
+            },
         ],
         next_steps: &[HelpItem {
             label: "ov wait",
             description: "Wait for queued work.",
         }],
+    },
+    CommandHelpSpec {
+        path: &["task", "emit"],
+        purpose: "Emit a durable background task with task-specific arguments in --args.",
+        examples: &[
+            HelpItem {
+                label: "ov task emit --task-type directory_expire --args '{\"older_than\":\"1d\"}'",
+                description: "Delete expired caller-owned data across all targets.",
+            },
+            HelpItem {
+                label: "ov task emit --task-type directory_expire --args 'target:sessions,older_than:7d'",
+                description: "Clean only caller-owned sessions older than seven days.",
+            },
+            HelpItem {
+                label: "ov task emit --task-type directory_expire --args 'scope:account,older_than:30d'",
+                description: "ADMIN only: clean expired data for active non-GLOBAL users in the account.",
+            },
+        ],
+        next_steps: &[
+            HelpItem {
+                label: "ov task status <task-id>",
+                description: "Inspect the emitted task.",
+            },
+            HelpItem {
+                label: "ov task emit --help",
+                description: "Show generic emit options.",
+            },
+        ],
     },
     CommandHelpSpec {
         path: &["task", "watch"],
@@ -1782,7 +1844,7 @@ fn global_options_for(spec: &CommandHelpSpec) -> Vec<RenderedHelpItem> {
     );
     let include_sudo = matches!(
         spec.path,
-        ["admin"] | ["system"] | ["system", "backend"] | ["reindex"]
+        ["admin"] | ["system"] | ["system", "backend"] | ["reindex"] | ["backup"] | ["restore"]
     );
 
     let mut root = Cli::command();
@@ -1950,6 +2012,7 @@ fn localized_option_section_title(title: &str, language: Language) -> &str {
     match title {
         "Common options" => copy(language, "Common options", "常用選項"),
         "Advanced options" => copy(language, "Advanced options", "進階選項"),
+        "Output options" => copy(language, "Output options", "輸出選項"),
         "Options" => copy(language, "Options", "選項"),
         _ => title,
     }
@@ -2035,6 +2098,9 @@ fn localized_command_purpose(spec: &CommandHelpSpec, language: Language) -> &str
         return spec.purpose;
     }
     match spec.path {
+        ["compile"] => {
+            "用 VikingBot 技能編譯資料，管理編譯配置與排程，檢視執行歷史，原地整理記憶或編譯規則。"
+        }
         ["config"] => "新增、編輯、刪除、顯示、驗證或切換 Business Context Platform CLI 配置。",
         ["config", "show"] => "顯示當前 CLI 配置，並隱藏敏感資訊。",
         ["config", "validate"] => "解析當前配置，並探測 Business Context Platform 伺服器。",
@@ -2070,6 +2136,12 @@ fn localized_help_item_description<'a>(
         return description;
     }
     match label {
+        "ov compile update weekly-wiki --auto-update false" => "暫停自動更新並保留排程計劃。",
+        "ov compile runs list weekly-wiki --limit 5" => "檢視最近五次執行。",
+        "ov compile rules --from viking://resources/standards" => "編譯當前使用者的規則。",
+        "ov compile --compile-name weekly-wiki --idempotency-key weekly-wiki:2026-12-15" => {
+            "僅在重試同一次編譯時複用相同的冪等鍵。"
+        }
         "ov config" => "開啟互動式配置管理。",
         "ov config validate" => "驗證當前配置。",
         "show" => "顯示當前配置，並隱藏敏感資訊。",
@@ -2342,7 +2414,7 @@ fn localized_global_option_description<'a>(
         "compact" => "緊湊輸出",
         "account" => "覆蓋帳戶",
         "user" => "覆蓋使用者",
-        "sudo" => "admin、system、reindex、task status/list 使用 root API Key",
+        "sudo" => "管理、全量備份恢復和任務查詢命令使用 root API Key",
         _ => description,
     }
 }
@@ -2515,8 +2587,8 @@ fn localized_command_description<'a>(
         "session" => "管理會話",
         "import" => "匯入 .ovpack",
         "export" => "匯出為 .ovpack",
-        "backup" => "建立僅恢復備份",
-        "restore" => "恢復備份",
+        "backup" => "備份公共範圍；--full 全量備份所有帳號（僅 ROOT，先停止寫入）",
+        "restore" => "恢復公共範圍；--full 全量恢復所有帳號（僅 ROOT，需先停止寫入）",
         "snapshot" => "管理工作區快照",
         "tui" => "開啟互動式瀏覽器",
         "chat" => "與 VikingBot 對話",
@@ -2865,7 +2937,7 @@ mod tests {
         assert!(rendered.contains("ov tui"));
         assert!(rendered.contains("-c, --compact <true|false>"));
         assert!(
-            rendered.contains("Use root API key for admin, system, reindex, and task status/list")
+            rendered.contains("Use root API key for admin, system, reindex, full-dump")
         );
     }
 
@@ -3258,6 +3330,22 @@ mod tests {
         assert!(task.contains("status <task-id>"));
         assert!(task.contains("cancel <task-id>"));
         assert!(task.contains("list"));
+        assert!(task.contains("emit"));
+
+        let emit = strip_ansi(
+            &render_command_help_request(&os_args(&["ov", "task", "emit", "--help"]))
+                .expect("task emit help should render"),
+        );
+        assert!(emit.contains("--task-type"));
+        assert!(emit.contains("--args"));
+        assert!(emit.contains("scope:account"));
+        assert!(!emit.contains("Subcommands"));
+        assert!(
+            !emit
+                .lines()
+                .any(|line| line.trim_start().starts_with("help ")),
+            "curated help must not advertise an unsupported plain-help command"
+        );
     }
 
     #[test]

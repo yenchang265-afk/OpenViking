@@ -6,18 +6,20 @@ Same API, limits and validation as :class:`~openviking.server.upload_sessions.Up
 but every piece of state lives under the shared upload root, so any replica can take any
 request of a session and the store keeps nothing in process memory::
 
-    viking://upload/<YYYYMMDDHH>/<hex>/session.json      owner, kind, name, files, part size
-    viking://upload/<YYYYMMDDHH>/<hex>/parts/<file>/<n>  received parts
-    viking://upload/<YYYYMMDDHH>/<hex>/meta              shared-upload meta, written on complete
+    <user temp root>/<YYYY>/<MM>/<DD>/up-<hex>/session.json      owner, kind, name, files, part size
+    <user temp root>/<YYYY>/<MM>/<DD>/up-<hex>/parts/<file>/<n>  received parts
+    <user temp root>/<YYYY>/<MM>/<DD>/up-<hex>/meta              shared-upload meta, written on complete
 
-The upload id is the bucketed shared-upload id (``<YYYYMMDDHH>-<hex>``), and completing the
+The user temp root is the user's temporary bucket (``BUCKET_TEMP_ROOT/<user>``), the same
+directory single-request shared uploads use. The upload id is the day-bucketed shared-upload
+id (``<YYYYMMDD>-<hex>``), and completing the
 session returns ``shared_<upload id>``: the same temp_file_id family as a single-request
 shared upload, so ``add_resource`` and the other consumers resolve it through the shared
 path. Completing only checks that every part is present and writes the meta; the parts are
 joined once, when the upload is consumed (see
 :func:`openviking.resource.shared_source.download_session_upload`), so completing a large
-upload does not move its bytes inside one request. Hour buckets, sessions included, are
-removed by the shared-upload TTL cleanup.
+upload does not move its bytes inside one request. Day buckets, sessions included, are
+removed by the temporary-bucket ``directory_expire`` task.
 """
 
 from __future__ import annotations
@@ -43,7 +45,6 @@ from openviking.server.upload_sessions import (
 from openviking.storage.viking_fs import LS_ALL_NODES, get_viking_fs
 from openviking_cli.exceptions import InvalidArgumentError, NotFoundError, PermissionDeniedError
 
-_ROOT = "viking://upload"
 _MANIFEST = "session.json"
 _KINDS = ("file", "directory")
 
@@ -57,7 +58,7 @@ def _split_upload_id(upload_id: Any) -> Tuple[str, str] | None:
 
 
 def is_shared_session_upload_id(upload_id: Any) -> bool:
-    """Whether ``upload_id`` names a shared-storage session (``<YYYYMMDDHH>-<hex>``)."""
+    """Whether ``upload_id`` names a shared-storage session (``<YYYYMMDD>-<hex>``)."""
     return _split_upload_id(upload_id) is not None
 
 
@@ -74,12 +75,12 @@ class SharedUploadSessionStore:
         return RequestContext(user=ctx.user, role=Role.ROOT)
 
     @staticmethod
-    def _root_uri(upload_id: str) -> str:
-        split = _split_upload_id(upload_id)
-        if split is None:
+    def _root_uri(upload_id: str, ctx: RequestContext) -> str:
+        from openviking.server.temp_upload_store import _shared_upload_dir_uri
+
+        if _split_upload_id(upload_id) is None:
             raise NotFoundError(str(upload_id), "upload")
-        bucket, leaf = split
-        return f"{_ROOT}/{bucket}/{leaf}"
+        return _shared_upload_dir_uri(ctx.user.user_id, upload_id)
 
     # -- lifecycle -------------------------------------------------------------
 
@@ -113,8 +114,8 @@ class SharedUploadSessionStore:
             "completed": False,
         }
         await self._write_manifest(upload_id, meta, ctx)
-        # Expired hour buckets, abandoned sessions included, go with the shared cleanup.
-        TempUploadStore.build(self.server_config)._schedule_shared_cleanup(ctx)
+        # Expired day buckets, abandoned sessions included, go with the temp-bucket cleanup.
+        await TempUploadStore.build(self.server_config)._maybe_trigger_temp_cleanup(ctx)
         return {
             "upload_id": upload_id,
             "part_size_bytes": meta["part_size"],
@@ -161,7 +162,7 @@ class SharedUploadSessionStore:
             # Each (file, part) has its own object and a re-sent part carries the same
             # bytes, so concurrent writes from different replicas cannot interleave.
             await get_viking_fs().write_file_from_path(
-                self._part_uri(upload_id, file_index, part_number),
+                self._part_uri(upload_id, file_index, part_number, ctx),
                 tmp,
                 ctx=self._internal_ctx(ctx),
                 auto_pathlock=False,
@@ -215,7 +216,7 @@ class SharedUploadSessionStore:
             meta = {**meta, "completed": True}
             await self._write_manifest(upload_id, meta, ctx)
 
-        root = self._root_uri(upload_id)
+        root = self._root_uri(upload_id, ctx)
         await get_viking_fs().write_file(
             f"{root}/meta",
             json.dumps(
@@ -242,7 +243,7 @@ class SharedUploadSessionStore:
     async def abort(self, upload_id: str, ctx: RequestContext) -> None:
         await self._load(upload_id, ctx)
         await get_viking_fs().remove_files(
-            self._root_uri(upload_id),
+            self._root_uri(upload_id, ctx),
             recursive=True,
             ctx=self._internal_ctx(ctx),
             auto_pathlock=False,
@@ -250,21 +251,23 @@ class SharedUploadSessionStore:
 
     # -- internals -------------------------------------------------------------
 
-    def _part_uri(self, upload_id: str, file_index: int, part_number: int) -> str:
-        return f"{self._root_uri(upload_id)}/parts/{file_index}/{part_number:06d}"
+    def _part_uri(
+        self, upload_id: str, file_index: int, part_number: int, ctx: RequestContext
+    ) -> str:
+        return f"{self._root_uri(upload_id, ctx)}/parts/{file_index}/{part_number:06d}"
 
     async def _write_manifest(
         self, upload_id: str, meta: Dict[str, Any], ctx: RequestContext
     ) -> None:
         await get_viking_fs().write_file(
-            f"{self._root_uri(upload_id)}/{_MANIFEST}",
+            f"{self._root_uri(upload_id, ctx)}/{_MANIFEST}",
             json.dumps(meta, ensure_ascii=False),
             ctx=self._internal_ctx(ctx),
             auto_pathlock=False,
         )
 
     async def _load(self, upload_id: str, ctx: RequestContext) -> Dict[str, Any]:
-        uri = f"{self._root_uri(upload_id)}/{_MANIFEST}"
+        uri = f"{self._root_uri(upload_id, ctx)}/{_MANIFEST}"
         try:
             meta = json.loads(await get_viking_fs().read_file(uri, ctx=self._internal_ctx(ctx)))
         except Exception as exc:
@@ -281,7 +284,7 @@ class SharedUploadSessionStore:
         """Part number -> stored size for one file; empty when nothing was received."""
         try:
             entries = await get_viking_fs().ls(
-                f"{self._root_uri(upload_id)}/parts/{file_index}",
+                f"{self._root_uri(upload_id, ctx)}/parts/{file_index}",
                 show_all_hidden=True,
                 node_limit=LS_ALL_NODES,
                 ctx=self._internal_ctx(ctx),

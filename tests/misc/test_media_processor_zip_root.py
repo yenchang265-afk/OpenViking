@@ -38,12 +38,12 @@ class _FakeVikingFS:
         self.files[uri] = data
         return uri
 
-    async def write_file(self, uri: str, content: Any) -> None:
+    async def write_file(self, uri: str, content: Any, **_kwargs) -> None:
         if isinstance(content, str):
             content = content.encode("utf-8")
         self.files[uri] = content
 
-    async def write_file_bytes(self, uri: str, content: bytes) -> None:
+    async def write_file_bytes(self, uri: str, content: bytes, **_kwargs) -> None:
         self.files[uri] = content
 
     async def read(self, uri: str, offset: int = 0, size: int = -1) -> bytes:

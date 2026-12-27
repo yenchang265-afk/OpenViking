@@ -14,7 +14,13 @@ SYSTEM = f"{ACCOUNT}/system"
 BUILTIN = f"{SYSTEM}/memory/memory_templates/builtin"
 SKILLS = f"{SYSTEM}/compile/example-skills"
 DAILY = f"{SKILLS}/daily-report/SKILL.md"
-SKILL_NAMES = ["daily-report", "knowledge-distillation", "llm-wiki", "ov-session-report"]
+SKILL_NAMES = [
+    "codebase-wiki-builder",
+    "daily-report",
+    "knowledge-distillation",
+    "llm-wiki",
+    "ov-session-report",
+]
 
 
 def _package(rel: str) -> bytes:
@@ -35,7 +41,7 @@ def _fs(extra: dict[str, bytes] | None = None, *, initialized: bool = True):
 def test_package_has_the_expected_assets():
     rels = {"/".join(rel) for rel in packaged_files()}
 
-    assert len(rels) == 17
+    assert len(rels) == 35
     assert "system/compile/example-skills/daily-report/SKILL.md" in rels
     assert "system/memory/memory_templates/builtin/experimental_memory/profile.yaml" in rels
     assert "system/semantic/templates/builtin/directory_overview.md.j2" in rels
@@ -104,7 +110,7 @@ async def test_tree_of_system_lists_every_packaged_entry_in_dfs_order():
     assert {f"compile/example-skills/{n}/SKILL.md" for n in SKILL_NAMES} <= set(rels)
     assert rels.index("compile") < rels.index("compile/example-skills")
     assert rels.index("compile/example-skills/daily-report/SKILL.md") < rels.index("memory")
-    assert len([r for r in rels if r.endswith((".md", ".yaml"))]) == 16
+    assert len([r for r in rels if r.endswith((".md", ".yaml"))]) == 31
 
 
 async def test_glob_finds_packaged_and_stored_files_in_order():
@@ -117,8 +123,8 @@ async def test_glob_finds_packaged_and_stored_files_in_order():
         "compile/example-skills/zz-mine/SKILL.md",
     ]
     assert page["entries"][0] == {
-        "path": DAILY,
-        "rel_path": "compile/example-skills/daily-report/SKILL.md",
+        "path": f"{SKILLS}/codebase-wiki-builder/SKILL.md",
+        "rel_path": "compile/example-skills/codebase-wiki-builder/SKILL.md",
         "name": "SKILL.md",
         "is_dir": False,
     }
@@ -220,7 +226,7 @@ async def test_grep_finds_packaged_and_stored_matches():
     daily = next(m for m in result["matches"] if m["file"] == "daily-report/SKILL.md")
     assert daily["line"] == 2
     assert daily["after_context"][0]["content"].startswith("description: ")
-    assert result["count"] == 5
+    assert result["count"] == 6
 
 
 async def test_grep_honours_limit_exclude_and_stored_copies():
@@ -279,9 +285,12 @@ async def test_prune_removes_stored_package_copies_and_keeps_reads_unchanged():
 
     report = await prune_packaged_assets(fs, SYSTEM)
 
-    assert len(report.removed_files) == 16
+    assert len(report.removed_files) == 34
     assert report.kept_files == (f"{SKILLS}/llm-wiki/SKILL.md",)
+    wiki_builder = f"{SKILLS}/codebase-wiki-builder"
     assert set(report.removed_dirs) == {
+        wiki_builder,
+        *(f"{wiki_builder}/{name}" for name in ("assets", "references", "scripts")),
         f"{SKILLS}/daily-report",
         f"{SKILLS}/knowledge-distillation",
         f"{SKILLS}/ov-session-report",
@@ -299,7 +308,7 @@ async def test_prune_of_packaged_assets_dry_run_removes_nothing():
 
     report = await prune_packaged_assets(fs, SYSTEM, dry_run=True)
 
-    assert len(report.removed_files) == 17 and len(report.removed_dirs) == 5
+    assert len(report.removed_files) == 35 and len(report.removed_dirs) == 9
     assert fs._client.files == before
 
 
@@ -308,4 +317,4 @@ async def test_prune_of_packaged_assets_needs_an_initialized_account():
 
     report = await prune_packaged_assets(fs, SYSTEM)
 
-    assert report.removed_files == () and len(fs._client.files) == 19
+    assert report.removed_files == () and len(fs._client.files) == 37

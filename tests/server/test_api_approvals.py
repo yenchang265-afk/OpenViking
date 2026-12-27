@@ -5,7 +5,7 @@
 import pytest
 
 from openviking.approval.wiring import approval_service_for
-from openviking.server.auth import get_request_context
+from openviking.server.auth import get_request_context, get_upload_request_context
 from openviking.server.identity import RequestContext, Role
 from openviking_cli.session.user_id import UserIdentifier
 
@@ -19,7 +19,9 @@ def _ctx(user: str, role: str, account: str = ACCOUNT) -> RequestContext:
 @pytest.fixture
 def act_as(app):
     current = {"ctx": _ctx("alice", Role.USER)}
+    # Local uploads are bound to their uploader, so both dependencies act as one user.
     app.dependency_overrides[get_request_context] = lambda: current["ctx"]
+    app.dependency_overrides[get_upload_request_context] = lambda: current["ctx"]
 
     def switch(user: str, role: str, account: str = ACCOUNT) -> RequestContext:
         current["ctx"] = _ctx(user, role, account)
@@ -27,6 +29,7 @@ def act_as(app):
 
     yield switch
     app.dependency_overrides.pop(get_request_context, None)
+    app.dependency_overrides.pop(get_upload_request_context, None)
 
 
 async def _enable(service, **settings):

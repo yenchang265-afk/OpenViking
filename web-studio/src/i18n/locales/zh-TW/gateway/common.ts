@@ -1,13 +1,11 @@
 const common = {
-  title: 'OpenViking 閘道器',
+  title: 'OpenViking 上下文 API',
+  renameNote:
+    '原名 OpenViking 閘道器。只是改名：閘道器金鑰、`openviking-gateway` 命令和 `gateway` 配置都不變。',
   description:
     '讓任何使用 API Key 的模型客戶端都能用上 OpenViking 記憶。把客戶端指向閘道器後，閘道器會為每條新訊息補充相關記憶，並把對話儲存回 OpenViking。',
-  beta: {
-    label: 'Beta',
-    hint: '測試版：OpenViking 閘道器仍在完善，後續版本可能調整設定和介面。',
-  },
   tabs: {
-    label: 'OpenViking 閘道器分割槽',
+    label: 'OpenViking 上下文 API 分割槽',
     overview: '概覽',
     upstreams: '上游',
     profiles: '上下文配置',
@@ -100,7 +98,7 @@ const common = {
     notEnabled: {
       title: '這臺 OpenViking 沒有開啟閘道器',
       description:
-        '執行 openviking-server init 並選擇 Update gateway；也可以在 ov.conf 中加入下面的配置，然後重啟 OpenViking。',
+        '執行 openviking-server init 並選擇 Update Context API；也可以在 ov.conf 中加入下面的配置，然後重啟 OpenViking。',
     },
     contact: '請聯絡部署 OpenViking 的人開啟閘道器。',
     trusted: {
@@ -114,7 +112,7 @@ const common = {
         '確認 OpenViking 正在執行，並檢查閘道器的 openviking_url（gateway.conf 或 OPENVIKING_GATEWAY_OPENVIKING_URL）是否指向它，然後重試。',
     },
     failed: {
-      title: '無法載入 OpenViking 閘道器',
+      title: '無法載入 OpenViking 上下文 API',
     },
     fixLabel: '需要修改的配置',
     terminal: '終端',
@@ -219,8 +217,6 @@ const common = {
     headerValue: '請填寫“{{name}}”的取值',
     aliasTarget: '請填寫“{{name}}”對應的上游模型',
     contextWindow: '“{{name}}”的上下文視窗至少為 {{min}} Token',
-    protocolUnsupported:
-      '$t(enums.vendor.{{vendor}}) 不提供 $t(enums.protocol.{{protocol}}) 介面。請換一種協議，或者把服務商改成“$t(enums.vendor.generic)”。',
   },
   units: {
     bytes: '位元組',

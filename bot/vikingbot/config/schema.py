@@ -872,6 +872,7 @@ class SandboxConfig(BaseModel):
 
     backend: SandboxBackend = SandboxBackend.DIRECT
     mode: SandboxMode = SandboxMode.SHARED
+    allow_compile_exec: bool = False
     backends: SandboxBackendsConfig = Field(default_factory=SandboxBackendsConfig)
     restrict_workspaces: dict[str, str] = Field(default_factory=dict)
 

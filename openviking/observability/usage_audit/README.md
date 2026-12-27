@@ -189,7 +189,7 @@ fence 不隨投影保留策略或帳號資料刪除而清理，以防止舊佇�
 `total`，`search` 的 context 模式使用 `entries` 長度。失敗請求只增加請求數。
 該值隨 `http.request` 寫入，不累加內部 `retrieval.completed` 的結果數；一次 HTTP 請求
 可能觸發多個內部檢索並去重、截斷，因此不能直接與程序啟動以來的 retrieval observer
-計數對齊。現有統計範圍仍為上表兩個端點，不包含 MCP 或已棄用的 `/recall`。
+計數對齊。現有統計範圍仍為上表兩個端點，不包含 MCP。
 
 結果總數不是零結果請求數，僅憑 `request_count` 和 `result_count` 無法還原零結果率。
 修復前已有桶中的結果數仍為歷史零值，不會回填。

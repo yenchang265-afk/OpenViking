@@ -33,7 +33,7 @@
    ```
 
    如果跳過了提示或選了第 3 項，開啟 `/hooks`，檢查 OpenViking 的命令，再信任並開啟需要使用的 hooks。在 `/plugins` 中確認 `openviking-memory` 已啟用。新增或變更的 hooks 需要重新檢查。
-2. 確認 OpenViking MCP 工具可用，讓 Codex 呼叫 `health` 和 `list`。這一步驗證工具連線；自動召回還需開啟 `UserPromptSubmit`，對話採集需開啟 `Stop`。
+2. 確認 OpenViking MCP 工具可用，讓 Codex 呼叫只讀工具 `list`。這一步驗證工具連線；自動召回還需開啟 `UserPromptSubmit`，對話採集需開啟 `Stop`。
 3. 在已有記憶的工作目錄中詢問之前儲存的資訊，檢查 hook 輸出或除錯日誌。召回內容類似：
 
    ```text

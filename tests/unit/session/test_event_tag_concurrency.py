@@ -53,7 +53,7 @@ class _MetaVikingFS:
             raise FileNotFoundError(uri)
         return self.files[uri]
 
-    async def write_file(self, uri, content, ctx=None, lease_ref=None):
+    async def write_file(self, uri, content, ctx=None, lease_ref=None, **_kwargs):
         del ctx
         self.files[uri] = content
         self.writes.append((uri, content, lease_ref))

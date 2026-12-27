@@ -33,6 +33,7 @@ benchmark/locomo/
 ## VikingBot 評測流程
 
 ### 前置配置說明
+- 在執行評測的 Python 環境中，從倉庫根目錄執行 `python -m pip install -e ".[bot]"`。指令碼會直接匯入 VikingBot，檢查它是否支援臨時會話。若版本過舊，指令碼會在覆蓋結果前退出，顯示已載入的模組路徑和安裝命令。
 - VikingBot 評測使用 OpenViking API key 認證。首次執行一鍵指令碼時，preflight 會互動式選擇 `ov.conf` 配置檔案並初始化 API key，初始化成功後自動同步配置到 `ov.conf`。
 - API key 優先讀取 `bot.ov_server.api_key`（`ov.conf`），其次 `ovcli.conf.api_key`；preflight 校驗通過後同步到 `bot.ov_server.api_key` 持久化。User key 繫結 account/user 身份，所有 sample 共用同一 user（不再按 sample 建立獨立 user），仍以 `sample_id` 作為 `peer_id` 隔離記憶。
 - 首次執行若未配置 User key，preflight 會用 `server.root_api_key`（`ov.conf`）自動初始化 default User key（account=default, user=default）。
@@ -121,7 +122,14 @@ python run_eval.py <輸入資料> [選項]
 - `--output`: 輸出 CSV 檔案路徑，預設 `./result/locomo_qa_result.csv`
 - `--sample`: 指定樣本索引
 - `--count`: 執行的 QA 問題數量，預設全部
-- `--threads`: 併發執行緒數，預設 5
+- `--threads`: 同時執行的 VikingBot 程序數上限，預設 100。每個程序連續處理多道題，每題新建 Agent 和臨時會話，答完後清理本題的本地會話檔案。
+- `--skip-done`: 按樣本和題號跳過已有有效答案的題目。CSV 輸入保留 `question_index`，缺少題號時使用從 0 開始的行序號，續跑時請保持輸入順序不變。
+- `--retry-wrong`: 從已判分的 CSV 選出有效錯題，按樣本、題號和題幹核對，避免多跑同名題。
+- `--update-mode`: 重答指定題目並替換原結果。失敗時保留該題的舊答案，重試時請按原篩選條件執行，省略 `--skip-done`。
+
+答題失敗或按 Ctrl+C 中斷時，指令碼保留已答題目，未完成的題目保留題號並留空答案。判分和統計指令碼遇到空答案會停止。用原來的輸入、篩選引數和 `--output` 路徑，加上 `--skip-done` 補跑，再執行判分。
+
+一鍵指令碼會按題儲存日誌。單獨執行 `run_eval.py` 時，可設定 `LOCOMO_VIKINGBOT_LOG_DIR` 指定逐題日誌目錄，預設沿用 VikingBot 的程序日誌。
 
 **示例：**
 ```bash

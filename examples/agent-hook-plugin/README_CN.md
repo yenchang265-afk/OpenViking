@@ -1,6 +1,6 @@
 # OpenViking 上下文：Hook 宿主外掛
 
-本目錄是所有執行 hook 指令碼的宿主共用的 OpenViking 上下文外掛：Claude Code、Codex、Cursor、TRAE / TRAE CN、Antigravity、ZCode、Kimi Code、CodeBuddy Code、Qoder CLI 和 GitHub Copilot。每個宿主都執行 `lib/flow/` 裡的同一套流程：每次 prompt 召回，會話開始注入畫像和 skill 清單，回合結束捕獲，壓縮時和會話結束時 commit，服務端沒接收的寫入進入離線佇列。宿主只提供一個小模組，描述自己的事件、payload 和輸出格式。共享行為與配置見[能力參考](../../docs/zh/agent-integrations/16-capability-reference.md)。
+本目錄是所有執行 hook 指令碼的宿主共用的 OpenViking 上下文外掛：Claude Code、Codex、Cursor、TRAE / TRAE CN、Antigravity、ZCode、Kimi Code、CodeBuddy Code、Qoder CLI、GitHub Copilot 和 MiniMax Code。每個宿主都執行 `lib/flow/` 裡的同一套流程：每次 prompt 召回，會話開始注入畫像和 skill 清單，回合結束捕獲，壓縮時和會話結束時 commit，服務端沒接收的寫入進入離線佇列。宿主只提供一個小模組，描述自己的事件、payload 和輸出格式。共享行為與配置見[能力參考](../../docs/zh/agent-integrations/16-capability-reference.md)。
 
 ```bash
 curl -fsSL https://openviking.ai/install | bash
@@ -12,7 +12,7 @@ Windows 上（Beta）在 PowerShell 中執行：
 irm https://openviking.ai/install.ps1 | iex
 ```
 
-安裝指令碼會詢問要安裝哪些宿主以及 OpenViking 連線資訊。要從倉庫 checkout 安裝，在倉庫根目錄執行 `bash examples/memory-plugin-shared/install.sh --harness <cursor|trae|trae-cn|zcode|kimicode|codebuddy|qoder|copilot|antigravity>`；Windows 上執行 `node examples\memory-plugin-shared\installer\install.mjs`，選項相同。
+安裝指令碼會詢問要安裝哪些宿主以及 OpenViking 連線資訊。要從倉庫 checkout 安裝，在倉庫根目錄執行 `bash examples/memory-plugin-shared/install.sh --harness <cursor|trae|trae-cn|zcode|kimicode|codebuddy|qoder|copilot|antigravity|mcode>`；Windows 上執行 `node examples\memory-plugin-shared\installer\install.mjs`，選項相同。
 
 ## 目錄結構
 
@@ -46,6 +46,7 @@ agent-hook-plugin/
 | CodeBuddy Code | [20-codebuddy.md](../../docs/zh/agent-integrations/20-codebuddy.md) |
 | Qoder CLI | [21-qoder.md](../../docs/zh/agent-integrations/21-qoder.md) |
 | GitHub Copilot | [22-copilot.md](../../docs/zh/agent-integrations/22-copilot.md) |
+| MiniMax Code | [mcode.md](../../docs/zh/agents/mcode.md) |
 | ZCode、Kimi Code、Antigravity | [08-community-plugins.md](../../docs/zh/agent-integrations/08-community-plugins.md) |
 
 各宿主的事件列在能力參考中；如何接入新宿主見 [18-plugin-development.md](../../docs/zh/agent-integrations/18-plugin-development.md)。
@@ -56,7 +57,7 @@ agent-hook-plugin/
 node ~/.openviking/agent-integrations/<client>/scripts/ov-memory-doctor.mjs --offline
 ```
 
-`<client>` 為 `cursor`、`trae`、`trae-cn`、`zcode`、`copilot` 或 `antigravity`。Kimi Code、CodeBuddy Code 和 Qoder CLI 執行已安裝外掛裡的副本：
+`<client>` 為 `cursor`、`trae`、`trae-cn`、`zcode`、`copilot`、`mcode` 或 `antigravity`。Kimi Code、CodeBuddy Code 和 Qoder CLI 執行已安裝外掛裡的副本：
 
 ```bash
 node "${KIMI_CODE_HOME:-$HOME/.kimi-code}/plugins/managed/openviking-memory/agent-integrations/kimicode/scripts/ov-memory-doctor.mjs" --offline

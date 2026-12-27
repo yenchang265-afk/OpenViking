@@ -12,7 +12,9 @@ from pydantic import ValidationError
 from openviking.server import config as server_config_module
 from openviking.server import temp_upload_store
 from openviking.server.config import ServerConfig
+from openviking.server.identity import RequestContext, Role
 from openviking_cli.exceptions import InvalidArgumentError
+from openviking_cli.session.user_id import UserIdentifier
 
 MIB = 1024 * 1024
 
@@ -84,7 +86,8 @@ async def test_temp_upload_store_enforces_max_file_bytes(monkeypatch, tmp_path: 
         lambda: SimpleNamespace(storage=SimpleNamespace(get_upload_temp_dir=lambda: tmp_path)),
     )
     store = temp_upload_store.TempUploadStore(config)
+    ctx = RequestContext(user=UserIdentifier.the_default_user(), role=Role.USER)
 
-    assert await store.save_upload(_UploadFile(8 * MIB), "local", object())
+    assert await store.save_upload(_UploadFile(8 * MIB), "local", ctx)
     with pytest.raises(InvalidArgumentError, match="exceeds size limit"):
-        await store.save_upload(_UploadFile(8 * MIB + 1), "local", object())
+        await store.save_upload(_UploadFile(8 * MIB + 1), "local", ctx)

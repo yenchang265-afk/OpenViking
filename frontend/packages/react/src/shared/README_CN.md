@@ -27,26 +27,22 @@
 - `toast`：頂部居中的輕量提示，見 [Toast](#toast)。
 - `notification`：右上角通知棧，展示任務狀態與結果反饋，見 [Notification](#notification)。
 
-### `auth/`
-
-`components/auth/` 下六個表單共用的部分：帶標題、說明、錯誤提示、提交按鈕和協議確認的 `<form>` 外框（`form-frame.tsx`），帶可選密碼顯隱的輸入項（`fields.tsx`），協議連結與確認彈窗（`agreements.tsx`），管理取值與校驗的 `useForm`，提供本地化文案的 `useAuthLabels`，以及 `auth.css`。
-
 ### `dashboard/`
 
-`DashboardState`（載入中、出錯並帶重試按鈕、為空三種狀態塊），以及 `dashboard.css`，其中是 WikiDashboard 與 ExperienceDashboard 共用的狀態塊、頁籤欄和主體樣式。
+`DashboardState`（載入中、出錯並帶重試按鈕、為空三種狀態塊），以及 `dashboard.css`，其中是 FileBrowser 內建 Wiki 看板與 ExperienceDashboard 共用的狀態塊、頁籤欄和主體樣式。
 
 ### 語言
 
-- `locale.ts`：`Locale` 型別（`'en-US' | 'zh-CN'`）、`resolveLocale` 與 `mergeLabels`。顯式的 `labels` 項優先於語言的預設值，`undefined` 繼承預設值，空字串保留為顯式覆蓋。檔案裡沒有業務文案。
-- `locale-context.tsx`：`useLocale` 與 `LocaleProvider`，各公開入口共用的語言作用域。它與請求 Client 的 Context 分離，因此切換語言不影響請求和狀態。
+- `locale.ts`：`Locale` 型別（`'en-US' | 'zh-CN'`）、`mergeLabels`。顯式的 `labels` 項優先於語言的預設值，`undefined` 繼承預設值，空字串保留為顯式覆蓋。檔案裡沒有業務文案。
+- `locale-context.tsx` 的 `useLocale()` 訂閱元件庫的 i18next 例項，與請求上下文分離。
 
 ### Toast
 
 - API 與 Notification 一致，提供 `loading`、`info`、`success`、`warning`、`error`、`normal`、`remove` 和 `clear`；每個方法接收含 `content` 的配置並返回 `id`，同一 `id` 原位更新。Toast 只有正文，不提供 Notification 的 `title` 和 `btn`。
 - `loading` 複用內建 LoadingIcon，預設持續顯示；其他型別預設 3000 ms 自動關閉，顯式 `duration` 優先，`duration: 0` 停用自動關閉。懸停或焦點位於提示內時暫停計時，預設可手動關閉。
 - `onDismiss` 在手動關閉或自動關閉開始時呼叫，`onClose` 在退出動畫結束後呼叫；`remove` 與 `clear` 只觸發 `onClose`。解除安裝清理當前例項，不提供全域性 API。
-- 內建文案支援 `locale` 與逐項 `labels` 覆蓋，切換語言不清空提示；呼叫方提供的正文按原樣保留。Toast 和 Notification 共用內部 `notice` 的狀態、計時、圖示和浮層實現，各自維護例項與外觀。
-- [內部反饋演示](../../../../docs/docs/_demos/toast-feedback.tsx) 對比前端校驗提示與模擬介面錯誤，並演示 loading 更新結果；錯誤來源與文案規則見 [區塊約定](../modules/AGENTS.md#錯誤反饋)。
+- 內建文案跟隨應用語言，支援逐項 `labels` 覆蓋，切換語言不清空提示；呼叫方提供的正文按原樣保留。Toast 和 Notification 共用內部 `notice` 的狀態、計時、圖示和浮層實現，各自維護例項與外觀。
+- [內部反饋演示](../../../../docs/docs/_demos/toast-feedback.tsx) 對比前端校驗提示與模擬介面錯誤，並演示 loading 更新結果；錯誤來源與文案規則見 [區塊約定](../modules/README.md)。
 
 ### Notification
 

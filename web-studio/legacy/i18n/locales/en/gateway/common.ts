@@ -1,13 +1,11 @@
 const common = {
-  title: 'Business Context Platform Gateway',
+  title: 'Business Context Platform Context API',
+  renameNote:
+    'Formerly Business Context Platform Gateway. Only the name changed: gateway keys, the `openviking-gateway` command and the `gateway` config stay the same.',
   description:
     'Give any API-key model client Business Context Platform memory. Point the client at the gateway, and it adds relevant memory to each new message and saves conversations back to Business Context Platform.',
-  beta: {
-    label: 'Beta',
-    hint: 'Beta: Business Context Platform Gateway is still evolving; later releases may change its settings and APIs.',
-  },
   tabs: {
-    label: 'Business Context Platform Gateway sections',
+    label: 'Business Context Platform Context API sections',
     overview: 'Overview',
     upstreams: 'Upstreams',
     profiles: 'Profiles',
@@ -106,7 +104,7 @@ const common = {
     notEnabled: {
       title: 'The gateway is not enabled on this Business Context Platform server',
       description:
-        'Run openviking-server init and choose Update gateway, or add the configuration below to ov.conf and restart Business Context Platform.',
+        'Run openviking-server init and choose Update Context API, or add the configuration below to ov.conf and restart Business Context Platform.',
     },
     contact: 'Ask the person who deployed Business Context Platform to enable it.',
     trusted: {
@@ -120,7 +118,7 @@ const common = {
         "Make sure Business Context Platform is running and that the gateway's openviking_url (in gateway.conf or OPENVIKING_GATEWAY_OPENVIKING_URL) points to it, then retry.",
     },
     failed: {
-      title: "Couldn't load the Business Context Platform Gateway",
+      title: "Couldn't load Business Context Platform Context API",
     },
     fixLabel: 'What to change',
     terminal: 'Terminal',
@@ -239,8 +237,6 @@ const common = {
     headerValue: 'Enter a value for “{{name}}”',
     aliasTarget: 'Enter the upstream model for “{{name}}”',
     contextWindow: 'The window for “{{name}}” must be at least {{min}} tokens',
-    protocolUnsupported:
-      '$t(enums.vendor.{{vendor}}) does not offer $t(enums.protocol.{{protocol}}). Pick another protocol, or set the provider to $t(enums.vendor.generic).',
   },
   units: {
     bytes: 'bytes',

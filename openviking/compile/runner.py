@@ -21,6 +21,7 @@ from pydantic import TypeAdapter
 
 from openviking.compile import file_ops
 from openviking.compile.agent_loop import agent_runner
+from openviking.compile.hashing import content_hash
 from openviking.compile.llm import CompileProvider
 from openviking.compile.models import (
     CompileErrorInfo,
@@ -33,7 +34,6 @@ from openviking.compile.models import (
 from openviking.compile.pipeline import Pipeline
 from openviking.compile.renderer import RenderedBundle
 from openviking.compile.scratch import ScratchDir
-from openviking.compile.hashing import content_hash
 from openviking.compile.sources import (
     pack_source_batches,
     read_source,
@@ -42,9 +42,9 @@ from openviking.compile.sources import (
 from openviking.compile.target_tools import target_tools
 from openviking.core.namespace import classify_uri, relative_uri_path
 from openviking.core.skill_loader import validate_skill_format
-from openviking.service.external_task_service import TaskCompletedDuringCancel
-from openviking.service.task_tracker_concurrency import run_to_completion
-from openviking.service.task_work_index import detach_task_context
+from openviking.service.external_task.service import TaskCompletedDuringCancel
+from openviking.service.task.tracker_concurrency import run_to_completion
+from openviking.service.task.work_index import detach_task_context
 from openviking.utils.path_safety import sanitize_relative_viking_path
 from openviking_cli.exceptions import OpenVikingError
 from openviking_cli.utils.logger import get_logger

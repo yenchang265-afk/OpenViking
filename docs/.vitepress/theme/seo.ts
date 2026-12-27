@@ -1,6 +1,6 @@
 type HeadEntry = [string, Record<string, string>]
 
-const locales = { en: 'en-US', zh: 'zh-CN' } as const
+const locales = { en: 'en-US', zh: 'zh-TW' } as const
 
 /** Public URL of a page source path, e.g. `zh/guides/01-a.md` -> `${siteRoot}zh/guides/01-a`. */
 export function pageUrl(siteRoot: string, relativePath: string): string {

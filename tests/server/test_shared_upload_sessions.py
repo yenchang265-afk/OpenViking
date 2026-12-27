@@ -14,7 +14,7 @@ from openviking.server.shared_upload_sessions import (
     is_shared_session_upload_id,
 )
 from openviking.server.temp_upload_store import TempUploadStore
-from openviking_cli.exceptions import PermissionDeniedError
+from openviking_cli.exceptions import NotFoundError, PermissionDeniedError
 from openviking_cli.session.user_id import UserIdentifier
 
 MIB = 1024 * 1024
@@ -65,7 +65,8 @@ async def test_other_users_cannot_touch_a_shared_session(service):
         store.complete(upload_id, _ctx("mallory")),
         store.abort(upload_id, _ctx("mallory")),
     ):
-        with pytest.raises(PermissionDeniedError):
+        # The bucket path is derived from the caller, so foreign ids do not resolve.
+        with pytest.raises(NotFoundError):
             await call
 
 

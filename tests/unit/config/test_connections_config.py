@@ -251,6 +251,7 @@ def test_all_shared_connections_and_canonical_selectors(raw_config):
     raw_config["storage"]["agfs"]["pathlock"] = {"backend": "cache"}
     raw_config["storage"]["vectordb"] = {"backend": "elasticsearch"}
     raw_config["storage"]["task_store"] = {"backend": "mysql"}
+    raw_config["storage"]["agfs"]["coordination"] = {"provider": "cache"}
     original = deepcopy(raw_config)
     config = OpenVikingConfig.model_validate(raw_config)
     assert raw_config == original

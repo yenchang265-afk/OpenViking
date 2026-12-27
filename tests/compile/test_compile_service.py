@@ -8,11 +8,11 @@ from unittest.mock import AsyncMock
 import pytest
 
 from openviking.server.identity import RequestContext, Role
-from openviking.service.compile_service import CompileRequest, CompileService
-from openviking.service.external_task_service import ExternalTaskError, ExternalTaskService
-from openviking.service.task_domain import TaskPatch
-from openviking.service.task_store import PersistentTaskStore
-from openviking.service.task_tracker import TaskStatus, TaskTracker
+from openviking.service.compile.service import CompileRequest, CompileService
+from openviking.service.external_task.service import ExternalTaskError, ExternalTaskService
+from openviking.service.task.domain import TaskPatch
+from openviking.service.task.store_file import FileTaskWorkStore
+from openviking.service.task.tracker import TaskStatus, TaskTracker
 from openviking.storage.queuefs.external_task_processor import ExternalTaskProcessor
 from openviking.storage.queuefs.queue_manager import QueueManager
 from openviking_cli.exceptions import InvalidArgumentError
@@ -28,9 +28,9 @@ OWNER = {"account_id": "acme", "user_id": "alice"}
 @pytest.fixture(autouse=True)
 def tracker(monkeypatch):
     """An isolated task tracker for capacity checks and durable task tests."""
-    import openviking.service.task_tracker as tracker_module
+    import openviking.service.task.tracker as tracker_module
 
-    tracker = TaskTracker(PersistentTaskStore(_FakeAgfs()))
+    tracker = TaskTracker(FileTaskWorkStore(_FakeAgfs()))
     monkeypatch.setattr(tracker_module, "get_task_tracker", lambda: tracker)
     return tracker
 
@@ -135,10 +135,10 @@ def durable(monkeypatch):
     """A tracker and in-memory QueueFS wired like the server's ExternalTask queue."""
     import ragfs_python
 
-    import openviking.service.external_task_service as external
-    import openviking.service.task_tracker as tracker_module
+    import openviking.service.external_task.service as external
+    import openviking.service.task.tracker as tracker_module
 
-    tracker = TaskTracker(PersistentTaskStore(_FakeAgfs()))
+    tracker = TaskTracker(FileTaskWorkStore(_FakeAgfs()))
     transport = ragfs_python.RAGFSBindingClient()
     transport.mount("queuefs", "/queue", {"backend": "memory"})
     manager = QueueManager(transport, max_concurrent_external_task=2)
@@ -209,7 +209,7 @@ async def test_cancel_stops_running_compile_before_publishing(durable):
 
 
 def test_legacy_task_auth_restores_user_context():
-    from openviking.service.external_task_service import restore_request_context
+    from openviking.service.external_task.service import restore_request_context
 
     legacy = {"openviking_connection": {"api_key": "k", "account_id": "acme", "user_id": "alice"}}
     ctx = restore_request_context(legacy, "acme", "alice")
@@ -218,10 +218,10 @@ def test_legacy_task_auth_restores_user_context():
 
 @pytest.mark.asyncio
 async def test_task_interrupted_too_often_fails_without_running(monkeypatch):
-    import openviking.service.external_task_service as external
-    import openviking.service.task_tracker as tracker_module
+    import openviking.service.external_task.service as external
+    import openviking.service.task.tracker as tracker_module
 
-    tracker = TaskTracker(PersistentTaskStore(_FakeAgfs()))
+    tracker = TaskTracker(FileTaskWorkStore(_FakeAgfs()))
     monkeypatch.setattr(external, "get_task_tracker", lambda: tracker)
     monkeypatch.setattr(tracker_module, "get_task_tracker", lambda: tracker)
     monkeypatch.setattr(external, "get_queue_manager", lambda: SimpleNamespace(enqueue=AsyncMock()))
@@ -305,7 +305,7 @@ async def test_attempt_runs_with_owner_access_narrowed_to_current():
 
 @pytest.mark.asyncio
 async def test_key_store_resolver_reads_role_and_groups():
-    from openviking.service.external_task_service import key_store_identity_resolver
+    from openviking.service.external_task.service import key_store_identity_resolver
 
     manager = SimpleNamespace(
         get_user=AsyncMock(side_effect=lambda a, u: {"role": "admin"} if u == "alice" else None),
@@ -318,7 +318,7 @@ async def test_key_store_resolver_reads_role_and_groups():
 
 def _direct_service(monkeypatch, tracker, run):
     """An ExternalTaskService whose deliveries are driven by calling execute()."""
-    import openviking.service.external_task_service as external
+    import openviking.service.external_task.service as external
 
     monkeypatch.setattr(external, "get_task_tracker", lambda: tracker)
     monkeypatch.setattr(external, "get_queue_manager", lambda: SimpleNamespace(enqueue=AsyncMock()))
@@ -350,7 +350,7 @@ async def test_deliveries_wait_for_identity_policy_then_run_narrowed(monkeypatch
 
 @pytest.mark.asyncio
 async def test_result_published_before_cancel_is_kept(monkeypatch, tracker):
-    from openviking.service.external_task_service import TaskCompletedDuringCancel
+    from openviking.service.external_task.service import TaskCompletedDuringCancel
 
     run = AsyncMock(side_effect=TaskCompletedDuringCancel({"created": ["page"]}))
     service = _direct_service(monkeypatch, tracker, run)
@@ -366,7 +366,7 @@ async def test_result_published_before_cancel_is_kept(monkeypatch, tracker):
 
 @pytest.mark.asyncio
 async def test_outcome_write_is_retried_and_target_released(monkeypatch, tracker):
-    import openviking.service.external_task_service as external
+    import openviking.service.external_task.service as external
 
     monkeypatch.setattr(external.asyncio, "sleep", AsyncMock())
     service = _direct_service(monkeypatch, tracker, AsyncMock(return_value={"ok": True}))
@@ -392,7 +392,7 @@ async def test_outcome_write_is_retried_and_target_released(monkeypatch, tracker
 
 @pytest.mark.asyncio
 async def test_key_store_resolver_rejects_deleting_users_and_inactive_accounts():
-    from openviking.service.external_task_service import key_store_identity_resolver
+    from openviking.service.external_task.service import key_store_identity_resolver
 
     manager = SimpleNamespace(
         get_user=AsyncMock(return_value={"role": "user"}),
@@ -411,7 +411,7 @@ async def test_key_store_resolver_rejects_deleting_users_and_inactive_accounts()
 
 @pytest.mark.asyncio
 async def test_user_cancel_after_publish_keeps_result(durable):
-    from openviking.service.external_task_service import TaskCompletedDuringCancel
+    from openviking.service.external_task.service import TaskCompletedDuringCancel
 
     started = threading.Event()
 
@@ -439,7 +439,7 @@ async def test_user_cancel_after_publish_keeps_result(durable):
 
 @pytest.mark.asyncio
 async def test_trusted_resolver_narrows_groups_and_keeps_header_role():
-    from openviking.service.external_task_service import key_store_identity_resolver
+    from openviking.service.external_task.service import key_store_identity_resolver
 
     manager = SimpleNamespace(
         get_user=AsyncMock(return_value=None),
@@ -541,7 +541,7 @@ async def test_create_passes_only_arguments_the_task_service_accepts(tmp_path):
 
 
 async def test_lifecycle_restores_the_executor_from_request_identity():
-    from openviking.service.compile_targets import CompileLifecycle
+    from openviking.service.compile.targets import CompileLifecycle
 
     lifecycle = CompileLifecycle(store=None, viking_fs=None)
     task = SimpleNamespace(

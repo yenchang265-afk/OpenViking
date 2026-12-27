@@ -105,6 +105,12 @@ class AGFSInvalidOperationError(AGFSClientError):
     pass
 
 
+class AGFSRefTipError(AGFSInvalidOperationError):
+    """Snapshot commit is the tip of a branch or tag"""
+
+    pass
+
+
 class AGFSResourceExhaustedError(AGFSClientError):
     """Operation exceeded a configured resource limit"""
 

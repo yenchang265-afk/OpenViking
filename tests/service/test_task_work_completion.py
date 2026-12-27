@@ -9,11 +9,11 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
-from openviking.service.task_domain import TaskStatus, WorkState
-from openviking.service.task_store import StoreOperationResult, WorkCompletion
-from openviking.service.task_store_sqlite import SQLiteTaskWorkStore
-from openviking.service.task_tracker import TaskTracker
-from openviking.service.task_work_completion import WorkCompletionBatcher
+from openviking.service.task.domain import TaskStatus, WorkState
+from openviking.service.task.store_base import StoreOperationResult, WorkCompletion
+from openviking.service.task.store_sqlite import SQLiteTaskWorkStore
+from openviking.service.task.tracker import TaskTracker
+from openviking.service.task.work_completion import WorkCompletionBatcher
 
 pytest.importorskip("aiosqlite")
 
@@ -110,7 +110,7 @@ async def test_finish_works_matches_finish_work_semantics(tracker):
     )
     assert [result.is_applied for result in results] == [True, False, False, True]
     # The Task closes once; only the last applied outcome reports it.
-    assert [result.task_terminal_status for result in results] == [
+    assert [result.terminal_task and result.terminal_task.status for result in results] == [
         None,
         None,
         None,
