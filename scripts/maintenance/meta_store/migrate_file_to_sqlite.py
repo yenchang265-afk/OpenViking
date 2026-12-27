@@ -57,18 +57,22 @@ def _check_database(path: Path, counts: dict[str, int], existing: Path | None) -
         if existing:
             db.execute("ATTACH DATABASE ? AS previous", (existing.as_uri() + "?mode=ro",))
         for schema in ("main", "previous") if existing else ("main",):
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- names come from the store schema only
             if db.execute(f"PRAGMA {schema}.integrity_check").fetchall() != [("ok",)]:
                 raise MigrationError("SQLite integrity check failed")
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- names come from the store schema only
             if db.execute(f"PRAGMA {schema}.foreign_key_check").fetchone():
                 raise MigrationError("SQLite foreign key check failed")
         for table, count in counts.items():
             # Table and column names come from the staged store schema only.
+            # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- names come from the store schema only
             if db.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0] != count:
                 raise MigrationError(f"Row count mismatch for {table}")
             if not existing:
                 continue
             columns = ", ".join(
                 f'"{row[1]}"'
+                # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- names come from the store schema only
                 for row in db.execute(f'PRAGMA table_info("{table}")')
                 if row[1] not in generated.get(table, ())
             )
@@ -91,10 +95,12 @@ async def _tasks(layout, config, stage, target, service, skip_queue_works):
         with closing(_readonly(target)) as db:
             counts = {}
             for table in tables:
+                # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- names come from the store schema only
                 if db.execute(
                     f'SELECT 1 FROM "{table}" WHERE service_name != ? LIMIT 1', (service,)
                 ).fetchone():
                     raise MigrationError("Existing Task database has a different service_name")
+                # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- names come from the store schema only
                 counts[table] = db.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
         _check_database(target, counts, None)
         return counts

@@ -44,6 +44,7 @@ const ERROR_TEXT = localized(() => ({
   invalid_slack_bot_token: t("Bot Token 应以 xoxb- 开头，且不能包含空格。"),
   invalid_slack_app_token: t("App-Level Token 应以 xapp- 开头，且不能包含空格。"),
   invalid_telegram_token: t("Bot Token 格式不正确，请从 BotFather 完整复制且不含空格。"),
+  // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- help text; loopback or private network only
   invalid_onebot_url: t("WebSocket 地址应以 ws:// 或 wss:// 开头，例如 ws://127.0.0.1:3001。"),
   invalid_onebot_token: t("Access Token 不能为空，且不能包含空格。"),
   invalid_lark_app_id: t("App ID 应以 cli_ 开头。"),
@@ -630,6 +631,7 @@ export function createChannelForm({
       field('url', t("WebSocket 地址"), textInput({
         value: s.url, placeholder: 'ws://127.0.0.1:3001', mono: true,
         onInput: (val) => { s.url = val; },
+      // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- help text; loopback or private network only
       }), { hint: t("以 ws:// 或 wss:// 开头，不要把 Token 拼在地址里。") }),
       field('token', 'Access Token', secretInput({
         value: s.token, placeholder: t("输入 OneBot 服务器配置的 Access Token"),

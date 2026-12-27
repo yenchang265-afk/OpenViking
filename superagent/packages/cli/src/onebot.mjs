@@ -93,7 +93,9 @@ export async function connectOneBot({ plan, prompter, WebSocketImpl = globalThis
     for (;;) {
       prompter.navigable = canGoBack;
       url = await prompter.text(t('WebSocket 地址', 'WebSocket address'), { initial: url,
+        // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- help text; loopback or private network only
         validate: (value) => (validUrl(value) ? null : t('以 ws:// 或 wss:// 开头，例如 ws://127.0.0.1:3001；token 单独输入，不要写进地址。',
+          // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- help text; loopback or private network only
           'It starts with ws:// or wss://, e.g. ws://127.0.0.1:3001; enter the token on its own, not in the address.')) });
       const token = await askToken(prompter);
       prompter.navigable = false;

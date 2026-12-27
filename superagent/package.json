@@ -17,6 +17,10 @@
   "engines": {
     "node": ">=22.19.0"
   },
+  "overrides": {
+    "basic-ftp": "^6.2.1",
+    "js-yaml": "^4.3.2"
+  },
   "scripts": {
     "setup": "npm ci --no-audit --no-fund && node scripts/install-lark-cli.mjs && node scripts/install-slack-cli.mjs && node scripts/install-ripgrep.mjs && npm run check:pi",
     "pi": "pi",

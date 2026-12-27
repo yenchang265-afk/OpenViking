@@ -1713,6 +1713,7 @@ class OpenGaussCollection(OpenGaussFulltextMixin, OpenGaussRetrievalMixin, IColl
                             cursor, statement, update_values, prepared, table_identifier
                         )
                     else:
+                        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- identifiers validated by _quote_identifier; values bound as %s
                         cursor.execute(statement, update_values)
                     updated = cursor.rowcount
                     if updated == 0:

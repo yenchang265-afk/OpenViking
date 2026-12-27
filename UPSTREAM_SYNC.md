@@ -144,9 +144,10 @@ Confirm ancestry with Git; update this note after each accepted sync.
   `reference/config/fork` and `operate/deployment/shared-deployment`, and are in the
   nav (`docs-sections.ts`). Lark/Feishu community links stay out of `about-us` and the
   READMEs. The VitePress zh locale is `zh-TW` (繁體中文).
-  Open follow-up from the `ee7cc82` sync: fork edits to pre-restructure `docs/en` pages
-  (e.g. the configuration guide rewrite, admin/resources API, authentication, RAGFS
-  cache, provider removals) were not yet carried into the new pages; diff
+  The fork's API routes are documented in the new `reference/api/*` pages (`check:api`
+  fails otherwise). Open follow-up from the `ee7cc82` sync: other fork edits to
+  pre-restructure `docs/en` pages (e.g. the configuration guide rewrite, authentication,
+  RAGFS cache, provider removals) were not yet carried into the new pages; diff
   `435740b..7dc020789` under `docs/en` to port them.
 - Services are grouped by feature as upstream (`openviking/service/task/*`,
   `service/search/service.py`, `service/compile/*`, ...). The fork's task change feed and
@@ -166,6 +167,11 @@ Confirm ancestry with Git; update this note after each accepted sync.
   `test_vector_transfer.py`, the VLM-less provisioning tests in `test_admin_api.py`).
 - `ov_cli` uses `zip` 9: upstream code written for `zip` 2 needs `ZipFile<'a, R>` and
   `set_raw_zip64_extensible_data_sector` instead of `set_zip64_comment`.
+- The Security Gate scans every upstream commit in a sync PR. Review each hit, then
+  allowlist fake test values by exact value in `.gitleaks.toml`, and annotate constant or
+  validated SQL with `nosemgrep: <rule id> -- <reason>`. `superagent/package.json`
+  overrides `basic-ftp` (6.x) and `js-yaml` for HIGH advisories; drop the overrides once
+  `get-uri` and `pm2` ship fixed versions.
 - `langchain_openviking` also reads the session id from `runtime.execution_info.thread_id`,
   because `get_config()` fails in async nodes before Python 3.11.
 
@@ -179,6 +185,9 @@ and *converted* upstream side, and convert newly added upstream zh docs. Web Stu
 uses `zh-TW` locales instead of upstream `zh-CN`; port upstream `zh-CN` changes
 there. Exception: `frontend/` zh docs and `README_CN.md` files use plain `s2twp`
 (only 賬→帳; they keep 回撥, 全域性); realign their tables with prettier 3.6.
+The catalogue blocks in `frontend/docs/docs/zh/guide/{analytics,monitoring-events}.mdx`
+are generated in Simplified; after converting, rerun `node scripts/analytics-docs.mjs` and
+`node scripts/monitoring-docs.mjs` in `frontend/`.
 The generated `frontend/docs/docs/zh/guide/changelog.md` stays Simplified, byte-identical
 to upstream (`npm run check:release-notes` regenerates it from `CHANGELOG.md`).
 Frontend React sources, demos, tests and site config stay Simplified.

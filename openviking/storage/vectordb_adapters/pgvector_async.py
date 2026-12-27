@@ -96,6 +96,7 @@ class AsyncDenseReader:
             except UndefinedTable:
                 # A completed drop removes the per-collection catalog as well.
                 # Distinguish it from a live collection missing its index catalog.
+                # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- constant fields and table; values bound as %s
                 await cur.execute(
                     f'SELECT {fields}, NULL FROM "{_META_TABLE}" c WHERE c.table_name = %s',
                     (_quote_identifier(name), name),

@@ -54,7 +54,7 @@ agent (see [Limits](#limits-and-known-gaps)).
 
 ## Set up the OneBot side
 
-Run the implementation on the same machine as OpenViking SuperAgent, or on a network only you can reach. Plain `ws://` sends the
+Run the implementation on the same machine as OpenViking SuperAgent, or on a network only you can reach. Plain `ws://` sends the <!-- nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -->
 token and every message in clear text, so use it only over loopback or a private network.
 
 ### NapCat
@@ -95,7 +95,7 @@ connection sees the account's own messages.
 ## Connect OpenViking SuperAgent
 
 Select OneBot in `ovsa setup`, or run `ovsa login onebot [instance]` to change the address, the token or the owner
-later. Setup asks for the WebSocket address (`ws://` or `wss://`) and the access token (hidden input; required, so
+later. Setup asks for the WebSocket address (`ws://` or `wss://`) and the access token (hidden input; required, so <!-- nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -->
 set one on the server). It connects, asks the implementation which account is logged in (`get_login_info`), and
 shows a one-time code `superagent-xxxxxxxx`.
 

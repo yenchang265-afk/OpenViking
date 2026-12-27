@@ -1477,6 +1477,7 @@ export default {
   "Bot Token 应以 xoxb- 开头，且不能包含空格。": "Bot Token must start with xoxb- and contain no spaces.",
   "App-Level Token 应以 xapp- 开头，且不能包含空格。": "App-Level Token must start with xapp- and contain no spaces.",
   "Bot Token 格式不正确，请从 BotFather 完整复制且不含空格。": "Invalid Bot Token format. Copy the full token from BotFather without spaces.",
+  // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- help text; loopback or private network only
   "WebSocket 地址应以 ws:// 或 wss:// 开头，例如 ws://127.0.0.1:3001。": "WebSocket URL must start with ws:// or wss://, e.g. ws://127.0.0.1:3001.",
   "Access Token 不能为空，且不能包含空格。": "Access Token is required and cannot contain spaces.",
   "App ID 应以 cli_ 开头。": "App ID must start with cli_.",
@@ -1607,6 +1608,7 @@ export default {
   "在 NapCat、LLOneBot 或 Lagrange.OneBot 中登录专用 QQ 号，开启正向 WebSocket（消息格式选 array）并设置 Access Token。": "Sign in to a dedicated QQ account in NapCat, LLOneBot, or Lagrange.OneBot, enable forward WebSocket (message format: array), and set an Access Token.",
   "用你自己的 QQ 添加该号为好友；提交后私聊发送口令完成主人绑定。": "Add that QQ account as a friend from your own QQ, then DM the binding code after submitting.",
   "WebSocket 地址": "WebSocket URL",
+  // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- help text; loopback or private network only
   "以 ws:// 或 wss:// 开头，不要把 Token 拼在地址里。": "Start with ws:// or wss:// and do not append the token to the URL.",
   "输入 OneBot 服务器配置的 Access Token": "Enter the Access Token configured on your OneBot server",
   "准备钉钉企业内部群机器人": "Prepare a DingTalk internal group bot",

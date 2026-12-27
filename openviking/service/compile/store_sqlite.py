@@ -67,8 +67,10 @@ class SQLiteCompileStore(SQLCompileStore):
                 await connection.execute(text("BEGIN IMMEDIATE"))
                 await connection.run_sync(self._configs.metadata.create_all)
                 # create_all never alters an existing table.
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
                 columns = await connection.execute(text(f"PRAGMA table_info({self._runs.name})"))
                 if "noop_reason" not in {row[1] for row in columns}:
                     await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
                         text(f"ALTER TABLE {self._runs.name} ADD COLUMN noop_reason VARCHAR(32)")
                     )

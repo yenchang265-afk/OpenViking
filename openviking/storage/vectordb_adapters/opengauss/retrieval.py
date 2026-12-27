@@ -281,6 +281,7 @@ class OpenGaussRetrievalMixin:
         if ids is not None:
             restriction = f' AND c."id" IN ({", ".join(["%s"] * len(ids))})'
             params = list(ids)
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- identifiers validated by _quote_identifier; values bound as %s
         cursor.execute(
             f"""
             SELECT MIN(CASE WHEN jsonb_typeof(c.sparse_vector) <> 'object' THEN 1 ELSE (

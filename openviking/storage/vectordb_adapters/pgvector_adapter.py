@@ -180,6 +180,7 @@ class PgvectorCollection(OpenGaussCollection):
         # Typed NULLs send only the descriptor, never the vector or row payload.
         # Even UPDATE 0 returns a descriptor and holds a relation lock through
         # INSERT, sparse maintenance and commit. One check covers the batch.
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- identifiers validated by _quote_identifier; values bound as %s
         cursor.execute(f"{statement} RETURNING NULL::{table}, (NULL::{table}).*", params)
         signature = _write_signature(cursor)
         old = prepared.column_types.signature
@@ -869,6 +870,7 @@ class PgvectorCollectionAdapter(OpenGaussCollectionAdapter):
             placeholders = ", ".join(["%s"] * len(str_keys))
             sql = f'SELECT {select_columns} FROM "{raw._name}" WHERE id IN ({placeholders})'
             async with connection.cursor() as cursor:
+                # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query -- collection name validated by _validate_identifier; keys bound as %s
                 await cursor.execute(sql, str_keys)
                 batches.append(
                     (

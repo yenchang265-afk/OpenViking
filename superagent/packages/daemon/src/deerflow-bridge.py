@@ -690,6 +690,7 @@ def _build_workspace_bash_tool(bridge: "DeerFlowBridge"):
         except _BashSandboxUnavailable as exc:
             _LAST_BASH_EXIT_CODE.exit_code = BASH_SANDBOX_UNAVAILABLE_EXIT
             return f"Error: {exc}"
+        # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1 -- DeerFlow needs a newer Python
         proc = subprocess.Popen(
             argv,
             env=env,

@@ -37,6 +37,21 @@ regexes = [
   # Upstream sync fixtures: gateway credential failover, MCP privacy store
   '''^ghp_NEWSECRET1234567890$''',
   '''^plain-secret-1$''',
+  # Upstream sync fixtures: gateway host delivery, Superagent tests
+  '''^fixture-svc-(0[1-9]|1[0-6])$''',
+  '''^xapp-1-A0APP-3333-abcdefghijklmnop$''',
+  '''^xoxb-1111-2222-abcdefghijklmnop$''',
+  '''^ARK_API_KEY=(keep-me|sk-saved-since)$''',
+  '''^sk-abcdefghijklmnop1234$''',
+  '''^abc123456789$''',
+  # Made-up Feishu sticker, image and document ids in the same tests
+  '''^v2_(sticker12345678|0e5a1b2c-3d4e-5f60-7a8b-9c0d1e2f3a4g)$''',
+  '''^v3_(0013b_sticker12345678|0013b_notsticker1|secondSticker123|finalSticker123)$''',
+  '''^img_(v3_second|abcdefgh1234|test12345678)$''',
+  '''^TLLKdcpDro9ijQxA33ycNMabcef$''',
+  # Doc examples: compile id, gateway key
+  '''^cmp_0123456789abcdef$''',
+  '''^ovgw_Xk2pQ7a_secret$''',
   # Upstream privacy-detector fixtures (crates/ragfs/src/privacy_extractor*)
   '''aB3dE5gH7jK9mN2pQ4s''',
   '''YWJjZGVmZw==''',

@@ -58,7 +58,7 @@ test("--uninstall --yes without --harness is a usage error in both languages", a
   assert.equal(await run(["--yes"]), 2);
   assert.match(text(), /xx {2}--uninstall needs --harness[^\n]*\nUsage: install/u);
   assert.equal(await run(["--yes", "--lang", "zh"]), 2);
-  assert.match(text(), /必须同时指定 --harness/u);
+  assert.match(text(), /必須同時指定 --harness/u);
   assert.deepEqual(calls, []);
 });
 

@@ -70,6 +70,7 @@ class SQLiteTaskWorkStore(SQLTaskWorkStore):
                 await connection.run_sync(self._models.Base.metadata.create_all)
                 work_table = self._models.Work.__tablename__
                 await connection.execute(
+                    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
                     text(
                         f"CREATE INDEX IF NOT EXISTS ix_{work_table}_acct_state "
                         f"ON {work_table} (service_name, account_id, state)"
@@ -78,7 +79,9 @@ class SQLiteTaskWorkStore(SQLTaskWorkStore):
                 if version == 0:
                     # PRAGMA takes no bound parameters; SCHEMA_VERSION is an int constant.
                     # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema version
-                    await connection.execute(text(f"PRAGMA user_version={int(self.SCHEMA_VERSION)}"))
+                    await connection.execute(
+                        text(f"PRAGMA user_version={int(self.SCHEMA_VERSION)}")
+                    )
 
     @asynccontextmanager
     async def _transaction(self) -> AsyncGenerator[AsyncSession, None]:
