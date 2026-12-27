@@ -10,7 +10,7 @@
 | ---------------------- | --------------------- | ------------------------------------------------ | ----------------------------------------------------------------- |
 | `file-browser`         | `FileBrowser`         | `@openviking/react/modules/file-browser`         | 圍繞同一個當前資源的目錄樹、搜尋與檔案預覽                        |
 | `console`              | `Console`             | `@openviking/react/modules/console`              | 同一面板內的對話（`VikingBot`）與命令（`CommandConsole`）兩種模式 |
-| `scope-cascade`        | `ScopeCascade`        | `@openviking/react/modules/scope-cascade`        | 級聯的庫、空間與使用者選擇器                                        |
+| `scope-cascade`        | `ScopeCascade`        | `@openviking/react/modules/scope-cascade`        | 級聯的庫、空間與使用者選擇器                                      |
 | `experience-dashboard` | `ExperienceDashboard` | `@openviking/react/modules/experience-dashboard` | 靜態經驗列表與按需載入的分析詳情                                  |
 
 每個區塊還有樣式入口 `@openviking/react/modules/<區塊>/style.css`，它包含所組合元件的樣式。用法、屬性和示例見[區塊文件](../../../../docs/docs/zh/modules/index.mdx)。

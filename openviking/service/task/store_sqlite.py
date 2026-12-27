@@ -78,8 +78,8 @@ class SQLiteTaskWorkStore(SQLTaskWorkStore):
                 )
                 if version == 0:
                     # PRAGMA takes no bound parameters; SCHEMA_VERSION is an int constant.
-                    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema version
                     await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema version
                         text(f"PRAGMA user_version={int(self.SCHEMA_VERSION)}")
                     )
 
