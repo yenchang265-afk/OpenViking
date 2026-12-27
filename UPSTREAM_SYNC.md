@@ -187,7 +187,7 @@ there. Exception: `frontend/` zh docs and `README_CN.md` files use plain `s2twp`
 (only 賬→帳; they keep 回撥, 全域性); realign their tables with prettier 3.6.
 The catalogue blocks in `frontend/docs/docs/zh/guide/{analytics,monitoring-events}.mdx`
 are generated in Simplified; after converting, rerun `node scripts/analytics-docs.mjs` and
-`node scripts/monitoring-docs.mjs` in `frontend/`.
+`node scripts/monitoring-docs.mjs` in `frontend/`. Links to their headings stay Simplified.
 The generated `frontend/docs/docs/zh/guide/changelog.md` stays Simplified, byte-identical
 to upstream (`npm run check:release-notes` regenerates it from `CHANGELOG.md`).
 Frontend React sources, demos, tests and site config stay Simplified.
