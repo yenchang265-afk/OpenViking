@@ -655,6 +655,130 @@ curl -X DELETE http://localhost:1933/api/v1/user-settings/add-locations \
 **Response fields**: Cleared `override` and newly resolved `effective` URIs.
 **SDK**: HTTP API only.
 
+### Get or Set User MCP Tools
+
+ROOT and ADMIN can choose which `/mcp` tools a User may use. ADMIN can manage
+non-GLOBAL Users in its own account. A USER can read only their own entry and
+cannot change it.
+
+```http
+GET /api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools
+PUT /api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools
+Content-Type: application/json
+
+{"allowed_tools": ["find", "read", "list", "tree"]}
+```
+
+CLI:
+
+```bash
+ov admin get-mcp-tools acme bob
+ov admin set-mcp-tools acme bob --tools find,read,list,tree
+ov admin set-mcp-tools acme bob --all    # remove the restriction
+ov admin set-mcp-tools acme bob --none   # block every tool
+```
+
+`allowed_tools: null` lets the User use every tool, including tools added in later
+releases. A list allows only those tools; `[]` allows none. Unknown tool names are
+rejected with `400`. The response returns the stored `allowed_tools` and an
+`available_tools` catalog (`name`, `description`, `read_only`).
+
+A restricted User's MCP `tools/list` returns only allowed tools, and `tools/call`
+for any other tool returns an MCP tool error. Unauthenticated discovery and ROOT
+always see the full list. External MCP servers mounted into OpenViking are reached
+through `find_mcp_tools` and `invoke_mcp_tool`, so allow or deny those two tools to
+control them. The allowlist applies to the `/mcp` endpoint only; it does not change
+REST API permissions.
+
+Allowlists are stored in the Account configuration section `mcp_tools.users`,
+which only ROOT and ADMIN can write. Deleting a User removes their entry, so a
+User later created with the same id starts unrestricted. Studio edits them in the **MCP tools** column
+on the Users page.
+
+### Prune User Preset Summaries
+
+Preset user directories (`memories/*`, `peers`, `privacy`, `resources`, `sessions`, `skills`,
+`tools`) and their `.abstract.md` / `.overview.md` are served from code, so a new user stores
+only its root summaries and `memories/soul.md`. Users created before that store every preset
+directory with its default summaries. This endpoint removes those stored copies.
+
+- Requires ROOT or the account ADMIN; only ROOT may target a GLOBAL identity. Returns `404` when the user has no stored home; a registered member is not required, so the service's own default identity can be pruned too.
+- Removes only summaries whose text still matches the built-in text, then any preset directory left empty. Edited summaries, the user root summaries, and all other content stay.
+- Reads do not change: the same summary text is served without being stored. Vector records are kept.
+- Runs under a lease on the user tree, so writes to that user wait until it finishes.
+- `dry_run=true` reports the counts without removing anything.
+
+```
+POST /api/v1/admin/accounts/{account_id}/users/{user_id}/prune-preset-summaries?dry_run=true
+```
+
+```bash
+curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/users/bob/prune-preset-summaries?dry_run=true" \
+  -H "X-API-Key: <root-or-admin-key>"
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "account_id": "acme",
+    "user_id": "bob",
+    "dry_run": true,
+    "removed_files": 26,
+    "removed_dirs": 12,
+    "kept_files": 0
+  }
+}
+```
+
+To clean every user of an account, list them with `GET /api/v1/admin/accounts/{account_id}/users`
+and call this endpoint for each.
+
+### Prune Account Preset Summaries
+
+The account preset directories (`agent/skills`, `agent/endpoints`, `agent/tools`,
+`agent/payments`, `resources/assets`) are served from code the same way, so a new account stores
+only the `viking://agent` and `viking://resources` root summaries. This endpoint removes the stored
+default copies of an older account. The rules match `prune_preset_summaries`: only unchanged
+default summaries go, then any preset directory left empty; root summaries and all other content
+stay, reads do not change, vector records are kept, and each root is pruned under a lease on its
+tree.
+
+The builtin system assets (the memory templates under
+`viking://system/memory/memory_templates/builtin` and the example skills under
+`viking://system/compile/example-skills`) are served from the image too, once the account's
+`viking://agent` root is initialized, and system asset sync no longer copies them into accounts.
+The same call removes the stored copies whose bytes still equal the packaged file, then the
+packaged directories they leave empty; edited copies are counted in `kept_files`. The fixed system
+directories stay. This part runs under a lease on the `viking://system` tree.
+
+A stored copy, edited or not, shadows the packaged file only until the next system asset sync
+(account creation, server start for the default account, or a new package version), which
+removes every stored copy of a packaged asset, as it used to overwrite them. Removing a builtin
+asset therefore never hides it: the packaged file shows through. An account whose `viking://agent`
+root is not initialized keeps its stored copies, since nothing is served from the image there.
+
+- Requires ROOT or the account ADMIN. Returns `404` for an unknown account.
+- `dry_run=true` reports the counts without removing anything.
+
+```bash
+curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/prune-preset-summaries?dry_run=true" \
+  -H "X-API-Key: <root-or-admin-key>"
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "account_id": "acme",
+    "dry_run": true,
+    "removed_files": 25,
+    "removed_dirs": 10,
+    "kept_files": 0
+  }
+}
+```
+
 ## Groups
 
 Groups belong to a single account, cannot be nested, and allow one ACL principal (`group:{group_id}`) to authorize multiple same-account users. `group_id` follows `user_id` identifier rules. Membership changes apply on the next request without rewriting ACLs; deleting a user clears its memberships. Only `ROOT` may add or remove a `GLOBAL` member or delete a group containing a `GLOBAL` member.
@@ -1337,6 +1461,24 @@ curl -X PATCH http://localhost:1933/api/v1/admin/accounts/acme/settings \
 
 **Response fields**: Updated `account_id`, effective `settings`, and explicit `overrides`.
 **SDK**: HTTP API only.
+
+### Studio Feature Switches
+
+Studio reads its presentation switches with `GET /api/v1/studio/features`; any
+authenticated user may call it. ROOT changes them with
+`PATCH /api/v1/admin/studio/features`, sending only the switches to change. The
+values are saved in the Cluster runtime configuration (`studio_features`) and the
+response returns the full effective set. Most switches hide a Studio page;
+`remoteResources` hides the Remote URL option when adding resources and also
+turns off Scheduled Sync (`watches`), which only imports remote resources. The
+stored `watches` value is kept and applies again when `remoteResources` is
+turned back on. The switches only change Studio; the resource
+API still accepts remote URLs.
+
+```http
+GET /api/v1/studio/features
+PATCH /api/v1/admin/studio/features
+```
 
 ## Memory Templates
 

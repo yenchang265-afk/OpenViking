@@ -405,6 +405,46 @@ curl "http://localhost:1933/api/v1/tasks?task_type=session_commit&status=running
 **Response fields**: Default mode returns an array of task records in `result` (omitting `execution_events`). With `pagination=cursor`, `result` is `{"items": [...], "has_more": boolean, "next_cursor": string | null}`.
 **SDK**: Python `client.list_tasks(task_type=..., status=..., resource_id=..., limit=...)` · TypeScript `client.listTasks(options)` · Go `client.ListTasks(ctx, opts)`
 
+### Stream Task Events
+
+**API Implementation Introduction**
+
+Push background task changes as [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) instead of polling `list_tasks()`. Every committed change to a visible task is sent as it happens, whichever client started the task (Web Studio, CLI, SDK or MCP). Visibility matches `list_tasks()`.
+
+**Interface and Parameter Description**
+
+**Parameters**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| task_type | str | No | None | Only push tasks of this type, for example `add_resource` |
+| include_internal | bool | No | false | Include internal child tasks created by Connector imports |
+
+**Events**
+
+| Event | Data | Meaning |
+|-------|------|---------|
+| `ready` | `{"complete": true}` | Subscribed. Read `list_tasks()` now so nothing that changed earlier is missed. `complete` is `false` when the server runs several workers: only changes made by the worker holding this stream are pushed, so keep polling as a fallback. |
+| `task` | Task record | A task changed. Same shape as `get_task()`. |
+| `resync` | `{}` | The client fell behind and changes were dropped. Read `list_tasks()` again. |
+
+A `: keepalive` comment is sent every 15 seconds while idle.
+
+**Usage Examples**
+
+```bash
+curl -N "http://localhost:1933/api/v1/tasks/events?task_type=add_resource" \
+  -H "X-API-Key: your-key"
+```
+
+```text
+event: ready
+data: {"complete": true}
+
+event: task
+data: {"task_id": "uuid-xxx", "task_type": "add_resource", "status": "completed", ...}
+```
+
 ## Runtime Observer
 
 Point-in-time component snapshots. Every endpoint supports `format=table` (default string) or `format=json` (structured object). Scope for `queue`, `lock`, `retrieval`, and `system` is determined automatically by caller role: `ROOT` inspects runtime-wide status, while non-`ROOT` callers automatically inspect the authenticated account. In Python, `client.observer.*` attributes are properties (no `()`) and issue one HTTP request per access.

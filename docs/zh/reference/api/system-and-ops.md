@@ -415,6 +415,38 @@ curl "http://localhost:1933/api/v1/tasks?task_type=session_commit&status=running
 **返回欄位**：預設模式在 `result` 中返回任務陣列（不含 `execution_events`）；傳 `pagination=cursor` 時 `result` 為 `{"items": [...], "has_more": boolean, "next_cursor": string | null}`。
 **SDK**：Python `client.list_tasks(task_type=..., status=..., resource_id=..., limit=...)` · TypeScript `client.listTasks(options)` · Go `client.ListTasks(ctx, opts)`
 
+### 串流推送任務事件
+
+**API 實作介紹**
+
+以 [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) 推送後臺任務變更，取代輪詢 `list_tasks()`。可見任務的每次已提交變更都會即時推送，無論任務由哪個用戶端發起（Web Studio、CLI、SDK 或 MCP）。可見範圍與 `list_tasks()` 相同。
+
+**介面與參數說明**
+
+**參數**
+
+| 參數 | 類型 | 必填 | 預設值 | 說明 |
+|------|------|------|--------|------|
+| task_type | str | 否 | None | 只推送此類型的任務，例如 `add_resource` |
+| include_internal | bool | 否 | false | 包含 Connector 匯入建立的內部子任務 |
+
+**事件**
+
+| 事件 | 資料 | 含義 |
+|------|------|------|
+| `ready` | `{"complete": true}` | 已訂閱。此時讀取 `list_tasks()`，避免遺漏先前的變更。伺服器以多個 worker 執行時 `complete` 為 `false`：只會推送持有此連線的 worker 所做的變更，需保留輪詢作為備援。 |
+| `task` | 任務記錄 | 任務已變更，格式與 `get_task()` 相同。 |
+| `resync` | `{}` | 用戶端處理落後，部分變更已被丟棄，請重新讀取 `list_tasks()`。 |
+
+閒置時每 15 秒傳送一次 `: keepalive` 註解。
+
+**使用範例**
+
+```bash
+curl -N "http://localhost:1933/api/v1/tasks/events?task_type=add_resource" \
+  -H "X-API-Key: your-key"
+```
+
 ## 執行觀測（Observer）
 
 提供各元件的即時狀態快照。所有端點均支援 `format=table`（預設可讀文本）或 `format=json`（結構化物件）。`queue`、`lock`、`retrieval` 與 `system` 端點按呼叫方角色自動隔離：`ROOT` 檢視全域執行態，非 `ROOT` 呼叫方自動檢視當前認證帳號。Python 的 `client.observer.*` 為屬性訪問（不加括號），每次訪問發起一次 HTTP 請求。

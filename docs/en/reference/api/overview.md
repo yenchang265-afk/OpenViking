@@ -107,6 +107,12 @@ Catalog of all routes mounted by `openviking-server`. Each heading links to its 
 | Method | Path | Description |
 |---|---|---|
 | POST | `/api/v1/resources/temp_upload` | Upload a temporary file for a later import |
+| GET | `/api/v1/uploads/limits` | Get the server upload limits |
+| POST | `/api/v1/uploads` | Create a chunked upload session |
+| PUT | `/api/v1/uploads/{upload_id}/files/{file_index}/parts/{part_number}` | Upload one part of a file |
+| GET | `/api/v1/uploads/{upload_id}` | Get received parts of an upload session |
+| POST | `/api/v1/uploads/{upload_id}/complete` | Complete an upload session |
+| DELETE | `/api/v1/uploads/{upload_id}` | Abort an upload session |
 | POST / DELETE | `/api/v1/resources` | Add a resource from URL/temp upload, or delete a shared resource |
 | POST | `/api/v1/resources/cp` | Copy a shared resource within the resources subtree |
 | POST | `/api/v1/resources/mv` | Move or rename a shared resource within the resources subtree |
@@ -255,6 +261,8 @@ Catalog of all routes mounted by `openviking-server`. Each heading links to its 
 | GET | `/api/v1/admin/metric-inventory` | Stream a ROOT-only metadata inventory for offline reporting |
 | GET / PATCH | `/api/v1/admin/configuration` | Get or update explicit Cluster runtime configuration |
 | POST | `/api/v1/admin/configuration/test-model` | Test a draft model or embedding connection without saving |
+| GET | `/api/v1/studio/features` | Get Studio feature switches (any authenticated user) |
+| PATCH | `/api/v1/admin/studio/features` | Update Studio feature switches (ROOT) |
 | POST | `/api/v1/admin/restart` | Request a graceful restart of a supported server process (ROOT only) |
 | GET / PATCH | `/api/v1/admin/accounts/{account_id}/configuration` | Get or update Account runtime configuration and Agent Evolution switch |
 | GET / PUT | `/api/v1/admin/agent-evolution` | Get or update Agent Evolution status (deprecated) |
@@ -271,12 +279,31 @@ Catalog of all routes mounted by `openviking-server`. Each heading links to its 
 | GET | `/api/v1/user-settings/add-locations` | Get current-user add locations (deprecated) |
 | PATCH / DELETE | `/api/v1/user-settings/add-locations` | Update or clear current-user add locations (deprecated) |
 | GET / PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/frozen-file` | Query (`path`) or freeze/unfreeze a USER file |
+| GET | `/api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools` | Get a User's allowed MCP tools |
+| PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools` | Set a User's allowed MCP tools |
+| POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/prune-preset-summaries` | Remove the user's stored preset summaries that repeat the built-in text; query `dry_run` |
+| POST | `/api/v1/admin/accounts/{account_id}/prune-preset-summaries` | Remove the account's stored `agent` / `resources` preset summaries that repeat the built-in text and stored copies of the builtin system assets; query `dry_run` |
 | PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/role` | Change a user's role between USER and ADMIN |
 | POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/key` | Regenerate a user key |
 | POST / GET | `/api/v1/admin/accounts/{account_id}/groups` | Create or list groups |
 | DELETE | `/api/v1/admin/accounts/{account_id}/groups/{group_id}` | Delete a group |
 | GET | `/api/v1/admin/accounts/{account_id}/groups/{group_id}/members` | List group members |
 | PUT / DELETE | `/api/v1/admin/accounts/{account_id}/groups/{group_id}/members` | Add or remove group members |
+
+### [Approvals](approvals.md)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/approvals` | List upload approvals (approvers: the account; others: own) |
+| GET | `/api/v1/approvals/summary` | Count pending approvals |
+| GET | `/api/v1/approvals/{approval_id}` | Read one approval record |
+| GET | `/api/v1/approvals/{approval_id}/tree` | List the staged files of an upload |
+| GET | `/api/v1/approvals/{approval_id}/content` | Preview one staged file |
+| POST | `/api/v1/approvals/{approval_id}/approve` | Approve and import an upload (ADMIN, ROOT) |
+| POST | `/api/v1/approvals/{approval_id}/reject` | Reject an upload with a note (ADMIN, ROOT) |
+| POST | `/api/v1/approvals/{approval_id}/withdraw` | Withdraw your own pending upload |
+| POST | `/api/v1/approvals/{approval_id}/retry` | Re-run a failed import (ADMIN, ROOT) |
+| POST | `/api/v1/approvals/batch` | Approve or reject up to 100 uploads |
 
 ### [ACL](acl.md)
 
@@ -319,6 +346,7 @@ Catalog of all routes mounted by `openviking-server`. Each heading links to its 
 | GET | `/api/v1/tasks/{task_id}` | Get a background task |
 | POST | `/api/v1/tasks/{task_id}/cancel` | Cancel a background task |
 | GET | `/api/v1/tasks` | List background tasks |
+| GET | `/api/v1/tasks/events` | Stream background task changes (SSE) |
 | GET | `/api/v1/observer/queue` | Queue status |
 | GET | `/api/v1/observer/vikingdb` | VikingDB status |
 | GET | `/api/v1/observer/models` | Model status |

@@ -655,6 +655,115 @@ curl -X DELETE http://localhost:1933/api/v1/user-settings/add-locations \
 **返回欄位**：清空後的 `override` 與重新解析的 `effective` URI。
 **SDK**：僅 HTTP API。
 
+### 查詢或設定使用者 MCP 工具
+
+ROOT 與 ADMIN 可以選擇使用者可用的 `/mcp` 工具。ADMIN 可管理所屬帳號內的非 GLOBAL
+使用者。USER 只能讀取自己的設定，不能修改。
+
+```http
+GET /api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools
+PUT /api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools
+Content-Type: application/json
+
+{"allowed_tools": ["find", "read", "list", "tree"]}
+```
+
+CLI：
+
+```bash
+ov admin get-mcp-tools acme bob
+ov admin set-mcp-tools acme bob --tools find,read,list,tree
+ov admin set-mcp-tools acme bob --all    # 移除限制
+ov admin set-mcp-tools acme bob --none   # 封鎖所有工具
+```
+
+`allowed_tools: null` 表示可使用所有工具，包含日後版本新增的工具。清單表示只允許其中的工具；
+`[]` 表示不允許任何工具。未知工具名稱會回傳 `400`。回應包含已儲存的 `allowed_tools`
+以及 `available_tools` 目錄（`name`、`description`、`read_only`）。
+
+受限使用者的 MCP `tools/list` 只會回傳允許的工具，呼叫其他工具的 `tools/call` 會回傳 MCP
+工具錯誤。未驗證的探索請求與 ROOT 一律看到完整清單。掛載到 OpenViking 的外部 MCP 伺服器
+透過 `find_mcp_tools` 與 `invoke_mcp_tool` 存取，因此允許或拒絕這兩個工具即可控制它們。
+此允許清單只作用於 `/mcp` 端點，不會改變 REST API 權限。
+
+允許清單儲存在帳號設定區段 `mcp_tools.users`，只有 ROOT 與 ADMIN 可以寫入。刪除使用者時會一併移除其設定，
+之後以相同 ID 建立的使用者不受限制。Studio 在
+使用者頁面的 **MCP 工具** 欄位中編輯。
+
+### 清理使用者預設摘要
+
+使用者的預設目錄（`memories/*`、`peers`、`privacy`、`resources`、`sessions`、`skills`、`tools`）
+及其 `.abstract.md` / `.overview.md` 由程式碼直接提供，新使用者只會儲存根目錄摘要與 `memories/soul.md`。
+在此之前建立的使用者，每個預設目錄都存有一份預設摘要；此端點會移除這些已儲存的副本。
+
+- 需要 ROOT 或該帳號的 ADMIN；只有 ROOT 能操作 GLOBAL 身分。使用者沒有已儲存的主目錄時回傳 `404`；不要求是已註冊成員，因此服務自身的預設身分也能清理。
+- 只移除內容仍與內建文字相同的摘要，以及因此變空的預設目錄；修改過的摘要、使用者根目錄摘要與其他內容都會保留。
+- 讀取結果不變：同樣的摘要文字不必儲存也會提供。向量記錄保留不動。
+- 執行期間持有該使用者目錄樹的 lease，對該使用者的寫入會等它完成。
+- `dry_run=true` 只回報數量，不做刪除。
+
+```
+POST /api/v1/admin/accounts/{account_id}/users/{user_id}/prune-preset-summaries?dry_run=true
+```
+
+```bash
+curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/users/bob/prune-preset-summaries?dry_run=true" \
+  -H "X-API-Key: <root-or-admin-key>"
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "account_id": "acme",
+    "user_id": "bob",
+    "dry_run": true,
+    "removed_files": 26,
+    "removed_dirs": 12,
+    "kept_files": 0
+  }
+}
+```
+
+若要清理整個帳號的使用者，先以 `GET /api/v1/admin/accounts/{account_id}/users` 列出使用者，再逐一呼叫此端點。
+
+### 清理帳號預設摘要
+
+帳號的預設目錄（`agent/skills`、`agent/endpoints`、`agent/tools`、`agent/payments`、`resources/assets`）
+同樣由程式碼直接提供，新帳號只會儲存 `viking://agent` 與 `viking://resources` 根目錄摘要。此端點會移除舊帳號
+已儲存的預設副本。規則與 `prune_preset_summaries` 相同：只移除未修改的預設摘要，以及因此變空的預設目錄；
+根目錄摘要與其他內容都會保留，讀取結果不變，向量記錄保留，每個根目錄在其目錄樹的 lease 下清理。
+
+內建系統資產（`viking://system/memory/memory_templates/builtin` 下的記憶模板與
+`viking://system/compile/example-skills` 下的範例技能）在帳號的 `viking://agent` 根目錄初始化後同樣由映像檔直接提供，
+系統資產同步也不再把它們複製進帳號。同一次呼叫會移除內容仍與封裝檔案完全相同的已儲存副本，以及因此變空的封裝目錄；
+修改過的副本計入 `kept_files`。固定的系統目錄會保留。這部分在 `viking://system` 目錄樹的 lease 下執行。
+
+已儲存的副本（不論是否修改過）只會覆蓋封裝檔案到下一次系統資產同步為止（建立帳號、伺服器啟動時同步預設帳號，或封裝版本變更時），
+同步會移除所有封裝資產的已儲存副本，正如過去會覆寫它們。因此刪除內建資產不會讓它消失，封裝檔案會重新顯示。
+`viking://agent` 根目錄尚未初始化的帳號會保留已儲存的副本，因為映像檔不會在那裡提供資產。
+
+- 需要 ROOT 或該帳號的 ADMIN。帳號不存在時回傳 `404`。
+- `dry_run=true` 只回報數量，不做刪除。
+
+```bash
+curl -X POST "http://localhost:1933/api/v1/admin/accounts/acme/prune-preset-summaries?dry_run=true" \
+  -H "X-API-Key: <root-or-admin-key>"
+```
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "account_id": "acme",
+    "dry_run": true,
+    "removed_files": 25,
+    "removed_dirs": 10,
+    "kept_files": 0
+  }
+}
+```
+
 ## 使用者組
 
 使用者組歸屬於單個帳號，不支援巢狀，用於通過單個 ACL principal（`group:{group_id}`）向多個同帳號使用者授權。`group_id` 遵循 `user_id` 識別符號規則。成員變更從下一次請求生效且不重寫 ACL；刪除使用者自動清理其全部組成員關係。僅 `ROOT` 可增刪 `GLOBAL` 成員或刪除包含 `GLOBAL` 成員的使用者組。
@@ -1337,6 +1446,20 @@ curl -X PATCH http://localhost:1933/api/v1/admin/accounts/acme/settings \
 
 **返回欄位**：更新後的 `account_id`、生效 `settings` 與顯式 `overrides`。
 **SDK**：僅 HTTP API。
+
+### Studio 功能開關
+
+Studio 透過 `GET /api/v1/studio/features` 讀取介面開關，任何已認證使用者都可呼叫。
+ROOT 透過 `PATCH /api/v1/admin/studio/features` 修改開關，只需傳送要變更的項目。
+開關儲存在 Cluster 執行時配置（`studio_features`）中，響應返回完整的生效值。
+多數開關隱藏 Studio 頁面；`remoteResources` 隱藏新增資源時的遠端資源選項，並同時關閉只匯入遠端資源的定時同步（`watches`）。
+`watches` 自身的儲存值會保留，重新開啟 `remoteResources` 後再次生效。
+開關只影響 Studio，資源 API 仍接受遠端網址。
+
+```http
+GET /api/v1/studio/features
+PATCH /api/v1/admin/studio/features
+```
 
 ## 記憶模板
 

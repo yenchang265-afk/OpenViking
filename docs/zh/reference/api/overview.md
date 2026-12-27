@@ -107,6 +107,12 @@ curl "http://localhost:1933/api/v1/fs/ls?uri=viking://" -H "Authorization: Beare
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | POST | `/api/v1/resources/temp_upload` | 上傳後續匯入所需的臨時檔案 |
+| GET | `/api/v1/uploads/limits` | 獲取伺服器上傳限制 |
+| POST | `/api/v1/uploads` | 建立分片上傳工作階段 |
+| PUT | `/api/v1/uploads/{upload_id}/files/{file_index}/parts/{part_number}` | 上傳檔案的一個分片 |
+| GET | `/api/v1/uploads/{upload_id}` | 獲取上傳工作階段已收到的分片 |
+| POST | `/api/v1/uploads/{upload_id}/complete` | 完成上傳工作階段 |
+| DELETE | `/api/v1/uploads/{upload_id}` | 中止上傳工作階段 |
 | POST / DELETE | `/api/v1/resources` | 從 URL/臨時檔案新增資源，或刪除共享資源 |
 | POST | `/api/v1/resources/cp` | 在共享資源子樹內複製資源 |
 | POST | `/api/v1/resources/mv` | 在共享資源子樹內移動或重新命名資源 |
@@ -255,6 +261,8 @@ curl "http://localhost:1933/api/v1/fs/ls?uri=viking://" -H "Authorization: Beare
 | GET | `/api/v1/admin/metric-inventory` | 流式匯出離線報表後設資料清單（僅 ROOT） |
 | GET / PATCH | `/api/v1/admin/configuration` | 獲取或更新叢集層執行時配置 |
 | POST | `/api/v1/admin/configuration/test-model` | 測試草稿模型或 Embedding 連線（不儲存） |
+| GET | `/api/v1/studio/features` | 獲取 Studio 功能開關（任何已認證使用者） |
+| PATCH | `/api/v1/admin/studio/features` | 更新 Studio 功能開關（ROOT） |
 | POST | `/api/v1/admin/restart` | 請求支援的服務端程序優雅重啟（僅 ROOT） |
 | GET / PATCH | `/api/v1/admin/accounts/{account_id}/configuration` | 獲取或更新帳號層執行時配置及 Agent 進化開關 |
 | GET / PUT | `/api/v1/admin/agent-evolution` | 獲取或更新 Agent 進化狀態（deprecated） |
@@ -271,12 +279,31 @@ curl "http://localhost:1933/api/v1/fs/ls?uri=viking://" -H "Authorization: Beare
 | GET | `/api/v1/user-settings/add-locations` | 讀取當前使用者新增位置（deprecated） |
 | PATCH / DELETE | `/api/v1/user-settings/add-locations` | 更新或清除當前使用者新增位置（deprecated） |
 | GET / PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/frozen-file` | 查詢（`path`）或凍結/解凍 USER 檔案 |
+| GET | `/api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools` | 獲取使用者允許的 MCP 工具 |
+| PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/mcp-tools` | 設定使用者允許的 MCP 工具 |
+| POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/prune-preset-summaries` | 移除使用者已儲存、與內建文字相同的預設目錄摘要；query `dry_run` |
+| POST | `/api/v1/admin/accounts/{account_id}/prune-preset-summaries` | 移除帳號已儲存、與內建文字相同的 `agent` / `resources` 預設目錄摘要，以及內建系統資產的已儲存副本；query `dry_run` |
 | PUT | `/api/v1/admin/accounts/{account_id}/users/{user_id}/role` | 在 USER 與 ADMIN 間變更角色 |
 | POST | `/api/v1/admin/accounts/{account_id}/users/{user_id}/key` | 重新生成使用者 API Key |
 | POST / GET | `/api/v1/admin/accounts/{account_id}/groups` | 建立或列出使用者組 |
 | DELETE | `/api/v1/admin/accounts/{account_id}/groups/{group_id}` | 刪除使用者組 |
 | GET | `/api/v1/admin/accounts/{account_id}/groups/{group_id}/members` | 列出使用者組成員 |
 | PUT / DELETE | `/api/v1/admin/accounts/{account_id}/groups/{group_id}/members` | 批次新增或移除使用者組成員 |
+
+### [上傳審核](approvals.md)
+
+| 方法 | 路徑 | 說明 |
+|--------|------|-------------|
+| GET | `/api/v1/approvals` | 列出上傳審核紀錄（審核者：整個帳戶；其他人：自己的） |
+| GET | `/api/v1/approvals/summary` | 統計待審數量 |
+| GET | `/api/v1/approvals/{approval_id}` | 讀取單筆審核紀錄 |
+| GET | `/api/v1/approvals/{approval_id}/tree` | 列出上傳的暫存檔案 |
+| GET | `/api/v1/approvals/{approval_id}/content` | 預覽單一暫存檔案 |
+| POST | `/api/v1/approvals/{approval_id}/approve` | 核准並匯入上傳內容（ADMIN、ROOT） |
+| POST | `/api/v1/approvals/{approval_id}/reject` | 附備註退回上傳內容（ADMIN、ROOT） |
+| POST | `/api/v1/approvals/{approval_id}/withdraw` | 撤回自己的待審上傳 |
+| POST | `/api/v1/approvals/{approval_id}/retry` | 重新執行失敗的匯入（ADMIN、ROOT） |
+| POST | `/api/v1/approvals/batch` | 一次核准或退回最多 100 筆上傳 |
 
 ### [訪問控制（ACL）](acl.md)
 
@@ -319,6 +346,7 @@ curl "http://localhost:1933/api/v1/fs/ls?uri=viking://" -H "Authorization: Beare
 | GET | `/api/v1/tasks/{task_id}` | 獲取後臺任務 |
 | POST | `/api/v1/tasks/{task_id}/cancel` | 取消後臺任務 |
 | GET | `/api/v1/tasks` | 列出後臺任務 |
+| GET | `/api/v1/tasks/events` | 串流推送後臺任務變更（SSE） |
 | GET | `/api/v1/observer/queue` | 佇列狀態 |
 | GET | `/api/v1/observer/vikingdb` | VikingDB 狀態 |
 | GET | `/api/v1/observer/models` | 模型狀態 |

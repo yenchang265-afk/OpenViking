@@ -156,6 +156,156 @@ curl -X POST http://localhost:1933/api/v1/resources/temp_upload \
 
 **SDK**：本地路徑由 Python（`ovcli.conf` 中設定 `upload.mode = "shared"`）、TypeScript 與 Go（`Config{UploadMode: "shared"}`）SDK 自動呼叫。
 
+### 查詢上傳限制
+
+返回伺服器的上傳限制（`server.upload`），讓客戶端在上傳前先檢查檔案。
+
+**API 實現介紹**
+
+Web Studio、各 SDK 與 CLI 會讀取這些限制，而不是寫死在程式中。服務端會強制執行相同的數值：[temp_upload](#上傳臨時檔案) 會拒絕大於 `max_file_bytes` 的檔案。
+
+**介面和引數說明**
+
+此介面沒有引數。
+
+**響應欄位**
+
+| 欄位 | 型別 | 說明 |
+|------|------|------|
+| max_file_bytes | int | 單一檔案的大小上限 |
+| max_session_bytes | int | 單次上傳（例如一個資料夾）的總大小上限 |
+| max_files | int | 單次上傳的檔案數量上限 |
+| part_size_bytes | int | 分片上傳時客戶端使用的分片大小 |
+
+**使用示例**
+
+**HTTP API**
+
+```
+GET /api/v1/uploads/limits
+```
+
+```bash
+curl http://localhost:1933/api/v1/uploads/limits \
+  -H "X-API-Key: your-key"
+```
+
+**響應示例**
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "max_file_bytes": 2147483648,
+    "max_session_bytes": 5368709120,
+    "max_files": 10000,
+    "part_size_bytes": 1048576
+  }
+}
+```
+
+---
+
+### 分片上傳工作階段
+
+把一個大檔案，或整個資料夾（不需壓縮），按檔案切成編號的分片上傳。分片可以重送、中斷的上傳可以續傳，客戶端與服務端都不會把整個檔案載入記憶體。完成工作階段後會返回 `temp_file_id`，可像其他臨時上傳一樣傳給 [add_resource](#匯入資源)；資料夾工作階段的匯入結果與對應的 zip 上傳完全相同。
+
+Python SDK、Go SDK、TypeScript SDK（Node.js）、`ov add-resource` 與 Web Studio 會自動使用工作階段，伺服器不支援時會退回 [temp_upload](#上傳臨時檔案)。
+
+**API 實現介紹**
+
+| 方法 | 路徑 | 用途 |
+|------|------|------|
+| POST | `/api/v1/uploads` | 為一個檔案或一個資料夾建立工作階段 |
+| PUT | `/api/v1/uploads/{upload_id}/files/{file_index}/parts/{part_number}` | 以原始請求主體儲存某檔案的一個分片（從 1 開始編號） |
+| GET | `/api/v1/uploads/{upload_id}` | 查詢已收到的分片，用於續傳 |
+| POST | `/api/v1/uploads/{upload_id}/complete` | 完成工作階段（所有分片都必須已收到）並返回 `temp_file_id` |
+| DELETE | `/api/v1/uploads/{upload_id}` | 中止並丟棄工作階段 |
+
+**限制與規則**：
+- 每個檔案不得超過 `server.upload.max_file_bytes`，總大小不得超過 `max_session_bytes`，檔案數不得超過 `max_files`（見 [upload_limits](#查詢上傳限制)）；超過限制的上傳或分片會返回 HTTP 413。
+- 除了每個檔案的最後一個分片外，每個分片都必須剛好是 `part_size_bytes`（建立工作階段時返回）；最後一個分片為剩餘部分。空檔案沒有分片。
+- 路徑必須是相對路徑、使用正斜線，並在建立時檢查：絕對路徑、`..`、磁碟代號、NUL、空白或 `.` 路徑段，以及互相衝突的路徑（包括大小寫不同或同時作為檔案與資料夾）都會被拒絕並返回 HTTP 400。
+- 工作階段屬於建立它的 account 與 user，並在 `server.temp_upload.ttl_seconds` 後過期。
+- 新工作階段依 `server.temp_upload.default_mode` 決定存放位置：
+  - `local`：分片暫存在接收請求的伺服器磁碟上；`upload_id` 為 32 個十六進位字元，`complete` 返回 `session_<upload_id>`。
+  - `shared`：工作階段及其分片存放在 `viking://buckets/temp/{user_id}/` 下的共享儲存中，任一副本都能處理該工作階段的任何請求；`upload_id` 形如 `<YYYYMMDD>-<32 個十六進位字元>`，`complete` 返回 `shared_<upload_id>`，與其他 shared 上傳一樣使用。`complete` 只檢查所有分片均已儲存；分片在上傳被使用時才合併一次。
+- 對已存在工作階段的請求會交給擁有該 `upload_id` 的儲存處理，因此在 `default_mode` 變更前開始的工作階段仍可完成。
+
+**介面和引數說明**
+
+**建立工作階段的請求主體**
+
+| 欄位 | 型別 | 必填 | 說明 |
+|------|------|------|------|
+| kind | string | 是 | `"file"` 或 `"directory"` |
+| name | string | 是 | 檔名或資料夾名稱（作為 `source_name`），必須是單一路徑段 |
+| files | array | 是 | `[{"path": "...", "size": <bytes>}]`；`kind="file"` 時只能有一個項目，且 path 必須等於 `name` |
+
+**上傳分片**：以 `Content-Type: application/octet-stream` 將位元組作為原始請求主體送出。重送同一分片會覆蓋原內容。
+
+**使用示例**
+
+**HTTP API**
+
+```bash
+# 1. 為包含一個 10 MiB 檔案與一個小檔案的資料夾建立工作階段
+curl -X POST http://localhost:1933/api/v1/uploads \
+  -H "X-API-Key: your-key" -H "Content-Type: application/json" \
+  -d '{"kind": "directory", "name": "docs", "files": [{"path": "big.pdf", "size": 10485760}, {"path": "notes/a.md", "size": 120}]}'
+
+# 2. 逐一送出分片（檔案 0 有兩個分片，檔案 1 有一個）
+curl -X PUT http://localhost:1933/api/v1/uploads/9f1c2e7a/files/0/parts/1 \
+  -H "X-API-Key: your-key" -H "Content-Type: application/octet-stream" \
+  --data-binary @part-0-1.bin
+curl -X PUT http://localhost:1933/api/v1/uploads/9f1c2e7a/files/0/parts/2 \
+  -H "X-API-Key: your-key" -H "Content-Type: application/octet-stream" \
+  --data-binary @part-0-2.bin
+curl -X PUT http://localhost:1933/api/v1/uploads/9f1c2e7a/files/1/parts/1 \
+  -H "X-API-Key: your-key" -H "Content-Type: application/octet-stream" \
+  --data-binary @docs/notes/a.md
+
+# 3. 中斷後，查詢已收到的分片，只補送缺少的部分
+curl http://localhost:1933/api/v1/uploads/9f1c2e7a \
+  -H "X-API-Key: your-key"
+
+# 4. 完成工作階段，再把 temp_file_id 傳給 add_resource
+curl -X POST http://localhost:1933/api/v1/uploads/9f1c2e7a/complete \
+  -H "X-API-Key: your-key"
+
+# 若要放棄，則中止工作階段
+curl -X DELETE http://localhost:1933/api/v1/uploads/9f1c2e7a \
+  -H "X-API-Key: your-key"
+```
+
+**響應示例**（建立）
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "upload_id": "9f1c2e7a",
+    "part_size_bytes": 1048576,
+    "expires_at": 1791370000.0,
+    "files": [
+      {"index": 0, "path": "big.pdf", "size": 10485760, "total_parts": 2},
+      {"index": 1, "path": "notes/a.md", "size": 120, "total_parts": 1}
+    ]
+  }
+}
+```
+
+**響應示例**（完成）
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "temp_file_id": "session_9f1c2e7a"
+  }
+}
+```
+
 ## 共享資源操作
 
 以下端點將[檔案系統 API](filesystem.md) 的複製、移動與刪除嚴格限定在 `viking://resources/` 子路徑內。共享根目錄本身、其他名稱空間以及含 `.` / `..` 的路徑均被拒絕；操作執行身份認證與檔案系統 ACL 檢查。

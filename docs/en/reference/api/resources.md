@@ -157,6 +157,156 @@ curl -X POST http://localhost:1933/api/v1/resources/temp_upload \
 
 **SDK**: Called automatically for local paths by Python (`upload.mode = "shared"` in `ovcli.conf`), TypeScript, and Go (`Config{UploadMode: "shared"}`).
 
+### Get Upload Limits
+
+Return the server's upload limits (`server.upload`) so clients can check files before uploading.
+
+**API Implementation Overview**
+
+Web Studio, the SDKs and the CLI read these limits instead of hard-coding them. The server enforces the same values: [temp_upload](#upload-temporary-file) rejects files larger than `max_file_bytes`.
+
+**Interface and Parameter Description**
+
+This endpoint takes no parameters.
+
+**Response fields**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| max_file_bytes | int | Largest single file accepted |
+| max_session_bytes | int | Largest total size of one upload, such as a folder |
+| max_files | int | Most files in one upload |
+| part_size_bytes | int | Chunk size clients use for chunked uploads |
+
+**Usage Examples**
+
+**HTTP API**
+
+```
+GET /api/v1/uploads/limits
+```
+
+```bash
+curl http://localhost:1933/api/v1/uploads/limits \
+  -H "X-API-Key: your-key"
+```
+
+**Response Example**
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "max_file_bytes": 2147483648,
+    "max_session_bytes": 5368709120,
+    "max_files": 10000,
+    "part_size_bytes": 1048576
+  }
+}
+```
+
+---
+
+### Chunked Upload Sessions
+
+Upload one large file, or a whole folder without zipping it, as numbered parts per file. Parts can be re-sent, an interrupted upload can be resumed, and neither the client nor the server holds a whole file in memory. Completing a session returns a `temp_file_id` that you pass to [add_resource](#import-resource) like any other temporary upload; a folder session is ingested exactly like the equivalent zip upload.
+
+The Python SDK, Go SDK, TypeScript SDK (Node.js), `ov add-resource` and Web Studio use sessions automatically and fall back to [temp_upload](#upload-temporary-file) when the server does not offer them.
+
+**API Implementation Overview**
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/api/v1/uploads` | Create a session for one file or one folder |
+| PUT | `/api/v1/uploads/{upload_id}/files/{file_index}/parts/{part_number}` | Store one part (1-based) of one file from the raw body |
+| GET | `/api/v1/uploads/{upload_id}` | Report received parts, for resuming |
+| POST | `/api/v1/uploads/{upload_id}/complete` | Finish the session (every part must be present) and return `temp_file_id` |
+| DELETE | `/api/v1/uploads/{upload_id}` | Abort and discard the session |
+
+**Limits and rules**:
+- Every file must be at most `server.upload.max_file_bytes`, the total at most `max_session_bytes`, and the file count at most `max_files` (see [upload_limits](#get-upload-limits)); oversized uploads and parts return HTTP 413.
+- Every part except a file's last must be exactly `part_size_bytes` (returned when the session is created); the last part is the remainder. Empty files have no parts.
+- Paths are relative, forward-slash and checked on creation: absolute paths, `..`, drive letters, NUL, empty or `.` segments, and paths that collide (also case-insensitively, or as both a file and a folder) are rejected with HTTP 400.
+- Sessions belong to the creating account and user, and expire after `server.temp_upload.ttl_seconds`.
+- New sessions follow `server.temp_upload.default_mode`:
+  - `local`: parts are staged on the receiving server's disk; the `upload_id` is 32 hex characters and `complete` returns `session_<upload_id>`.
+  - `shared`: the session and its parts are kept in shared storage under `viking://buckets/temp/{user_id}/`, so any replica can take any request of the session; the `upload_id` has the form `<YYYYMMDD>-<32 hex>` and `complete` returns `shared_<upload_id>`, consumed like any shared upload. `complete` only checks that every part is stored; the parts are joined once, when the upload is consumed.
+- Requests on an existing session go to whichever store owns its `upload_id`, so a session started before `default_mode` changes can still be finished.
+
+**Interface and Parameter Description**
+
+**Create session body**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| kind | string | Yes | `"file"` or `"directory"` |
+| name | string | Yes | File name, or folder name (used as `source_name`); a single path segment |
+| files | array | Yes | `[{"path": "...", "size": <bytes>}]`; for `kind="file"`, exactly one entry whose path equals `name` |
+
+**Part upload**: send the bytes as the raw request body with `Content-Type: application/octet-stream`. Re-sending a part replaces it.
+
+**Usage Examples**
+
+**HTTP API**
+
+```bash
+# 1. Create a session for a folder with one 10 MiB file and one small file
+curl -X POST http://localhost:1933/api/v1/uploads \
+  -H "X-API-Key: your-key" -H "Content-Type: application/json" \
+  -d '{"kind": "directory", "name": "docs", "files": [{"path": "big.pdf", "size": 10485760}, {"path": "notes/a.md", "size": 120}]}'
+
+# 2. Send each part (file 0 has two parts, file 1 has one)
+curl -X PUT http://localhost:1933/api/v1/uploads/9f1c2e7a/files/0/parts/1 \
+  -H "X-API-Key: your-key" -H "Content-Type: application/octet-stream" \
+  --data-binary @part-0-1.bin
+curl -X PUT http://localhost:1933/api/v1/uploads/9f1c2e7a/files/0/parts/2 \
+  -H "X-API-Key: your-key" -H "Content-Type: application/octet-stream" \
+  --data-binary @part-0-2.bin
+curl -X PUT http://localhost:1933/api/v1/uploads/9f1c2e7a/files/1/parts/1 \
+  -H "X-API-Key: your-key" -H "Content-Type: application/octet-stream" \
+  --data-binary @docs/notes/a.md
+
+# 3. After an interruption, see which parts arrived and send only the missing ones
+curl http://localhost:1933/api/v1/uploads/9f1c2e7a \
+  -H "X-API-Key: your-key"
+
+# 4. Complete the session, then pass temp_file_id to add_resource
+curl -X POST http://localhost:1933/api/v1/uploads/9f1c2e7a/complete \
+  -H "X-API-Key: your-key"
+
+# To give up instead, abort the session
+curl -X DELETE http://localhost:1933/api/v1/uploads/9f1c2e7a \
+  -H "X-API-Key: your-key"
+```
+
+**Response Example** (create)
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "upload_id": "9f1c2e7a",
+    "part_size_bytes": 1048576,
+    "expires_at": 1791370000.0,
+    "files": [
+      {"index": 0, "path": "big.pdf", "size": 10485760, "total_parts": 2},
+      {"index": 1, "path": "notes/a.md", "size": 120, "total_parts": 1}
+    ]
+  }
+}
+```
+
+**Response Example** (complete)
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "temp_file_id": "session_9f1c2e7a"
+  }
+}
+```
+
 ## Shared Resource Operations
 
 These endpoints scope [Filesystem API](filesystem.md) copy, move, and delete strictly to children of `viking://resources/`. The shared root itself, other namespaces, and `.` / `..` segments are rejected; authentication and filesystem ACLs apply.
