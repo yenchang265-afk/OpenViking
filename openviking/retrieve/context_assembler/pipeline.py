@@ -161,14 +161,14 @@ async def _resolve_search_type(
     buckets: Optional[Sequence[QuotaBucket]],
 ) -> SearchType:
     """The request's search type, or the server's choice when it names none."""
-    if params.search_type is not None:
+    if params.search_type is not None and params.search_type != "auto":
         return params.search_type
     resolve = getattr(service.search, "resolve_search_type", None)
     # A bucket's min_score is a similarity floor, which hybrid scores cannot meet.
     if not callable(resolve) or any(b.min_score is not None for b in buckets or ()):
         return "semantic"
     return await resolve(
-        None,
+        params.search_type,
         ctx,
         query=params.query,
         image_url=params.image_url,

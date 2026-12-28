@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openviking.core.item_search import validate_item_search_options
 from openviking.core.path_variables import resolve_path_variables
-from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES, SearchType
+from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES, RequestedSearchType, SearchType
 from openviking.core.search_args import validate_search_args
 from openviking.core.uri_validation import validate_request_viking_uri
 from openviking.retrieve.context_assembler import (
@@ -248,8 +248,8 @@ class SearchRequest(_RetrievalRequestBase):
     cross-turn dedup and the optional digest all live behind it.
     """
 
-    # None lets the server choose: hybrid where it can run, otherwise semantic.
-    search_type: Optional[SearchType] = None
+    # None and "auto" let the server choose; see SearchService.resolve_search_type.
+    search_type: Optional[RequestedSearchType] = None
     session_id: Optional[str] = None
     mode: Literal["list", "context"] = "list"
 
@@ -267,7 +267,8 @@ class SearchRequest(_RetrievalRequestBase):
 
     @model_validator(mode="after")
     def _validate_request(self) -> "SearchRequest":
-        self._validate_common(search_type=self.search_type or "semantic", mode=self.mode)
+        named_type = "semantic" if self.search_type in (None, "auto") else self.search_type
+        self._validate_common(search_type=named_type, mode=self.mode)
         if self.mode == "list":
             error = context_only_fields_error(self.model_fields_set)
             if error:

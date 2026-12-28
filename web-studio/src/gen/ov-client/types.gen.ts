@@ -2017,7 +2017,7 @@ export type SearchRequest = {
     /**
      * Search Type
      */
-    search_type?: 'semantic' | 'keywords' | 'hybrid' | null;
+    search_type?: 'semantic' | 'keywords' | 'hybrid' | 'auto' | null;
     /**
      * Session Id
      */

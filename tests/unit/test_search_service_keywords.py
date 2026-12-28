@@ -174,6 +174,7 @@ async def test_hybrid_search_requires_an_embedder():
     ],
 )
 def test_hybrid_request_model_rejects_unsupported_input(payload):
+    assert SearchRequest(query="OAuth", search_type="auto", mode="context").search_type == "auto"
     assert SearchRequest(query="OAuth", search_type="hybrid").search_type == "hybrid"
     with pytest.raises(ValueError):
         SearchRequest(search_type="hybrid", **payload)
@@ -195,6 +196,10 @@ async def test_search_defaults_to_hybrid_where_it_can_run(monkeypatch):
 
     assert await _searched_type(monkeypatch, fs) == "hybrid"
     assert await _searched_type(monkeypatch, fs, search_type="semantic") == "semantic"
+    # "auto" accepts rank scores, so its threshold does not rule hybrid out.
+    assert await _searched_type(monkeypatch, fs, search_type="auto", score_threshold=0.35) == (
+        "hybrid"
+    )
 
 
 @pytest.mark.asyncio
@@ -220,11 +225,13 @@ async def test_search_defaults_to_semantic_for_requests_hybrid_cannot_honor(monk
         ("elasticsearch", {"ready": False}),
     ],
 )
-async def test_search_defaults_to_semantic_without_searchable_text(mode, state):
+@pytest.mark.parametrize("requested", [None, "auto"])
+async def test_search_defaults_to_semantic_without_searchable_text(mode, state, requested):
     fs, _ = _fs_with_backend_mode(mode, **state)
     fs._get_embedder = lambda _ctx: object()
 
-    assert await SearchService(fs).resolve_search_type(None, _ctx(), query="OAuth") == "semantic"
+    resolved = await SearchService(fs).resolve_search_type(requested, _ctx(), query="OAuth")
+    assert resolved == "semantic"
 
 
 @pytest.mark.asyncio
@@ -250,3 +257,5 @@ async def test_context_assembly_keeps_similarity_floors_semantic(requested, min_
     if requested is None:
         params.score_threshold = 0.35
         assert await _resolve_search_type(service, _ctx(), params, None) == "semantic"
+        params.search_type = "auto"
+        assert await _resolve_search_type(service, _ctx(), params, None) == "hybrid"

@@ -51,6 +51,8 @@ ov search "why do sessions fail with ERR_PATH_LOCK_TIMEOUT" --search-type hybrid
 - Scores run from 0 to 1 and describe **rank, not similarity**: `1.0` is first in both searches, and a document found by only one scores at most `0.5`. Do not reuse a `--threshold` tuned for semantic search. With reranking enabled, results carry the rerank model's scores instead.
 - It has the same backend and query requirements as keyword search, also needs an embedding model, and does not accept `--args`. `events_time_decay_protection` affects only the semantic side.
 
+Automatic recall in the memory plugins (Claude Code, Codex, OpenClaw, and others) also uses hybrid search on Elasticsearch and semantic search on other backends. On hybrid, the plugins' `scoreThreshold` filters by rank: the default `0.35` keeps roughly the top 25 hits of either search, and a value above `0.5` keeps only what both searches found.
+
 ## Regex Content Search (`grep`)
 
 `grep` runs Rust `regex` line matching (no lookaround or backreferences) across 1–10 `-u/--uri` roots, with `-x/--exclude-uri` prefix exclusions, `-i` case-insensitivity, `-b`/`-a` context lines, and `--tags` pre-filtering:

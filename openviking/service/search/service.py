@@ -20,6 +20,7 @@ from openviking.core.retrieval_targets import resolve_retrieval_targets
 from openviking.core.retrieval_types import (
     KEYWORD_SEARCH_TYPES,
     VECTOR_SEARCH_TYPES,
+    RequestedSearchType,
     SearchType,
 )
 from openviking.core.search_args import validate_search_args
@@ -199,7 +200,7 @@ class SearchService:
 
     async def resolve_search_type(
         self,
-        search_type: Optional[SearchType],
+        search_type: Optional[RequestedSearchType],
         ctx: RequestContext,
         *,
         query: str,
@@ -208,18 +209,18 @@ class SearchService:
         args: Optional[Dict[str, Any]] = None,
         search_as_item: bool = False,
     ) -> SearchType:
-        """Pick the search type for a request that does not name one.
+        """Pick the search type for a request that names none, or asks for "auto".
 
         Hybrid is the default wherever it can run; anything else stays semantic.
-        A score threshold also keeps a request semantic: callers that name no
-        search type wrote it for similarity scores, and fused scores are ranks.
+        A score threshold also keeps an unnamed request semantic: it was written for
+        similarity scores, and fused scores are ranks. "auto" accepts that change.
         """
-        if search_type is not None:
+        if search_type is not None and search_type != "auto":
             return search_type
         if (
             not query.strip()
             or image_url
-            or score_threshold is not None
+            or (score_threshold is not None and search_type != "auto")
             or args
             or search_as_item
             or not self._viking_fs
@@ -542,7 +543,7 @@ class SearchService:
         level: Optional[List[int]] = None,
         image_url: str | list[str] | None = None,
         events_time_decay_protection: Optional[str] = None,
-        search_type: Optional[SearchType] = None,
+        search_type: Optional[RequestedSearchType] = None,
         context_types: Optional[List[ContextType]] = None,
         args: Optional[Dict[str, Any]] = None,
         search_as_item: bool = False,

@@ -51,6 +51,8 @@ ov search "會話為何出現 ERR_PATH_LOCK_TIMEOUT" --search-type hybrid --thre
 - 分數介於 0 到 1，代表**排名而非相似度**：`1.0` 表示在兩種檢索中都排第一，只被一種命中的文件最高為 `0.5`。請勿沿用為語義檢索調整的 `--threshold`。啟用重排時，結果改用重排模型的分數。
 - 後端與查詢要求與關鍵詞檢索相同，另需 embedding 模型，且不接受 `--args`。`events_time_decay_protection` 只影響語義檢索部分。
 
+記憶外掛（Claude Code、Codex、OpenClaw 等）的自動召回在 Elasticsearch 上同樣使用混合檢索，在其他後端使用語義檢索。使用混合檢索時，外掛的 `scoreThreshold` 按排名過濾：預設 `0.35` 約保留任一檢索的前 25 筆，高於 `0.5` 則只保留兩種檢索都命中的結果。
+
 ## 正則內容搜尋（`grep`）
 
 `grep` 基於 Rust `regex` 引擎逐行匹配檔案內容（不支援環視與反向引用），支援一次傳入 1–10 條 `-u/--uri` 根路徑、`-x/--exclude-uri` 排除字首、`-i` 忽略大小寫、`-b`/`-a` 上下文行和 `--tags` 預過濾：
