@@ -56,7 +56,8 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# Vector backends that always index the ``content`` field for BM25 keyword search.
+# Vector backends that index the ``content`` field for BM25 keyword search
+# unless their configuration turns it off.
 _KEYWORD_SEARCH_MODES = ("elasticsearch",)
 # Vector backends whose collections support keyword search only when their
 # metadata declares a full-text ``content`` index (openGauss native BM25).
@@ -160,7 +161,8 @@ class SearchService:
         """Validate keyword-search support at the top-level request boundary.
 
         Keyword search needs a backend with a full-text ``content`` index: the
-        Elasticsearch backend always provides one, and openGauss does when its
+        Elasticsearch backend provides one unless ``index_content`` is off or the
+        account's records predate it, and openGauss does when its
         collection metadata declares it. An Account with its own VectorDB is
         checked against that backend, not the cluster default.
         """
@@ -169,6 +171,16 @@ class SearchService:
         backend = await vector_store.get_account_backend(ctx.account_id) if vector_store else None
         mode = getattr(backend, "_mode", None)
         if mode in _KEYWORD_SEARCH_MODES:
+            if not await backend.fulltext_available():
+                raise InvalidArgumentError(
+                    "Keyword search is disabled: storage.vectordb.elasticsearch.index_content "
+                    "is false."
+                )
+            if not await backend.keyword_content_ready():
+                raise FailedPreconditionError(
+                    "Keyword search has no indexed content for this account. Records written "
+                    "before content indexing was enabled must be reindexed (vectors_only)."
+                )
             return
         if mode not in _FULLTEXT_PROBE_MODES or not await viking_fs._collection_has_fulltext(
             vector_store,

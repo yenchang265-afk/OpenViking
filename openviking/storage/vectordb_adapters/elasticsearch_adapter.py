@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Optional
 
-from openviking.storage.expr import FilterExpr, Or
+from openviking.storage.expr import Eq, FilterExpr, Or
 from openviking.storage.vectordb.collection.collection import Collection
 from openviking.storage.vectordb_adapters.base import CollectionAdapter
 from openviking_cli.utils import get_logger
@@ -61,7 +61,7 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
     """OpenViking CollectionAdapter backed by an Elasticsearch 8.x index."""
 
     mode = "elasticsearch"
-    USE_CONTENT_FIELD = False
+    USE_CONTENT_FIELD = True
 
     def __init__(
         self,
@@ -73,6 +73,9 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
     ):
         super().__init__(collection_name=collection_name, index_name=index_name)
         self._config = config.model_copy(deep=True)
+        self.USE_CONTENT_FIELD = self._config.index_content
+        # Accounts already seen with indexed content; only positive answers are cached.
+        self._content_ready_accounts: set[Optional[str]] = set()
         self._distance = (distance_metric or "cosine").lower()
         self._es_index = es_index_name(self._config.index_prefix, collection_name)
         self._client = client if client is not None else create_client(self._config)
@@ -292,6 +295,26 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
         if limit is not None and limit <= 0:
             return 0
         return self._es_collection().delete_by_filter(self._compile_filter(filter), limit=limit)
+
+    def fulltext_available(self) -> bool | None:
+        return self._config.index_content
+
+    def keyword_content_ready(self, account_id: Optional[str] = None) -> bool:
+        """False when the account has records but none of them has indexed content.
+
+        That is the state of data written before ``index_content`` was on: keyword
+        search would silently match nothing until the records are reindexed.
+        """
+        if account_id in self._content_ready_accounts:
+            return True
+        if not self.collection_exists():
+            return True
+        filters = self._compile_filter(Eq("account_id", account_id)) if account_id else None
+        collection = self._es_collection()
+        if collection.has_records(filters, with_field="content"):
+            self._content_ready_accounts.add(account_id)
+            return True
+        return not collection.has_records(filters)
 
     def _es_collection(self) -> ElasticsearchCollection:
         self.get_collection()  # loads the bound collection or raises CollectionNotFoundError

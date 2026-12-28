@@ -8,7 +8,7 @@ description: 使用 OpenViking 的 BM25 全文關鍵詞檢索、Rust 正則 grep
 
 | 工具 | 匹配方式 | 適用場景 | 依賴條件 |
 | --- | --- | --- | --- |
-| **`search --search-type keywords`** | BM25 全文相關性打分 | 術語、錯誤碼、識別符號、長文件詞面相關性排序 | 遠端 VikingDB 後端 |
+| **`search --search-type keywords`** | BM25 全文相關性打分 | 術語、錯誤碼、識別符號、長文件詞面相關性排序 | 遠端 VikingDB 或 Elasticsearch 後端 |
 | **`grep`** | Rust `regex` 逐行正則匹配 | 精確程式碼符號、配置項、帶上下文行的全文查詢 | 所有部署模式（有全文索引時自動加速，支援 `strict` 直掃） |
 | **`glob`** | Shell 路徑通配（`*`、`**`、`?`、`[]`） | 按檔名或目錄層級定位檔案與目錄 | 所有部署模式 |
 
@@ -32,7 +32,8 @@ ov search "SessionCompressorV3" --search-type keywords \
 
 使用邊界：
 - 須提供非空 `query`，不接受 `--image`（多模態圖片僅用於語義檢索）。
-- `--args` 支援 `bm25_k1`（詞頻飽和度，`> 0`）、`bm25_b`（文件長度歸一化，`[0, 1]`）與 `post_process_input_limit`（`limit`–`2000000`）；傳入未知鍵會直接報錯。
+- `--args` 支援 `bm25_k1`（詞頻飽和度，`> 0`）、`bm25_b`（文件長度歸一化，`[0, 1]`）與 `post_process_input_limit`（`limit`–`2000000`）；傳入未知鍵會直接報錯。Elasticsearch 的 BM25 引數固定於索引，因此會拒絕 `bm25_k1` / `bm25_b`，並忽略 `post_process_input_limit`。
+- 在 Elasticsearch 上，支援全文索引之前寫入的記錄須先[重建索引](../operate/storage/vector-backends.md#elasticsearch)。
 - 適合與[語義檢索與多維過濾](retrieval.md)搭配：先用 `keywords` 查專有名詞/錯誤碼，再用 `semantic` 查概念與設計方案。
 
 ## 正則內容搜尋（`grep`）

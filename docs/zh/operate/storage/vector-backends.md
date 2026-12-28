@@ -10,6 +10,7 @@ OpenViking 預設使用本地嵌入式向量庫（`storage.vectordb.backend: "lo
 | --- | --- | --- | --- |
 | **VikingDB（火山引擎 / BytePlus）** | `volcengine` / `vikingdb` | 是（叢集級/帳號級） | 稠密 + 稀疏混合檢索、BM25 關鍵詞檢索、Item 聚合、遠端 `path_glob` |
 | **PostgreSQL + pgvector** | `pgvector` | 是（叢集級） | 複用既有 PostgreSQL、事務級批次寫入（不含原生 BM25） |
+| **Elasticsearch 8.x** | `elasticsearch` | 是（叢集級） | 複用現有 Elasticsearch、稠密檢索、BM25 關鍵詞檢索 |
 | **NVIDIA cuVS** | `cuvs`（或 `local` + `auto_enable`） | 否（本地儲存 + GPU） | 單機 GPU 加速稠密檢索 |
 | **Local（預設）** | `local` | 否（獨佔 workspace 鎖） | 單機開發與輕量自建 |
 | **遠端 HTTP** | `http` | 是（叢集級/帳號級） | 獨立遠端向量服務 |
@@ -92,6 +93,30 @@ VikingDB 是生產多副本與全功能檢索（**BM25 關鍵詞檢索**、**Hyb
 - pgvector 使用統一 SQL runtime 事件迴圈；非同步只讀池按需建立 `autocommit=True` 連線，供稠密查詢和無事務只讀操作共享。顯式設定 `async_read_pool_size: 0` 表示使用預設值 64。最小連線數僅對通用池生效。pgvector 的資料庫操作全部使用 psycopg 3 非同步池。
 - 非同步稠密查詢在首次載入集合時讀取並校驗一次集合後設資料、表身份（OID）和索引後設資料，之後複用快取的 SQL 建構子；正常熱查詢只發送一條取 TopK 的 `SELECT`（`BEGIN`、`SET LOCAL`、`COMMIT` 仍按搜尋需要保留）。`output_fields` 顯式請求的列直接進入搜尋 SQL；實際表缺少 `content` 時返回資料庫缺列錯誤，不再用 `NULL` 佔位。搜尋 SQL 耗時與連線池等待分別記錄，超過 **500 ms** 記錄慢查詢並按集合限頻觸發索引診斷；只有確認 HNSW 索引缺失或無效時才告警，不會僅憑耗時推斷。原生稠密查詢在物理 HNSW 索引缺失時可能退化為順序掃描；`search_implementation: "enhanced"`（`bd-pgvector`）會把物理 HNSW 索引傳給 `ov_filtered_knn(...::regclass)`，索引缺失時直接丟擲 PostgreSQL `UndefinedTable` 錯誤，不會回退順序掃描。本例項成功刪除集合後，下一次查詢丟擲 `CollectionNotFoundError`（`limit: 0` 也遵循此規則）；其他副本刪除並同名重建後，已快取的例項不會主動發現新表或新配置。
 - `index_type`：`hnsw` 僅支援 ≤ **2000 維**（4096 維模型須用 `flat`）；也可用 `dsn_env` 替代分欄位連線；`search_implementation: "enhanced"` 支援 `bd-pgvector`（PG 17 且 ≤ 2000 維 HNSW）。大表窄目錄查詢建議對 `(account_id, rtrim(btrim(uri), '/') text_pattern_ops)` 建複合索引。
+
+### Elasticsearch
+
+安裝 `pip install 'openviking[elasticsearch]'`，並將 `hosts` 指向 Elasticsearch 8.x 叢集：
+
+```json
+{
+  "storage": {
+    "vectordb": {
+      "backend": "elasticsearch",
+      "name": "context",
+      "elasticsearch": {
+        "hosts": ["https://es.example.com:9200"],
+        "api_key": "${OV_ES_API_KEY}",
+        "index_content": true
+      }
+    }
+  }
+}
+```
+
+- `index_content`（預設 `true`）會儲存每個檔案至多 1M 字元的文字，供 BM25 關鍵詞檢索（`search_type="keywords"`）使用，索引體積會隨之增加。
+- **安全**：檔案加密不涵蓋儲存在 Elasticsearch 中的文字。設定 `index_content: false` 可停止寫入檔案文字，但會停用關鍵詞檢索；已索引的文字會保留到對應記錄被刪除為止。
+- **升級**：索引 mapping 不變，但舊版本寫入的記錄沒有文字。請對各內容根目錄執行 `ov reindex <uri> --mode vectors_only`，此操作會重新呼叫 embedding 模型。帳號內所有記錄都沒有文字時，關鍵詞檢索會返回 `FAILED_PRECONDITION`；之後只會涵蓋已重建索引的記錄。
 
 ### NVIDIA cuVS（單機 GPU 稠密檢索）
 

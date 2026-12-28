@@ -8,7 +8,7 @@ Semantic embeddings excel at conceptual recall, while **exact function names, er
 
 | Tool | Matching Strategy | Best For | Requirements |
 | --- | --- | --- | --- |
-| **`search --search-type keywords`** | BM25 full-text ranking | Domain terms, error codes, identifiers ranked across long documents | Remote VikingDB backend |
+| **`search --search-type keywords`** | BM25 full-text ranking | Domain terms, error codes, identifiers ranked across long documents | Remote VikingDB or Elasticsearch backend |
 | **`grep`** | Rust `regex` line matching | Exact code symbols, config keys, line-level matches with surrounding context | All deployments (index-accelerated when available; supports `strict` FS scan) |
 | **`glob`** | Shell path wildcards (`*`, `**`, `?`, `[]`) | Locating files and directories by name or tree pattern | All deployments |
 
@@ -32,7 +32,8 @@ ov search "SessionCompressorV3" --search-type keywords \
 
 Key boundaries:
 - Requires a non-empty `query` and rejects `--image` (multimodal queries require semantic search).
-- `--args` accepts `bm25_k1` (term-frequency saturation, `> 0`), `bm25_b` (length normalization, `[0, 1]`), and `post_process_input_limit` (`limit`–`2000000`); unknown keys return `400 INVALID_ARGUMENT`.
+- `--args` accepts `bm25_k1` (term-frequency saturation, `> 0`), `bm25_b` (length normalization, `[0, 1]`), and `post_process_input_limit` (`limit`–`2000000`); unknown keys return `400 INVALID_ARGUMENT`. Elasticsearch fixes BM25 parameters per index, so it rejects `bm25_k1` / `bm25_b` and ignores `post_process_input_limit`.
+- On Elasticsearch, records written before content indexing was available must be [reindexed](../operate/storage/vector-backends.md#elasticsearch) first.
 - Pair with [Semantic Retrieval and Filtering](retrieval.md): use `keywords` for exact identifiers/codes and `semantic` for conceptual questions.
 
 ## Regex Content Search (`grep`)

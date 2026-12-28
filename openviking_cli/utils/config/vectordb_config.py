@@ -422,6 +422,14 @@ class ElasticsearchConfig(BaseModel):
     bulk_batch_size: int = Field(
         default=500, ge=1, le=10000, description="Documents per bulk request"
     )
+    index_content: bool = Field(
+        default=True,
+        description=(
+            "Store file text in the 'content' field so BM25 keyword search works. The text is "
+            "not encrypted by file encryption; set false to keep it out of Elasticsearch, "
+            "which disables keyword search."
+        ),
+    )
     rescore_oversample: Optional[float] = Field(
         default=3.0,
         ge=1.0,

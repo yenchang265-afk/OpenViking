@@ -44,6 +44,7 @@ from .query import (
     sparse_dot,
     sparse_vector_field,
     split_batches,
+    split_bulk_operations,
     text_search_fields,
     validate_vector,
     vector_dimension,
@@ -65,6 +66,9 @@ _SOURCE_EXCLUDES = [INTERNAL_FIELD]
 _RESULT_WINDOW = 10000
 # Elasticsearch rejects kNN k (and num_candidates) above 10000.
 _MAX_KNN_K = 10000
+# Elasticsearch rejects request bodies over http.max_content_length (100 MB by
+# default). Records can carry megabytes of content, so bulk bodies stay well below.
+_MAX_BULK_BYTES = 10 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -707,6 +711,22 @@ class ElasticsearchCollection(ICollection):
             ]
         )
 
+    def has_records(
+        self, filters: Optional[Dict[str, Any]] = None, *, with_field: Optional[str] = None
+    ) -> bool:
+        """Whether any document matches *filters* and, optionally, has *with_field* indexed."""
+        clauses = [clause for clause in (self._query(filters),) if clause is not None]
+        if with_field:
+            clauses.append({"exists": {"field": with_field}})
+        return bool(
+            self._search(
+                query={"bool": {"filter": clauses}} if clauses else {"match_all": {}},
+                size=1,
+                source=False,
+                terminate_after=1,
+            )
+        )
+
     def _paged_search(
         self,
         *,
@@ -932,7 +952,9 @@ class ElasticsearchCollection(ICollection):
     ) -> List[str]:
         """Run bulk operations; return IDs that were missing when not ignored."""
         missing: List[str] = []
-        for batch in split_batches(operations, self._settings.bulk_batch_size * 2):
+        for batch in split_bulk_operations(
+            operations, self._settings.bulk_batch_size, _MAX_BULK_BYTES
+        ):
             response = dict(
                 self._client.bulk(
                     index=self._index, operations=batch, refresh=self._write_refresh()
@@ -979,9 +1001,9 @@ class ElasticsearchCollection(ICollection):
             for record_index, record in enumerate(data_list)
         ]
         ids = [record_id for record_id, _ in prepared]
-        existing = self.fetch_data(ids)
-        if existing.ids_not_exist:
-            raise ValueError(f"record not found for primary key(s): {existing.ids_not_exist}")
+        not_found = self._missing_ids(ids)
+        if not_found:
+            raise ValueError(f"record not found for primary key(s): {not_found}")
         operations: List[Dict[str, Any]] = []
         for record_id, document in prepared:
             operations.append({"update": {"_id": record_id, "retry_on_conflict": 3}})
@@ -991,18 +1013,26 @@ class ElasticsearchCollection(ICollection):
             raise ValueError(f"record not found for primary key(s): {missing}")
         return ids
 
-    def fetch_data(self, primary_keys: List[Any]) -> FetchDataInCollectionResult:
+    def _missing_ids(self, ids: List[str]) -> List[str]:
+        """IDs with no document, checked without loading any stored field."""
+        found: set[str] = set()
+        for batch in split_batches(ids, self._settings.bulk_batch_size):
+            response = dict(self._client.mget(index=self._index, ids=batch, source=False))
+            found.update(str(doc["_id"]) for doc in response.get("docs", []) if doc.get("found"))
+        return [record_id for record_id in ids if record_id not in found]
+
+    def fetch_data(
+        self, primary_keys: List[Any], output_fields: Optional[List[str]] = None
+    ) -> FetchDataInCollectionResult:
         if not primary_keys:
             return FetchDataInCollectionResult(items=[], ids_not_exist=[])
         str_keys = [str(key) for key in primary_keys]
         items: List[DataItem] = []
         found: set[str] = set()
+        source = self._source(output_fields)
+        projection = {f"source_{key}": value for key, value in source.items()}
         for batch in split_batches(str_keys, self._settings.bulk_batch_size):
-            response = dict(
-                self._client.mget(
-                    index=self._index, ids=batch, source_excludes=list(_SOURCE_EXCLUDES)
-                )
-            )
+            response = dict(self._client.mget(index=self._index, ids=batch, **projection))
             for document in response.get("docs", []):
                 if not document.get("found"):
                     continue

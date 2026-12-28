@@ -86,8 +86,8 @@ class _FakeClient:
         self.calls.append(("bulk", {"operations": operations, "refresh": refresh}))
         return self._respond("bulk", {"errors": False, "items": []})
 
-    def mget(self, index, ids, source_excludes):
-        self.calls.append(("mget", {"ids": ids, "source_excludes": source_excludes}))
+    def mget(self, index, ids, **source):
+        self.calls.append(("mget", {"ids": ids, **source}))
         return self._respond(
             "mget", {"docs": [{"_id": i, "found": True, "_source": {"id": i}} for i in ids]}
         )
@@ -748,6 +748,68 @@ def test_keyword_search_restricts_fields_and_accepts_bm25_mode():
     assert not client.calls
     with pytest.raises(NotImplementedError, match="mode"):
         adapter.search_by_keywords(query="apple", mode="phrase")
+
+
+def test_content_is_stored_unless_disabled():
+    assert _adapter(_FakeClient()).USE_CONTENT_FIELD is True
+    assert _adapter(_FakeClient()).fulltext_available() is True
+    disabled = _adapter(_FakeClient(), index_content=False)
+    assert disabled.USE_CONTENT_FIELD is False
+    assert disabled.fulltext_available() is False
+
+
+def test_get_projects_output_fields():
+    client = _FakeClient()
+    adapter = _created(client)
+
+    adapter.get(["a"], output_fields=["uri", "level"])
+
+    call = client.last("mget")
+    assert call["source_includes"] == ["uri", "level"]
+    assert call["source_excludes"] == [INTERNAL_FIELD]
+
+
+def test_update_existence_check_does_not_load_documents():
+    client = _FakeClient()
+    adapter = _created(client)
+
+    adapter.update_data([{"id": "a", "level": 2}])
+
+    assert client.last("mget") == {"ids": ["a"], "source": False}
+
+
+_HIT = {"hits": {"hits": [{"_id": "a"}]}}
+_NO_HIT = {"hits": {"hits": []}}
+
+
+def test_keyword_content_ready_probes_the_account_and_caches_success():
+    client = _FakeClient()
+    adapter = _created(client)
+    client.queue("search", _HIT)
+
+    assert adapter.keyword_content_ready("acc") is True
+    assert client.last("search")["query"]["bool"]["filter"] == [
+        {"terms": {"account_id": ["acc"]}},
+        {"exists": {"field": "content"}},
+    ]
+    client.calls.clear()
+    assert adapter.keyword_content_ready("acc") is True
+    assert not client.calls
+
+
+def test_keyword_content_not_ready_when_only_legacy_records_exist():
+    client = _FakeClient()
+    adapter = _created(client)
+    client.queue("search", _NO_HIT, _HIT, _NO_HIT, _NO_HIT, _HIT)
+
+    assert adapter.keyword_content_ready("legacy") is False
+    assert adapter.keyword_content_ready("empty") is True
+    # A failed probe is not cached: reindexing makes the account ready.
+    assert adapter.keyword_content_ready("legacy") is True
+
+
+def test_keyword_content_ready_without_a_collection():
+    assert _adapter(_FakeClient()).keyword_content_ready("acc") is True
 
 
 def test_strict_metadata_read_is_served_locally():

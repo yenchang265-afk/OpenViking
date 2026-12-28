@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -476,6 +477,35 @@ def count_condition_matches(count: int, cond: Optional[Dict[str, Any]]) -> bool:
 def split_batches(items: List[Any], size: int) -> Iterable[List[Any]]:
     for start in range(0, len(items), size):
         yield items[start : start + size]
+
+
+def split_bulk_operations(
+    operations: List[Dict[str, Any]], max_documents: int, max_bytes: int
+) -> Iterable[List[Dict[str, Any]]]:
+    """Split bulk operations by document count and serialized size.
+
+    An action line is never separated from its document. A single document over
+    ``max_bytes`` is sent alone.
+    """
+    batch: List[Dict[str, Any]] = []
+    documents = size = index = 0
+    while index < len(operations):
+        # Every bulk action except delete is followed by a source line.
+        width = 1 if "delete" in operations[index] else 2
+        entry = operations[index : index + width]
+        index += width
+        entry_size = sum(
+            len(json.dumps(line, ensure_ascii=False, default=str).encode("utf-8", "replace")) + 1
+            for line in entry
+        )
+        if batch and (documents >= max_documents or size + entry_size > max_bytes):
+            yield batch
+            batch, documents, size = [], 0, 0
+        batch.extend(entry)
+        documents += 1
+        size += entry_size
+    if batch:
+        yield batch
 
 
 def bulk_errors(response: Dict[str, Any]) -> List[Tuple[str, int, Any]]:

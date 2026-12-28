@@ -5,7 +5,7 @@ import pytest
 
 from openviking.server.identity import RequestContext, Role
 from openviking.service.search.service import SearchService
-from openviking_cli.exceptions import InvalidArgumentError
+from openviking_cli.exceptions import FailedPreconditionError, InvalidArgumentError
 from openviking_cli.session.user_id import UserIdentifier
 
 
@@ -13,12 +13,16 @@ def _ctx():
     return RequestContext(user=UserIdentifier("account", "user"), role=Role.USER)
 
 
-def _fs_with_backend_mode(mode):
+def _fs_with_backend_mode(mode, *, indexed=True, ready=True):
     requested = []
 
     async def get_account_backend(account_id):
         requested.append(account_id)
-        return SimpleNamespace(_mode=mode)
+        return SimpleNamespace(
+            _mode=mode,
+            fulltext_available=AsyncMock(return_value=indexed),
+            keyword_content_ready=AsyncMock(return_value=ready),
+        )
 
     vector_store = SimpleNamespace(get_account_backend=get_account_backend)
     return SimpleNamespace(_get_vector_store=lambda: vector_store), requested
@@ -32,6 +36,22 @@ async def test_keywords_search_is_allowed_on_an_elasticsearch_backend():
     await SearchService(fs).ensure_keywords_search_supported(_ctx())
 
     assert requested == ["account"]
+
+
+@pytest.mark.asyncio
+async def test_keywords_search_is_rejected_when_elasticsearch_content_is_disabled():
+    fs, _ = _fs_with_backend_mode("elasticsearch", indexed=False)
+
+    with pytest.raises(InvalidArgumentError, match="index_content"):
+        await SearchService(fs).ensure_keywords_search_supported(_ctx())
+
+
+@pytest.mark.asyncio
+async def test_keywords_search_asks_for_a_reindex_of_legacy_elasticsearch_records():
+    fs, _ = _fs_with_backend_mode("elasticsearch", ready=False)
+
+    with pytest.raises(FailedPreconditionError, match="reindexed"):
+        await SearchService(fs).ensure_keywords_search_supported(_ctx())
 
 
 @pytest.mark.asyncio

@@ -10,6 +10,7 @@ OpenViking defaults to embedded local vector storage (`storage.vectordb.backend:
 | --- | --- | --- | --- |
 | **VikingDB (Volcengine / BytePlus)** | `volcengine` / `vikingdb` | Yes (cluster/account) | Dense + sparse hybrid, BM25 keywords, Item Search, remote `path_glob` |
 | **PostgreSQL + pgvector** | `pgvector` | Yes (cluster-level) | Existing PostgreSQL infra, transactional batch upserts (no native BM25) |
+| **Elasticsearch 8.x** | `elasticsearch` | Yes (cluster-level) | Existing Elasticsearch infra, dense search, BM25 keywords |
 | **NVIDIA cuVS** | `cuvs` (or `local` + `auto_enable`) | No (local disk + GPU) | Single-host GPU dense acceleration |
 | **Local (default)** | `local` | No (exclusive lock) | Single-host dev and lightweight self-hosting |
 | **Remote HTTP** | `http` | Yes (cluster/account) | Standalone remote vector service |
@@ -92,6 +93,30 @@ Install `pip install 'openviking[pgvector]'` and enable **pgvector 0.8.0+** in `
 - Pgvector uses one SQL runtime loop; the async read-only pool opens `autocommit=True` connections on demand and is shared by dense queries and stateless reads. An explicit `async_read_pool_size: 0` selects the default of 64. The minimum applies only to the general-purpose pools. All pgvector database operations use psycopg 3 async pools.
 - Async dense reads load and validate collection metadata, table identity (OID), and index metadata once per reader, then reuse the cached SQL builder; a steady-state hot query sends a single TopK `SELECT` (`BEGIN`, `SET LOCAL`, and `COMMIT` still accompany the search when needed). Explicit `output_fields` are projected as-is, so a table without `content` raises the database's missing-column error instead of substituting `NULL`. Search SQL time and pool wait are recorded separately; searches over **500 ms** log a slow query and trigger a rate-limited per-collection index diagnosis. An index alert is emitted only after the catalog confirms the HNSW index is missing or invalid, never from latency alone. Native dense searches can fall back to a sequential scan when the physical HNSW index is missing; `search_implementation: "enhanced"` (`bd-pgvector`) passes the physical HNSW index to `ov_filtered_knn(...::regclass)` and fails fast with PostgreSQL's `UndefinedTable` error instead of falling back. A completed drop by this instance makes the next query raise `CollectionNotFoundError`, including `limit: 0`; after another replica drops and recreates the same name, an instance with a cached reader does not discover the new table or configuration.
 - `index_type`: `hnsw` supports ≤ **2000 dims** (use `flat` for 4096-dim models); `dsn_env` is an alternative to split fields; `search_implementation: "enhanced"` enables `bd-pgvector` (PG 17, ≤ 2000-dim HNSW). For narrow-directory queries on large tables, add a composite index on `(account_id, rtrim(btrim(uri), '/') text_pattern_ops)`.
+
+### Elasticsearch
+
+Install `pip install 'openviking[elasticsearch]'` and point `hosts` at an Elasticsearch 8.x cluster:
+
+```json
+{
+  "storage": {
+    "vectordb": {
+      "backend": "elasticsearch",
+      "name": "context",
+      "elasticsearch": {
+        "hosts": ["https://es.example.com:9200"],
+        "api_key": "${OV_ES_API_KEY}",
+        "index_content": true
+      }
+    }
+  }
+}
+```
+
+- `index_content` (default `true`) stores up to 1M characters of each file's text for BM25 keyword search (`search_type="keywords"`). This enlarges the index.
+- **Security**: file encryption does not cover text stored in Elasticsearch. Set `index_content: false` to stop writing file text there; this disables keyword search. Text that is already indexed stays until its records are deleted.
+- **Upgrading**: the index mapping does not change, but records written by earlier versions have no text. Run `ov reindex <uri> --mode vectors_only` on each content root; this calls the embedding model again. Keyword search returns `FAILED_PRECONDITION` while none of an account's records have text, and covers only the reindexed records after that.
 
 ### NVIDIA cuVS (Single-Host GPU Dense Search)
 

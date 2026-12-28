@@ -103,7 +103,7 @@ curl -X POST http://localhost:1933/api/v1/search/find \
 | 引數 | 位置 | 型別 | 必填 | 預設值 | 說明 |
 |---|---|---|---|---|---|
 | `mode` | Body | `string` | 否 | `"list"` | `"list"` 返回排序命中；設為 `"context"` 啟用[上下文組裝檢索](#search-context-mode) |
-| `search_type` | Body | `string` | 否 | `"semantic"` | `"semantic"`（向量召回）或 `"keywords"`（遠端 VikingDB BM25 全文召回；須提供非空 `query`，拒絕 `image_url`） |
+| `search_type` | Body | `string` | 否 | `"semantic"` | `"semantic"`（向量召回）或 `"keywords"`（遠端 VikingDB 或 Elasticsearch BM25 全文召回；須提供非空 `query`，拒絕 `image_url`） |
 | `session_id` | Body | `string` | 否 | `null` | 用於意圖分析與查詢擴充套件的會話 ID（Item 模式忽略） |
 | `args` | Body | `object` | 否 | `null` | `search_type="keywords"` 時支援 `bm25_k1`（`> 0`）、`bm25_b`（`[0, 1]`）、`post_process_input_limit`（`limit`–`2000000`）；或 Item `aggregation`（`"max"`/`"sum"`）。未知鍵報錯 |
 

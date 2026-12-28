@@ -17,7 +17,8 @@ from openviking.storage.expr import Contains, Eq, In, Or, PathScope, Range
 from openviking.storage.vectordb_adapters.elasticsearch_adapter import (
     ElasticsearchCollectionAdapter,
 )
-from openviking_cli.utils.config.vectordb_config import ElasticsearchConfig
+from openviking.storage.viking_vector_index_backend import _SingleAccountBackend
+from openviking_cli.utils.config.vectordb_config import ElasticsearchConfig, VectorDBBackendConfig
 
 pytestmark = pytest.mark.integration
 
@@ -144,6 +145,71 @@ def test_scalar_order_puts_missing_last(adapter):
 def test_keyword_search(adapter):
     assert _ids(adapter.search_by_keywords(query="apple")) == ["b", "d"]
     assert _ids(adapter.search_by_keywords(query="apple", filter=Eq("account_id", "acc2"))) == ["d"]
+
+
+@pytest.mark.asyncio
+async def test_backend_writes_are_found_by_content_keywords(adapter):
+    """The full write path must keep ``content``; tenant keyword search reads only it."""
+    config = VectorDBBackendConfig(
+        backend="elasticsearch",
+        name="context",
+        dimension=4,
+        elasticsearch=adapter._config,
+    )
+    backends = {
+        account: _SingleAccountBackend(
+            config=config, bound_account_id=account, shared_adapter=adapter
+        )
+        for account in ("acc", "acc2")
+    }
+
+    async def search(account):
+        records = await backends[account].search_by_keywords(
+            query="ERR_PATH_LOCK_TIMEOUT", mode="bm25", fields=["content"], output_fields=["uri"]
+        )
+        return _ids(records)
+
+    # The fixture's records have no content, like records from older versions.
+    assert await backends["acc"].keyword_content_ready() is False
+
+    for account in backends:
+        await backends[account].upsert(
+            {
+                "id": f"{account}-log",
+                "uri": f"viking://resources/{account}.log",
+                "level": 2,
+                "vector": [1, 0, 0, 0],
+                "abstract": "log file",
+                "content": "worker failed: ERR_PATH_LOCK_TIMEOUT after 30s",
+                "account_id": account,
+            }
+        )
+    assert await backends["acc"].keyword_content_ready() is True
+    assert await search("acc") == ["acc-log"]
+    assert await search("acc2") == ["acc2-log"]
+
+    result = await backends["acc"].update({"id": "acc-log", "search_tags": ["team=z"]})
+    assert result.ok
+    assert await search("acc") == ["acc-log"]
+
+
+def test_large_content_is_split_across_bulk_requests(adapter):
+    # Over 100 MB in total, which a single bulk request may not carry.
+    records = [
+        {
+            "id": f"big-{i}",
+            "uri": f"viking://resources/big/{i}.txt",
+            "vector": [1, 0, 0, 0],
+            "account_id": "big",
+            "content": f"needle{i} " + "filler " * 150_000,
+        }
+        for i in range(100)
+    ]
+
+    adapter.upsert(records)
+
+    assert adapter.count(Eq("account_id", "big")) == 100
+    assert _ids(adapter.search_by_keywords(query="needle99", fields=["content"])) == ["big-99"]
 
 
 def test_update_preserves_other_fields_and_rejects_missing(adapter):
