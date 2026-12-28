@@ -62,6 +62,8 @@ permissions:
 jobs:
   guard:
     name: Resolve release channel
+    # Forks have no publish credentials; there, release only by manual dispatch.
+    if: github.repository == 'volcengine/OpenViking' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
