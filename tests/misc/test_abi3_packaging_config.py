@@ -44,7 +44,6 @@ def test_release_workflows_default_to_single_cp311_and_drop_pybind11():
     release_workflow = _read_text(".github/workflows/release.yml")
     lite_workflow = _read_text(".github/workflows/_test_lite.yml")
     full_workflow = _read_text(".github/workflows/_test_full.yml")
-    codeql_workflow = _read_text(".github/workflows/_codeql.yml")
     uv_lock = _read_text("uv.lock")
 
     assert "default: '[\"3.11\"]'" in build_workflow
@@ -55,7 +54,6 @@ def test_release_workflows_default_to_single_cp311_and_drop_pybind11():
         build_workflow,
         lite_workflow,
         full_workflow,
-        codeql_workflow,
     ):
         assert "pybind11" not in workflow_text
     assert 'name = "pybind11"' not in uv_lock

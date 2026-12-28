@@ -7,9 +7,9 @@ import threading
 
 import pytest
 
-from openviking.service.task_change_feed import RESYNC, TaskChangeFeed
-from openviking.service.task_store import PersistentTaskStore
-from openviking.service.task_tracker import TaskRecord, TaskTracker
+from openviking.service.task.change_feed import RESYNC, TaskChangeFeed
+from openviking.service.task.store_file import FileTaskWorkStore
+from openviking.service.task.tracker import TaskRecord, TaskTracker
 from tests.test_task_tracker import _FakeAgfs
 
 pytestmark = pytest.mark.asyncio
@@ -77,7 +77,7 @@ async def test_failing_predicate_does_not_block_other_subscribers():
 
 
 async def test_tracker_publishes_committed_mutations():
-    tracker = TaskTracker(store=PersistentTaskStore(_FakeAgfs()))
+    tracker = TaskTracker(store=FileTaskWorkStore(_FakeAgfs()))
     sub = tracker.change_feed.subscribe(lambda task: True)
 
     task = await tracker.create("add_resource", account_id="acme", user_id="alice")

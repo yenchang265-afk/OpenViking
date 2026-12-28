@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from openviking.server.identity import RequestContext, Role
-from openviking.service.external_task_service import ExternalTaskService
-from openviking.service.task_pagination import decode_cursor, encode_cursor, page_scope
-from openviking.service.task_store import PersistentTaskStore
-from openviking.service.task_tracker import TaskStatus, TaskTracker
+from openviking.service.external_task.service import ExternalTaskService
+from openviking.service.task.pagination import decode_cursor, encode_cursor, page_scope
+from openviking.service.task.store_file import FileTaskWorkStore
+from openviking.service.task.tracker import TaskStatus, TaskTracker
 from openviking_cli.exceptions import ConflictError, InvalidArgumentError
 from openviking_cli.session.user_id import UserIdentifier
 from tests.test_task_tracker import _FakeAgfs
@@ -38,7 +38,7 @@ _FORK_SKIP = pytest.mark.skip(reason="in-server Compile port pending (see UPSTRE
 )
 def test_compile_builtin_skill_uri(skill, valid):
     """Compile accepts system Skill roots and rejects other system directories."""
-    from openviking.service.compile_service import CompileRequest, CompileService
+    from openviking.service.compile.service import CompileRequest, CompileService
     from openviking_cli.utils.config.open_viking_config import CompileApiConfig
 
     service = CompileService(CompileApiConfig(), ExternalTaskService(), SimpleNamespace())
@@ -59,7 +59,7 @@ def test_compile_builtin_skill_uri(skill, valid):
 
 @pytest.mark.parametrize("target", ["viking://user/alice/skills", "viking://agent/skills"])
 def test_compile_accepts_account_skill_targets(target):
-    from openviking.service.compile_service import CompileRequest, CompileService
+    from openviking.service.compile.service import CompileRequest, CompileService
     from openviking_cli.utils.config.open_viking_config import CompileApiConfig
 
     service = CompileService(CompileApiConfig(), ExternalTaskService(), SimpleNamespace())
@@ -78,7 +78,7 @@ def test_compile_accepts_account_skill_targets(target):
 @pytest.mark.asyncio
 async def test_compile_api_rejects_system_target_without_creating_task(service, app, client):
     from openviking.server.auth import get_request_context
-    from openviking.service.task_tracker import get_task_tracker
+    from openviking.service.task.tracker import get_task_tracker
 
     ctx = RequestContext(user=service.user, role=Role.USER, api_key="test-compile-key")
     app.dependency_overrides[get_request_context] = lambda: ctx
@@ -117,7 +117,7 @@ async def test_compile_api_rejects_system_source_without_creating_task(
     source, service, app, client
 ):
     from openviking.server.auth import get_request_context
-    from openviking.service.task_tracker import get_task_tracker
+    from openviking.service.task.tracker import get_task_tracker
 
     ctx = RequestContext(user=service.user, role=Role.ADMIN, api_key="test-compile-key")
     app.dependency_overrides[get_request_context] = lambda: ctx
@@ -147,7 +147,7 @@ async def test_compile_api_rejects_system_source_without_creating_task(
 @pytest.mark.asyncio
 async def test_page_reads_past_200_and_isolates_owner():
     agfs = _FakeAgfs()
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     owner = {"account_id": "acme", "user_id": "alice"}
     for index in range(205):
@@ -159,7 +159,7 @@ async def test_page_reads_past_200_and_isolates_owner():
         )
     await tracker.create("compile", task_id="foreign", account_id="acme", user_id="bob")
     # Empty cache: pagination must read durable records without repopulating all tasks.
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     filters = {
         "task_type": "compile",
@@ -195,16 +195,16 @@ def test_cursor_is_bound_to_identity_and_filters():
 async def test_concurrent_submission_retry_and_restart(monkeypatch):
     import ragfs_python
 
-    import openviking.service.external_task_service as module
+    import openviking.service.external_task.service as module
     from openviking.storage.queuefs.external_task_processor import ExternalTaskProcessor
     from openviking.storage.queuefs.process_result import ProcessOutcome
     from openviking.storage.queuefs.queue_manager import QueueManager
 
     agfs = _FakeAgfs()
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     monkeypatch.setattr(module, "get_task_tracker", lambda: tracker)
-    monkeypatch.setattr("openviking.service.task_tracker.get_task_tracker", lambda: tracker)
+    monkeypatch.setattr("openviking.service.task.tracker.get_task_tracker", lambda: tracker)
     transport = ragfs_python.RAGFSBindingClient()
     transport.mount("queuefs", "/queue", {"backend": "memory"})
     manager = QueueManager(transport)
@@ -228,7 +228,7 @@ async def test_concurrent_submission_retry_and_restart(monkeypatch):
     try:
         results = await asyncio.gather(*(service.create("compile", **params) for _ in range(5)))
         assert len({t.task_id for t in results}) == 1
-        tracker = TaskTracker(PersistentTaskStore(agfs))
+        tracker = TaskTracker(FileTaskWorkStore(agfs))
         again = await service.create("compile", **params)
         assert again.task_id == results[0].task_id
         with pytest.raises(ConflictError):
@@ -240,7 +240,7 @@ async def test_concurrent_submission_retry_and_restart(monkeypatch):
         # The server stops while the first task is mid-pipeline; its message is unacked.
         owner = {"account_id": ctx.account_id, "user_id": ctx.user.user_id}
         await tracker.start(again.task_id, stage="pipeline", **owner)
-        tracker = TaskTracker(PersistentTaskStore(agfs))
+        tracker = TaskTracker(FileTaskWorkStore(agfs))
         service = ExternalTaskService()
         service.register(provider)
         await manager.prepare_task_tracking(tracker)
@@ -290,15 +290,15 @@ async def test_http_contract_preserves_legacy_list_and_retries(monkeypatch, tmp_
 
     import openviking.server.routers.compile as compile_router
     import openviking.server.routers.tasks as task_router
-    import openviking.service.external_task_service as external
-    import openviking.service.task_tracker as tracker_module
+    import openviking.service.external_task.service as external
+    import openviking.service.task.tracker as tracker_module
     from openviking.server.auth import get_request_context
-    from openviking.service.compile_service import CompileService
+    from openviking.service.compile.service import CompileService
     from openviking_cli.exceptions import OpenVikingError
     from openviking_cli.utils.config.open_viking_config import CompileApiConfig
 
     agfs = _FakeAgfs()
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     monkeypatch.setattr(external, "get_task_tracker", lambda: tracker)
     monkeypatch.setattr(task_router, "get_task_tracker", lambda: tracker)
@@ -386,7 +386,7 @@ async def test_http_contract_preserves_legacy_list_and_retries(monkeypatch, tmp_
         assert retry_after_cancel.json()["result"]["task_id"] == task_id
         assert "submission_hash" not in retry_after_cancel.json()["result"]["meta"]
         ctx = RequestContext(user=UserIdentifier("acme", "alice"), role=Role.ROOT)
-        store = PersistentTaskStore(agfs)
+        store = FileTaskWorkStore(agfs)
         tracker = TaskTracker(store)
         root_page = await client.get(
             "/api/v1/tasks", params={"pagination": "cursor", "task_type": "compile"}
@@ -426,7 +426,7 @@ async def test_schedule_retries_initial_failure_and_disables_deleted_targets(ser
     """Initial failure remains retryable; invalid credentials and deletion disable scheduling."""
     from datetime import datetime, timedelta
 
-    import openviking.service.compile_scheduler as scheduling
+    import openviking.service.compile.scheduler as scheduling
 
     store = service.compile.lifecycle.store
     account = service.user.account_id
@@ -480,7 +480,7 @@ async def test_schedule_retries_initial_failure_and_disables_deleted_targets(ser
 @pytest.mark.asyncio
 async def test_cursor_prunes_cold_expired_records_without_loading_cache():
     agfs = _FakeAgfs()
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     owner = {"account_id": "acme", "user_id": "alice"}
     for task_id, status, days in [
@@ -496,7 +496,7 @@ async def test_cursor_prunes_cold_expired_records_without_loading_cache():
         payload["status"] = status.value
         payload["updated_at"] = time.time() - days * 86400
         agfs.files[path] = json.dumps(payload).encode()
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     await tracker.delete_expired()
     page = await asyncio.wait_for(
@@ -521,7 +521,7 @@ async def test_cursor_prunes_cold_expired_records_without_loading_cache():
 async def test_cursor_cleanup_preserves_recreated_task(monkeypatch):
     """A second worker can expire a task before the client retries its original key."""
     agfs = _FakeAgfs()
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     owner = {"account_id": "acme", "user_id": "alice"}
     task = await tracker.create("compile", task_id="cmp_" + "a" * 64, **owner)
@@ -532,7 +532,7 @@ async def test_cursor_cleanup_preserves_recreated_task(monkeypatch):
     payload["updated_at"] = time.time() - 2 * 86400
     agfs.files[path] = json.dumps(payload).encode()
 
-    store = PersistentTaskStore(agfs)
+    store = FileTaskWorkStore(agfs)
     tracker = TaskTracker(store)
     scanned = asyncio.Event()
     resume = asyncio.Event()
@@ -548,14 +548,14 @@ async def test_cursor_cleanup_preserves_recreated_task(monkeypatch):
     cleanup = asyncio.create_task(tracker.delete_expired())
     try:
         await asyncio.wait_for(scanned.wait(), timeout=3)
-        writer = TaskTracker(PersistentTaskStore(agfs))
+        writer = TaskTracker(FileTaskWorkStore(agfs))
         expired = await writer.delete_expired()
         assert [entry.task_id for entry in expired.deleted] == [task.task_id]
         recreated = await writer.create("compile", task_id=task.task_id, **owner)
         assert recreated.status == TaskStatus.PENDING
         resume.set()
         assert not (await asyncio.wait_for(cleanup, timeout=3)).deleted
-        restored = await TaskTracker(PersistentTaskStore(agfs)).get(task.task_id, **owner)
+        restored = await TaskTracker(FileTaskWorkStore(agfs)).get(task.task_id, **owner)
         assert restored is not None and restored.status == TaskStatus.PENDING
     finally:
         if not cleanup.done():

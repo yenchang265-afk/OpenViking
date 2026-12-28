@@ -185,7 +185,14 @@ function main() {
       if (failure) console.log(failure.log);
       console.log("::endgroup::");
       rows.push({ host, release, failure });
-      if (failure && args.reportIssues) reportIssue(host, release, failure);
+      if (failure && args.reportIssues) {
+        // The run still fails below; an unfiled issue (e.g. issues disabled) must not hide the other hosts.
+        try {
+          reportIssue(host, release, failure);
+        } catch (error) {
+          console.log(`::warning::could not file an issue: ${error.message}`);
+        }
+      }
     }
   }
 

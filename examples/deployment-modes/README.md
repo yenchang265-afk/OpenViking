@@ -26,7 +26,7 @@ development.
 
 Changing examples does not migrate data. To move an existing installation, follow
 the transition steps in
-[Shared state and multiple server replicas](../../docs/en/guides/23-shared-deployment.md#transition-an-existing-installation).
+[Shared state and multiple server replicas](../../docs/en/operate/deployment/shared-deployment.md#transition-an-existing-installation).
 
 ## First-time setup on the stack examples
 
@@ -135,7 +135,7 @@ Elasticsearch and the embedding model together. The root key cannot call data AP
 Both are optional. Give replicas the same `ov.conf` and secrets, and add them only
 after step 7 passes. Run exactly one bot, separately, with persistent storage;
 the guide's
-[Separate VikingBot for Studio](../../docs/en/guides/23-shared-deployment.md#separate-vikingbot-for-studio)
+[Separate VikingBot for Studio](../../docs/en/operate/deployment/shared-deployment.md#separate-vikingbot-for-studio)
 section covers the setup.
 
 ## Notes

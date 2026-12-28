@@ -1,7 +1,7 @@
 const workspace = {
   appShell: {
     adminNavigation: {
-      gateway: '閘道器',
+      gateway: '上下文 API',
       loadingUsers: '正在載入使用者…',
       userScopeUnavailable:
         '無法使用所選 User 身份查詢，請檢查其 API Key 或選擇其他 User。',
@@ -114,7 +114,7 @@ const workspace = {
       back: '返回',
       enterWorkbench: '進入工作臺',
       returnManagement: '管理團隊',
-      gatewayManagement: '閘道器管理',
+      gatewayManagement: '上下文 API 管理',
       selectUser: '選擇 User',
       selectUserDescription: '請先選擇具備有效資料憑據的 User，再進入工作臺。',
       unavailable: '無法訪問管理模式',
@@ -135,11 +135,8 @@ const workspace = {
     },
     footer: {
       agentIntegrations: 'Agent 接入',
-      beta: 'Beta',
       connection: '連線設定',
-      gateway: 'OpenViking 閘道器',
-      gatewayBeta: 'OpenViking 閘道器 · Beta',
-      docs: '檔案站',
+      docs: '文件站',
       github: 'GitHub',
       sdkApi: 'SDK 與 API',
       users: '使用者與許可權',
@@ -391,6 +388,29 @@ const workspace = {
     detail: {
       back: '返回',
       contentLoading: '正在載入經驗內容...',
+      impactTab: '應用效果',
+      sourcesTab: '來源軌跡',
+      allTime: '全部時間',
+      last7Days: '近 7 天',
+      last30Days: '近 30 天',
+      outcomesTitle: '結果分佈',
+      trajectoriesTitle: '應用軌跡',
+      loadMore: '載入更多',
+      retry: '重試',
+      loading: '載入中...',
+      loadFailed: '載入失敗',
+      empty: '暫無資料',
+      emptyList: '暫無經驗記錄',
+      previousPage: '上一頁',
+      nextPage: '下一頁',
+      pageLabel: '第 {{page}} 頁',
+      outcomes: {
+        success: '成功',
+        failure: '失敗',
+        partial: '部分成功',
+        unknown: '未知',
+        unfinished: '未完成',
+      },
     },
   },
   skillsPage: {
@@ -912,7 +932,7 @@ const workspace = {
   },
   settings: {
     gatewayConnection: {
-      title: '登入 OpenViking 閘道器',
+      title: '登入 OpenViking 上下文 API',
       openvikingUrl: '這臺閘道器連線的 OpenViking：{{url}}',
       apiKey: 'OpenViking API 金鑰',
       keyHint: '使用者、帳號管理員或 Root 的 API 金鑰都可以。',
@@ -1559,6 +1579,9 @@ const workspace = {
       keyRegenerated: 'API 金鑰已重新生成',
       roleUpdated: '{{user}} 的角色已修改為 {{role}}',
       userCreated: '使用者已建立',
+      userDeletionUnconfirmed:
+        '無法確認 {{user}} 是否已刪除，請重新整理使用者列表檢視結果。',
+      userDeleting: '{{user}} 已停用，後臺正在清理相關資料',
       userRemoved: '{{user}} 已刪除',
     },
   },

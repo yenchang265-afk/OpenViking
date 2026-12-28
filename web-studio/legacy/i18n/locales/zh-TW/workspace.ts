@@ -68,10 +68,8 @@ const workspace = {
     },
     footer: {
       agentIntegrations: 'Agent 接入',
-      beta: 'Beta',
       connection: '連線設定',
-      gateway: 'Business Context Platform 閘道器',
-      gatewayBeta: 'Business Context Platform 閘道器 · Beta',
+      gateway: '上下文 API',
       docs: '文件站',
       github: 'GitHub',
       sdkApi: 'SDK 與 API',
@@ -1042,7 +1040,7 @@ const workspace = {
   },
   settings: {
     gatewayConnection: {
-      title: '登入 Business Context Platform 閘道器',
+      title: '登入 Business Context Platform 上下文 API',
       openvikingUrl: '這臺閘道器連線的 Business Context Platform：{{url}}',
       apiKey: 'Business Context Platform API 金鑰',
       keyHint: '使用者、帳號管理員或 Root 的 API 金鑰都可以。',
@@ -1650,6 +1648,9 @@ const workspace = {
       keyRegenerated: 'API 金鑰已重新生成',
       roleUpdated: '{{user}} 的角色已修改為 {{role}}',
       userCreated: '使用者已建立',
+      userDeletionUnconfirmed:
+        '無法確認 {{user}} 是否已刪除，請重新整理使用者列表檢視結果。',
+      userDeleting: '{{user}} 已停用，後臺正在清理相關資料',
       userRemoved: '{{user}} 已刪除',
     },
   },

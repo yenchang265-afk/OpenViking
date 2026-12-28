@@ -12,6 +12,7 @@ from openviking.core.uri_validation import validate_request_viking_uri
 from openviking.models.embedder.base import embed_compat
 from openviking.observability.reporting.token_sources import bind_dashboard_token_source_type
 from openviking.server.identity import RequestContext
+from openviking.utils.model_aimd import model_admission_scope
 from openviking_cli.exceptions import (
     EmbeddingFailedError,
     InvalidArgumentError,
@@ -49,7 +50,7 @@ async def compile_embeddings(
     vectors = []
     for start in range(0, len(texts), 4):
         try:
-            with bind_dashboard_token_source_type("compile"):
+            with model_admission_scope(), bind_dashboard_token_source_type("compile"):
                 batch = await asyncio.gather(
                     *(embed_compat(embedder, text) for text in texts[start : start + 4])
                 )

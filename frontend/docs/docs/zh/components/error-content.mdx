@@ -1,0 +1,53 @@
+# ErrorContent 錯誤展示
+
+統一的區域性錯誤展示元件，支援頁面大區塊、彈窗/面板緊湊區、行內輕提示與灰底卡片四種尺寸，以及可展開和一鍵複製的技術詳情面板。
+
+## 互動演示
+
+切換 `size` 檢視四種容器佈局；開啟「附帶技術詳情」可體驗展開與複製診斷資訊。
+
+```tsx file="../../_demos/error-content-basic.tsx" preview
+
+```
+
+## 樣式與匯入
+
+```tsx
+import { ErrorContent } from '@openviking/react/components/error-content';
+import '@openviking/react/components/error-content/style.css';
+```
+
+## API
+
+### ErrorContent
+
+| 引數             | 說明                                                                                                 | 型別                                                  | 預設值      |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------- |
+| title            | 主標題                                                                                               | `ReactNode`                                           | 必填        |
+| description      | 副說明，省略時不渲染                                                                                 | `ReactNode`                                           | -           |
+| details          | 技術詳情原文；傳入時自動渲染「檢視詳情」與複製按鈕                                                   | `string`                                              | -           |
+| size             | 容器尺寸：`default` 頁面區塊、`compact` 區域性彈窗/模組、`inline` 純文本行內、`inline-card` 灰底卡片 | `'default' \| 'compact' \| 'inline' \| 'inline-card'` | `'default'` |
+| illustration     | 插畫或圖示；`default`/`compact` 支援內建插畫名或 `ReactNode`，傳 `null` 隱藏                         | `ErrorContentIllustration`                            | 隨尺寸預設  |
+| actions          | 操作區，可放入重試按鈕或任意控制元件組合                                                             | `ReactNode`                                           | -           |
+| labels           | 覆蓋內建技術詳情與複製控制元件文案                                                                   | `ErrorContentLabels`                                  | 隨 i18n     |
+| role             | 無障礙語義角色；中性狀態（如 404 / 無法預覽）可傳 `'status'`                                         | `'alert' \| 'status'`                                 | `'alert'`   |
+| className、style | 附加樣式類與內聯樣式                                                                                 | `string`、`CSSProperties`                             | -           |
+
+:::details 插畫名稱與 ErrorContentLabels 欄位
+
+**內建插畫名**（僅 `size="default"` 與 `size="compact"` 生效，預設 `'load-failed'`）：
+
+`'load-failed'`、`'network-error'`、`'forbidden'`、`'unavailable'`、`'crash'`、`'documents'`、`'folder'`、`'chart'`、`'conversation'`、`'people'`、`'search'`、`'tray'`。
+
+**ErrorContentLabels**：
+
+| 欄位         | 說明             | 型別     | 預設值       |
+| ------------ | ---------------- | -------- | ------------ |
+| details      | 展開詳情按鈕文案 | `string` | `'檢視詳情'` |
+| hideDetails  | 收起詳情按鈕文案 | `string` | `'收起詳情'` |
+| detailsTitle | 詳情區標題       | `string` | `'診斷資訊'` |
+| copyDetails  | 複製詳情按鈕文案 | `string` | `'複製詳情'` |
+| copied       | 複製成功反饋文案 | `string` | `'已複製'`   |
+| copyFailed   | 複製失敗反饋文案 | `string` | `'複製失敗'` |
+
+:::

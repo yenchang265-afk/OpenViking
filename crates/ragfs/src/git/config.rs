@@ -173,7 +173,7 @@ pub struct GitSnapshotLogPostgresConfig {
     /// Environment variable that contains a PostgreSQL URL, including TLS settings.
     pub dsn_env: String,
     /// Maximum PostgreSQL pool connections.
-    #[serde(default = "default_mysql_max_connections")]
+    #[serde(default = "default_postgres_max_connections")]
     pub max_connections: u32,
     /// Pool connection acquisition timeout in milliseconds.
     #[serde(default = "default_mysql_connect_timeout_ms")]
@@ -248,6 +248,9 @@ fn default_snapshot_log_provider() -> String {
 }
 fn default_mysql_max_connections() -> u32 {
     16
+}
+fn default_postgres_max_connections() -> u32 {
+    32
 }
 fn default_mysql_connect_timeout_ms() -> u64 {
     3_000
@@ -361,7 +364,7 @@ mod tests {
         .unwrap();
         let postgres = cfg.snapshot.log.postgres.unwrap();
         assert_eq!(postgres.dsn_env, "SNAPSHOT_PG_DSN");
-        assert_eq!(postgres.max_connections, 16);
+        assert_eq!(postgres.max_connections, 32);
         assert_eq!(postgres.connect_timeout_ms, 3000);
         assert_eq!(postgres.operation_timeout_ms, 3000);
     }

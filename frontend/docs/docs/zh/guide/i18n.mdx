@@ -6,10 +6,12 @@
 
 在應用入口呼叫 `initI18n('en')` 可將介面初始化為英文；呼叫 `initI18n()` 使用中文。可以通過第二個引數傳入詞條，也可以在執行時載入後追加：
 
+本地詞條同步生效，不需要 `await`。應用可以在首屏渲染後合併遠端詞條。
+
 ```ts
 import { getI18n, initI18n } from '@openviking/react/i18n';
 
-await initI18n('en');
+initI18n('en');
 getI18n().addResourceBundle(
   'en',
   'openviking-ui',
@@ -24,7 +26,7 @@ getI18n().addResourceBundle(
 
 元件庫詞條統一用單花括號 `{name}` 插入變數，通過 `initI18n` 或 `addResourceBundle` 提供的詞條也使用相同寫法。宿主自己的 i18next 配置保持獨立。
 
-如需修改個別文案，使用元件的 `labels`。已有 `locale` 引數只用於日期、數字等格式和相關佈局。[AgentConnect](../components/agent-connect) 的目錄也跟隨 i18next 的當前語言。
+所有元件與區塊的文案、日期、數字和佈局統一跟隨全域性 i18next 例項的當前語言；如需修改個別文案，使用元件提供的 `labels`。
 
 ## 覆蓋文案
 
@@ -35,11 +37,11 @@ getI18n().addResourceBundle(
 - 空字串保留為顯式覆蓋，對應文案顯示為空。
 - 巢狀物件逐鍵合併，覆蓋一個欄位不會丟掉其他預設項。
 
-業務內容、插槽和回撥裡的文案由你提供，不隨 `locale` 翻譯。
+業務內容、插槽和回撥裡的文案由你提供，切換應用語言時保留原文。
 
 ## 切換語言
 
-呼叫 `getI18n().changeLanguage('en')` 或補充詞條後，已開啟的元件會更新介面文案，已有記錄、會話和草稿會保留。請求仍由業務條件控制，服務端返回的內容、錯誤原文、AI 回覆和使用者輸入保持原樣。AgentConnect 切換語言時會載入對應語言的目錄。
+呼叫 `getI18n().changeLanguage('en')` 或補充詞條後，已開啟的元件會更新介面文案，已有記錄、會話和草稿會保留。服務端返回的內容、錯誤原文、AI 回覆和使用者輸入保持原樣。
 
 ## 程式碼演示
 

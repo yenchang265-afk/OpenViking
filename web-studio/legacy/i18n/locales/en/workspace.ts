@@ -70,10 +70,8 @@ const workspace = {
     },
     footer: {
       agentIntegrations: 'Agent Integrations',
-      beta: 'Beta',
       connection: 'Connection Settings',
-      gateway: 'Gateway',
-      gatewayBeta: 'Gateway · Beta',
+      gateway: 'Context API',
       docs: 'Documentation',
       github: 'GitHub',
       sdkApi: 'SDK & API',
@@ -1082,7 +1080,7 @@ const workspace = {
   },
   settings: {
     gatewayConnection: {
-      title: 'Sign in to Business Context Platform Gateway',
+      title: 'Sign in to Business Context Platform Context API',
       openvikingUrl: 'This gateway uses Business Context Platform at {{url}}',
       apiKey: 'Business Context Platform API key',
       keyHint: 'A user, account admin or root API key all work.',
@@ -1719,6 +1717,9 @@ const workspace = {
       keyRegenerated: 'API key regenerated',
       roleUpdated: "{{user}}'s role changed to {{role}}",
       userCreated: 'User created',
+      userDeletionUnconfirmed:
+        'Could not confirm deletion of {{user}}. Refresh the user list to check the result.',
+      userDeleting: '{{user}} disabled. Data cleanup is in progress.',
       userRemoved: '{{user}} deleted',
     },
   },

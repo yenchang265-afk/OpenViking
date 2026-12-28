@@ -1,0 +1,214 @@
+---
+description: 配置 OpenVikingProvider、直接使用 createOvClient 呼叫原生 API、處理 SSE 事件流與 OvClientError 錯誤。
+---
+
+# 請求客戶端
+
+OpenViking 請求客戶端從 `@openviking/react/client` 匯出，包含把配置下發給區塊的 `OpenVikingProvider`，以及面向 React 樹外或自定義請求的 `createOvClient`。
+
+## 配置 OpenVikingProvider
+
+在應用根部配置一次 Provider。傳入欄位值而非手工拼裝請求頭：
+
+```tsx
+import { OpenVikingProvider } from '@openviking/react/client';
+import { FileBrowser } from '@openviking/react/modules/file-browser';
+import '@openviking/react/modules/file-browser/style.css';
+
+export function ClientExample({
+  accountId,
+  userId,
+  libraryId,
+  endpoint,
+  apiKey,
+}: {
+  accountId?: string;
+  userId?: string;
+  libraryId?: string;
+  endpoint?: string;
+  apiKey?: string;
+}) {
+  return (
+    <OpenVikingProvider
+      baseUrl={endpoint ?? '/openviking'}
+      apiKey={apiKey}
+      accountId={accountId}
+      userId={userId}
+      resourceId={libraryId}
+    >
+      <div style={{ height: 480 }}>
+        <FileBrowser />
+      </div>
+    </OpenVikingProvider>
+  );
+}
+```
+
+- 掛載 Provider 本身不發起請求，也不讀取瀏覽器中儲存的憑證。
+- 命名約定：`OpenVikingProvider`、`createOvClient` 及單次請求選項均統一使用 **`baseUrl`**。
+- 跨域與 Cookie：`credentials` 預設值為 `'include'`。跨域場景下，服務端需返回精確的 `Access-Control-Allow-Origin` 和 `Access-Control-Allow-Credentials: true`；若僅使用 `apiKey` 且無需攜帶 Cookie，可在 Provider 或 `createOvClient` 中設為 `credentials="omit"` 或 `"same-origin"`。
+
+## 配置欄位
+
+每個身份欄位都是純值，請求頭由客戶端自動組裝，呼叫方無需手寫 `X-API-Key`、`X-OpenViking-Account`、`X-OpenViking-User` 或 `V-Resource-Id`。
+
+| 欄位          | 請求頭                 | 說明                                                                                           |
+| ------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `baseUrl`     | -                      | 服務地址及可選閘道器字首，不含 `/api/v1`。空字串表示同源。                                     |
+| `apiKey`      | `X-API-Key`            | API Key 憑證；使用瀏覽器 Cookie 鑑權時可省略。                                                 |
+| `accountId`   | `X-OpenViking-Account` | OpenViking 帳號 ID，對應資料空間。                                                             |
+| `userId`      | `X-OpenViking-User`    | 帳號內的使用者 ID。                                                                            |
+| `resourceId`  | `V-Resource-Id`        | 當前庫 ID。資料面介面需要它。                                                                  |
+| `signal`      | -                      | 中止請求的 `AbortSignal`。                                                                     |
+| `credentials` | -                      | 傳給 `fetch` 的 `RequestCredentials`。預設 `'include'`，可覆蓋為 `'same-origin'` 或 `'omit'`。 |
+| `fetch`       | -                      | 替換全域性 `fetch`，用於測試、自定義閘道器或鏈路追蹤。只能在 Provider 或客戶端上設定。         |
+
+四個身份欄位（`apiKey`、`accountId`、`userId`、`resourceId`）均支援傳入同步或非同步函式 `() => string | Promise<string>`。函式在每次請求時求值，便於接入短期 Token 或動態憑證；欄位省略或返回空字串時不傳送對應請求頭。
+
+## 分層覆蓋
+
+區塊或單次請求可以覆蓋個別欄位（`baseUrl`、身份欄位和 `signal`）。按「本次請求 > 最近 Provider > 預設值」逐欄位解析；巢狀 Provider 繼承省略的欄位：
+
+```ts
+await client.request({
+  method: 'GET',
+  path: OV_PATHS.fsLs,
+  query: { uri },
+  options: { resourceId: otherLibraryId },
+});
+```
+
+`baseUrl: ''` 明確表示「同源」，與省略該欄位不同。身份欄位傳空字串會清除從上層繼承的值。
+
+## 直接呼叫 createOvClient
+
+`createOvClient` 不依賴 React 樹，適用於應用初始化、自定義資料載入器或後臺輪詢：
+
+```ts
+import { createOvClient, OV_PATHS } from '@openviking/react/client';
+
+export async function listDirectory(
+  uri: string,
+  identity: {
+    apiKey: string;
+    accountId?: string;
+    userId?: string;
+    resourceId?: string;
+  },
+) {
+  const client = createOvClient({
+    baseUrl: 'https://ov.example.com',
+    ...identity,
+  });
+
+  return client.request<{ uri: string; isDir?: boolean }[]>({
+    method: 'GET',
+    path: OV_PATHS.fsLs,
+    query: { uri, output: 'agent' },
+  });
+}
+```
+
+- `request` 直接返回原生響應信封中的 `result`。
+- 需要分頁資訊時使用 `requestEnvelope`，返回 `{ result, hasMore }`（響應設定 `has_more: true` 時 `hasMore` 為 `true`）：
+
+```ts
+const { result, hasMore } = await client.requestEnvelope<{ uri: string }[]>({
+  method: 'GET',
+  path: OV_PATHS.fsLs,
+  query: { uri, node_limit: 200, offset: 0 },
+});
+```
+
+## 二進位制響應與下載
+
+設定 `responseType: 'blob'` 跳過 JSON 信封解析，直接返回原始 `Blob`（用於圖片預覽與檔案下載）：
+
+```ts
+const blob = await client.request<Blob>({
+  method: 'GET',
+  path: OV_PATHS.contentDownload,
+  query: { uri },
+  responseType: 'blob',
+});
+```
+
+失敗響應仍按 JSON 信封解析並保留 `OvClientError.code`。`requestEnvelope` 不接受 `responseType: 'blob'`。
+
+## SSE 事件流
+
+`stream` 建立 SSE 連線並返回可 `for await` 消費的流物件：
+
+```ts
+const stream = await client.stream({
+  method: 'POST',
+  path: OV_PATHS.botChatStream,
+  body: { message, session_id },
+});
+
+for await (const event of stream) {
+  // event.data 為原始文本，事件型別位於 JSON 內容中
+}
+
+stream.abort();
+```
+
+- 預設傳送 `accept: text/event-stream`，心跳註釋（`: keepalive`）不會觸發事件。
+- HTTP 失敗、非事件流 `content-type` 或錯誤信封會在 `stream` resolve 前丟擲 `OvClientError`。
+- 呼叫 `stream.abort()` 或通過 `signal` 取消時，迭代安靜結束而不丟擲 `AbortError`。每條流只能迭代一次。
+
+## 介面路徑常量
+
+`OV_PATHS`（`as const` 物件）集中維護原生介面路徑；帶路徑引數的介面使用 `OV_PATH_BUILDERS`（自動 URL 編碼）：
+
+```ts
+import {
+  createOvClient,
+  OV_PATHS,
+  OV_PATH_BUILDERS,
+} from '@openviking/react/client';
+
+export async function appendMessage(
+  client: ReturnType<typeof createOvClient>,
+  sessionId: string,
+  content: string,
+) {
+  await client.request({
+    method: 'POST',
+    path: OV_PATH_BUILDERS.sessionMessages(sessionId),
+    body: { role: 'user', content },
+  });
+}
+```
+
+## 錯誤處理
+
+`OvClientError` 是 `request`、`requestEnvelope` 和 `stream` 的統一錯誤型別，通過 `isOvClientError(err)` 進行型別收窄。保留 `code`、`statusCode`、`details`、`requestId` 和 `responseBody`。
+
+服務端未返回錯誤碼時，`code` 為以下之一：
+
+- `HTTP_<status>`：HTTP 狀態錯誤。
+- `UNKNOWN`：`status: 'error'` 響應未攜帶錯誤碼。
+- `NETWORK_ERROR`：網路或傳輸層失敗。
+- `UNEXPECTED_CONTENT_TYPE`：`stream` 響應不是 `text/event-stream`。
+- `INVALID_REQUEST`：`requestEnvelope` 請求了 `blob`。
+
+通過 `signal` 取消請求會以原始 `AbortError` 拒絕，不算客戶端失敗。
+
+### 請求失敗通知與複製錯誤資訊
+
+通過 `OpenVikingProvider` 發起的區塊請求預設將失敗釋出到共享通知通道，右上角自動展示包含後端錯誤原文的堆疊通知，並提供「複製錯誤資訊」一鍵複製操作名、完整錯誤資訊、錯誤碼、HTTP 狀態碼與 Request ID；若希望接入宿主自己的通知系統，可通過 `OpenVikingProvider.onRequestError` 統一接管。
+
+## 替換傳輸層（自定義 fetch）
+
+通過向 `OpenVikingProvider` 或 `createOvClient` 傳入自定義 `fetch`，可接入閘道器簽名、埋點追蹤或離線測試樁：
+
+```tsx
+const customFetch: typeof fetch = async (input, init) => {
+  return fetch(input, init);
+};
+
+<OpenVikingProvider baseUrl="https://ov.example.com" fetch={customFetch}>
+  <FileBrowser />
+</OpenVikingProvider>;
+```

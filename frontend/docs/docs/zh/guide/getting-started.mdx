@@ -1,99 +1,57 @@
 # 快速開始
 
-`@openviking/react` 是 OpenViking 的 React 元件庫，提供檔案樹、檔案預覽、命令控制台、對話、登入表單和看板等[業務元件](../components/)，以及自帶資料載入的[區塊](../modules/)。文件裡的「宿主」指嵌入這些元件的你的應用。
-
-元件在瀏覽器中掛載，當前僅支援客戶端渲染（CSR）。
+用 [FileBrowser](../modules/file-browser) 瀏覽檔案，或用 [Console](../modules/console) 對話和執行命令。如果應用（宿主）已有資料、訊息或命令執行器，按任務選擇[業務元件](../components/)。
 
 ## 安裝
 
 ```bash
-npm install @openviking/react @arco-design/web-react@2.66.15
+pnpm add react@^19 react-dom@^19 @openviking/react @arco-design/web-react@^2.66.15
 ```
 
-`react` 和 `react-dom` 是 peer 依賴，版本範圍是 `^18.2.0 || ^19.0.0`。包只提供 ESM 入口。
+使用匹配的 React 和 React DOM 19。TypeScript 工程安裝 `@types/react@^19` 和 `@types/react-dom@^19`。在宿主入口載入一次 React 19 介面卡；若宿主尚未載入自定義 Arco 主題包，再引入預設 `arco.css`，隨後按需匯入所用元件的樣式。
 
-FilePreview 與 VikingBot 已內建所需的 Agentic UI 元件，不再需要安裝可選的 `@ark-design/ui` peer 依賴。
+## 執行第一個元件
 
-## 引入樣式
-
-在應用入口載入一份 Arco 樣式。使用 AML 時，從 npm 安裝 `@ark-design/ui@0.0.0-beta.7` 並引入 `@ark-design/ui/styles/aml-theme.css`，文件站也使用這份樣式。使用 Arco 預設主題的宿主可以引入 `@arco-design/web-react/dist/css/arco.css`。
-
-JavaScript 匯入不會自動載入 OpenViking CSS，按需選擇一個樣式入口：
-
-```ts
-// 整個元件庫：全部業務元件、區塊和主題
-import '@openviking/react/style.css';
-
-// 全部業務元件，或全部區塊
-import '@openviking/react/components/style.css';
-import '@openviking/react/modules/style.css';
-
-// 單個業務元件或區塊
-import '@openviking/react/components/file-tree/style.css';
-import '@openviking/react/modules/file-browser/style.css';
-```
-
-每個入口都可以單獨使用，並已包含所用元件的樣式。圖示（`@openviking/react/icons`）不需要樣式表。
-
-## 使用一個業務元件
-
-業務元件是純檢視：資料由你傳入，使用者的操作通過回撥交給宿主，元件不發起請求。下面的 FileTree 把你提供的行渲染成檔案樹：
+在 React 19 客戶端專案中，將下面的程式碼放入 `App.tsx`。展開或收起 notes 目錄，確認 README.md 隨之顯示或隱藏。示例使用本地資料，無需連線服務。
 
 ```tsx
+import '@arco-design/web-react/es/_util/react-19-adapter';
+// 僅在宿主尚未載入任何 Arco 主題包時引入；已有自定義 Arco 主題時請省略此行
+import '@arco-design/web-react/dist/css/arco.css';
 import { useState } from 'react';
 import {
   FileTree,
-  type FileTreeRow,
+  toFileTreeRows,
 } from '@openviking/react/components/file-tree';
 import '@openviking/react/components/file-tree/style.css';
 
-const rows: FileTreeRow[] = [
-  {
-    kind: 'entry',
-    id: 'viking://resources',
-    uri: 'viking://resources',
-    name: 'resources',
-    type: 'directory',
-    depth: 0,
-    expanded: true,
-  },
-  {
-    kind: 'entry',
-    id: 'viking://resources/intro.md',
-    uri: 'viking://resources/intro.md',
-    name: 'intro.md',
-    type: 'file',
-    depth: 1,
-  },
-];
+const root = 'viking://resources/notes';
+const entries = [{ uri: root, children: [{ uri: root + '/README.md' }] }];
 
-export function Tree() {
-  const [selectedId, setSelectedId] = useState<string>();
+export default function App() {
+  const [expanded, setExpanded] = useState(true);
   return (
     <div style={{ height: 320 }}>
       <FileTree
-        rows={rows}
-        selectedId={selectedId}
-        search={false}
-        refresh={false}
-        operations={{ select: async (row) => setSelectedId(row.id) }}
+        rows={toFileTreeRows(entries, new Set(expanded ? [root] : []))}
+        onToggleExpand={() => setExpanded((open) => !open)}
       />
     </div>
   );
 }
 ```
 
-FileTree 的高度是父容器的 100%，所以外層要設定高度。示例沒有提供搜尋和重新整理的實現，用 `search={false}` 和 `refresh={false}` 隱藏了這兩個入口。
+實際接入時，在應用入口載入一次介面卡和主題。每個元件再引入自己的樣式。更復雜的場景見 [FileTree](../components/file-tree)。
 
-匯入規則：
+## 編輯器提示與根屬性約定
 
-- 元件和它的型別從 `@openviking/react/components/<名稱>` 匯入，例如 `file-tree`，每個元件的確切路徑見它頁面的「引入」。
-- 根入口 `@openviking/react` 也匯出元件本體和主 Props 型別，例如 `FileTree` 和 `FileTreeProps`；其餘型別只從子路徑匯入。
-- FilePreview 是例外：只從 `@openviking/react/components/file-preview` 子路徑匯出，不在根入口裡。
+輸入元件名並接受 TypeScript 的自動匯入，懸停在元件名上即可檢視最短用法和配套樣式路徑。啟用 `noUncheckedSideEffectImports` 時，可直接匯入包公開的 CSS 路徑，無需用全域性通配宣告跳過檢查。
+
+業務元件和區塊的根元素只公開與佈局、標識、無障礙、焦點和鍵盤相關的屬性；業務操作使用專用回撥。需要監聽其他原生 DOM 事件時，在外層容器元素上接收。
 
 ## 使用一個區塊
 
-FileBrowser 和 Console 自己讀取 OpenViking 原生 API，需要放在 `OpenVikingProvider` 內，由 Provider 提供服務地址和憑證。下面以 FileBrowser 為例：
+FileBrowser 與 Console 訪問原生服務時，在 `OpenVikingProvider` 統一配置地址和身份。同源可省略地址，自定義閘道器參考[離線示例](../modules/file-browser) 傳入 `fetch`。憑證由宿主管理。
 
 ```tsx
 import { OpenVikingProvider } from '@openviking/react/client';
@@ -102,7 +60,7 @@ import '@openviking/react/modules/file-browser/style.css';
 
 export function Browser({ apiKey }: { apiKey: string }) {
   return (
-    <OpenVikingProvider baseURL="https://ov.example.com" apiKey={apiKey}>
+    <OpenVikingProvider baseUrl="https://ov.example.com" apiKey={apiKey}>
       <div style={{ height: 600 }}>
         <FileBrowser />
       </div>
@@ -111,36 +69,47 @@ export function Browser({ apiKey }: { apiKey: string }) {
 }
 ```
 
-- `baseURL` 是服務地址，不含 `/api/v1`。
-- FileBrowser 的高度是父容器的 100%，外層要設定高度。
-- FileBrowser 通過內建的 [FilePreview](../components/file-preview) 預覽檔案內容，無需額外安裝 peer 依賴。
-- 登入、帳號作用域和路由由宿主負責。
-- 其餘身份欄位、`requestOptions` 和各區塊的規則見[區塊](../modules/)。
+- `baseUrl` 是服務地址，不含 `/api/v1`（`OpenVikingProvider`、`createOvClient` 和單次客戶端請求選項統一使用 `baseUrl`）。
+- 請求預設攜帶 `credentials: 'include'`；跨域服務需返回精確的 `Access-Control-Allow-Origin` 和 `Access-Control-Allow-Credentials: true`，無需 Cookie 鑑權時可在 Provider 設為 `credentials="omit"` 或 `"same-origin"`。詳見[請求客戶端](./client)。
+- 區塊預設佔滿父容器高度，請為外層容器設定明確高度。
+- 登入、帳號作用域和路由由宿主負責；其餘身份欄位、巢狀 Provider 覆蓋規則和各區塊說明見[區塊](../modules/)。
+
+## 選擇樣式入口
+
+上例只引入檔案樹樣式。按使用範圍選擇下表中的一項，避免同時匯入整包和單元件 CSS。圖示無需樣式表。
+
+| 使用範圍       | 樣式路徑                                                                                                 |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| 單個元件或區塊 | `@openviking/react/components/file-tree/style.css` 或 `@openviking/react/modules/file-browser/style.css` |
+| 全部業務元件   | `@openviking/react/components/style.css`                                                                 |
+| 全部區塊       | `@openviking/react/modules/style.css`                                                                    |
+| 全部元件和區塊 | `@openviking/react/style.css`                                                                            |
+
+應用已載入 Arco 主題時，沿用現有主題即可。Vite 工程保留 `vite/client` 型別。其他嚴格模式工程如缺少第三方樣式宣告，在應用的 `.d.ts` 中精確宣告 `declare module '@arco-design/web-react/dist/css/arco.css';`。
 
 ## 自定義錯誤展示
 
-FilePreview、CommandConsole、VikingBot 及其訊息列表、輸入區和互動表單、兩個看板，以及 FileBrowser、Console 和 ScopeCascade 區塊，均支援可選的 `slots.errorFallback: ReactNode | ((reset: () => void) => ReactNode)`。它替換渲染異常後的整個錯誤展示，宿主可在傳入的內容上設定 `className`、`style` 和自己的互動。
+各業務元件與區塊均支援可選的 `slots.errorFallback: ComponentType<ErrorFallbackSlotProps> | null`，用於替換渲染異常後的錯誤展示，宿主可在自定義內容上控制樣式與互動。
 
 ```tsx
+import { Button } from '@arco-design/web-react';
+import { FileBrowser } from '@openviking/react/modules/file-browser';
+
 <FileBrowser
   slots={{
-    errorFallback: (reset) => (
+    errorFallback: ({ reset }) => (
       <div className="my-error" role="alert">
         檔案區域暫不可用
         <Button onClick={reset}>重新顯示</Button>
       </div>
     ),
   }}
-/>
+/>;
 ```
 
-- 不傳或傳 `undefined`：繼承外層元件或區塊的配置；沒有外層配置時使用內建的區域文案和“重試顯示”。
-- 內部區域：預設繼承，子元件顯式設定的插槽優先；FilePreview 的頁籤 `slots.errorFallback` 優先於元件級配置。
-- 傳 `null`：隱藏對應渲染錯誤展示；自定義內容會替換內建提示和重試按鈕。
-
-渲染函式在失敗時收到當前區域的 `reset`。呼叫它會清除該區域的錯誤狀態並重新渲染，不會重置外層狀態或主動重發業務請求；原因仍未消除時，會再次顯示 fallback。函式繼承到內部區域時，收到的是該內部區域自己的 `reset`。
-
-插槽變化只更新失敗展示，不會自動重試或清空邊界外的狀態。它僅影響渲染異常；普通請求失敗繼續使用各元件原有的錯誤態配置。錯誤邊界本身仍是庫內實現。
+- 不傳或傳 `undefined`：繼承外層元件或區塊的配置；無外層配置時顯示內建兜底提示與“重試顯示”。
+- 內部區域預設繼承，子元件或頁籤顯式設定時優先；傳 `null` 隱藏對應渲染錯誤展示。
+- 回撥引數 `reset` 清除當前失敗區域的錯誤狀態並重新渲染，不會清空外部狀態或重發請求。該插槽僅處理渲染異常；請求失敗通知與自定義處理見[請求客戶端](./client#錯誤處理)。
 
 ## 主題
 
@@ -161,9 +130,11 @@ FilePreview、CommandConsole、VikingBot 及其訊息列表、輸入區和互動
 ```tsx
 import { OpenVikingThemeProvider } from '@openviking/react/theme';
 
-<OpenVikingThemeProvider theme="light">
-  <App />
-</OpenVikingThemeProvider>;
+export function AppRoot({ children }: { children: React.ReactNode }) {
+  return (
+    <OpenVikingThemeProvider theme="light">{children}</OpenVikingThemeProvider>
+  );
+}
 ```
 
 Provider 在 `<html>` 上設定 `.dark`，供 OpenViking 元件和浮層讀取。已經自行管理該類的宿主可以省略 Provider。宿主要同步切換 Arco 控制元件時，可設定 `<body>` 上的 `arco-theme`。
@@ -186,14 +157,9 @@ Provider 在 `<html>` 上設定 `.dark`，供 OpenViking 元件和浮層讀取�
 
 ## 下一步
 
+- [請求客戶端](./client)：`OpenVikingProvider`、`createOvClient`、SSE 事件流與錯誤處理。
 - [業務元件總覽](../components/)：全部業務元件的簡介和用法。
-- [區塊](../modules/)：`OpenVikingProvider`、`requestOptions` 和各區塊。
-- [國際化](./i18n)：用 `locale` 切換語言，用 `labels` 覆蓋文案。
+- [區塊](../modules/)：資料驅動區塊的選型與聯動。
+- [國際化](./i18n)：用 `initI18n` / `getI18n().changeLanguage` 管理語言，用 `labels` 覆蓋文案。
 
 操作與曝光埋點的接入方式見[埋點指南](./analytics)。
-
-## 複製錯誤資訊
-
-通過 `OpenVikingProvider` 發起的區塊請求預設由共享請求適配層釋出錯誤，檢視層統一訂閱並展示 Notification，無需逐個呼叫點配置提示。通知使用「請求失敗」標題，保留後端錯誤原文；已有區域載入狀態、任務狀態和聊天訊息錯誤繼續在所屬區域展示。
-
-操作失敗的 Notification 提供「複製錯誤資訊」，一鍵複製操作名稱、完整錯誤資訊及已有的錯誤碼、HTTP 狀態碼和 Request ID，方便提交 Oncall。複製成功後顯示「已複製」；剪貼簿訪問失敗時用 Toast 提示，可再次點選複製。

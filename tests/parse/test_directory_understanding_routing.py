@@ -19,9 +19,11 @@ from openviking.parse.parsers.directory import DirectoryParser
 from openviking.parse.parsers.html import HTMLParser
 from openviking.parse.parsers.pdf import PDFParser
 from openviking.parse.understanding_api import UnderstandingAPI, UnderstandingAPIError
+from openviking.server.identity import RequestContext, Role
 from openviking.utils.media_processor import UnifiedResourceProcessor
 from openviking.utils.resource_processor import ResourceProcessor
 from openviking_cli.exceptions import InvalidArgumentError
+from openviking_cli.session.user_id import UserIdentifier
 from openviking_cli.utils.config.open_viking_config import ParserApiConfig
 from tests.parse.test_parser_config_wiring import write_text_pdf
 
@@ -42,10 +44,10 @@ class _FakeVikingFS:
         self.files[uri] = data.encode("utf-8") if isinstance(data, str) else data
         return uri
 
-    async def write_file(self, uri: str, content) -> None:
+    async def write_file(self, uri: str, content, **_kwargs) -> None:
         self.files[uri] = content.encode("utf-8") if isinstance(content, str) else content
 
-    async def write_file_bytes(self, uri: str, content: bytes) -> None:
+    async def write_file_bytes(self, uri: str, content: bytes, **_kwargs) -> None:
         self.files[uri] = content
 
     async def delete_temp(self, uri: str) -> None:
@@ -588,7 +590,7 @@ async def test_directory_preserves_native_pdf_soft_failure(monkeypatch, tmp_path
     )
     processor._get_media_processor = lambda: SimpleNamespace(process=AsyncMock(return_value=result))
     processor.tree_builder.finalize_from_temp = AsyncMock()
-    ctx = object()
+    ctx = RequestContext(user=UserIdentifier("acct", "alice"), role=Role.USER)
     with (
         patch("openviking.utils.resource_processor.get_viking_fs", return_value=fake_fs),
         patch(
@@ -616,7 +618,7 @@ async def test_direct_upload_failure_includes_file_error(
     video.write_bytes(b"01234567")
     fake_fs = _FakeVikingFS()
 
-    async def write_file_bytes(uri, content):
+    async def write_file_bytes(uri, content, **_kwargs):
         if uri.endswith("video.mp4"):
             raise OSError("storage rejected video.mp4")
         fake_fs.files[uri] = content

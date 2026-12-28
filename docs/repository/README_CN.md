@@ -1,4 +1,4 @@
-> 本倉庫為 `yenchang265-afk/OpenViking` 分支。支援的提供程式、原始碼安裝方式與上游套件差異，請參閱[分支相容性](../zh/configuration/03-fork.md)。
+> 本倉庫為 `yenchang265-afk/OpenViking` 分支。支援的提供程式、原始碼安裝方式與上游套件差異，請參閱[分支相容性](../zh/reference/config/fork.md)。
 
 <div align="center">
 
@@ -13,7 +13,7 @@
 
 [English](../../README.md) / 中文 / [日本語](README_JA.md)
 
-<a href="https://www.openviking.ai">官網</a> · <a href="https://studio.openviking.ai">線上體驗</a> · <a href="https://github.com/volcengine/OpenViking">GitHub</a> · <a href="https://github.com/volcengine/OpenViking/issues">問題反饋</a> · <a href="https://docs.openviking.ai/">文件</a> · <a href="https://blog.openviking.ai/">部落格</a>
+<a href="https://www.openviking.ai">官網</a> · <a href="https://studio.openviking.ai">線上體驗</a> · <a href="https://openviking.ai/superagent?lang=zh&amp;utm_source=github&amp;utm_medium=referral&amp;utm_campaign=readme">SuperAgent</a> · <a href="https://github.com/volcengine/OpenViking">GitHub</a> · <a href="https://github.com/volcengine/OpenViking/issues">問題反饋</a> · <a href="https://docs.openviking.ai/">文件</a> · <a href="https://blog.openviking.ai/">部落格</a>
 
 <p>
   <a href="https://github.com/volcengine/OpenViking/releases"><img src="https://img.shields.io/github/v/release/volcengine/OpenViking?color=369eff&labelColor=black&logo=github&style=flat-square" alt="release"></a>
@@ -29,7 +29,7 @@
 </p>
 
 <p>
-  <a href="https://docs.openviking.ai/zh/about/01-about-us#微信群"><img src="../images/community/wechat.svg" width="18" height="18" alt="微信">&nbsp;微信</a> ·
+  <a href="https://docs.openviking.ai/zh/about-us#微信群"><img src="../images/community/wechat.svg" width="18" height="18" alt="微信">&nbsp;微信</a> ·
   <a href="https://discord.com/invite/eHvx8E9XF3"><img src="../images/community/discord.svg" width="18" height="18" alt="Discord">&nbsp;Discord</a> ·
   <a href="https://x.com/openvikingai"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/community/x-dark.svg"><img src="../images/community/x.svg" width="16" height="16" alt="X"></picture>&nbsp;X</a>
 </p>
@@ -57,12 +57,12 @@ OpenViking 是面向 AI 智慧體的開源上下文資料庫——用一個檔�
 
 ## 為什麼用 OpenViking
 
-- **一個檔案系統，裝下知識、記憶和技能。** 資源存放文件和程式碼，記憶保留使用者偏好與經驗，技能定義任務的執行方式——不只是抽取出來的"記憶條目"，而是完整上下文，每一項都有 `viking://` URI 供瀏覽和檢索。→ [Viking URI](https://docs.openviking.ai/zh/concepts/04-viking-uri) · [上下文型別](https://docs.openviking.ai/zh/concepts/02-context-types)
-- **在目錄裡檢索，而不是在整個索引裡撈。** 把語義檢索限定在某個專案或記憶子樹內，而不是掃描一個扁平的向量池。`find` 直接執行查詢，`search` 結合會話上下文規劃檢索。→ [檢索機制](https://docs.openviking.ai/zh/concepts/07-retrieval)
-- **先看摘要，再讀原文。** 自動生成的目錄摘要（L0）和概覽（L1）幫助 Agent 判斷相關性，再決定是否讀取全文（L2）。→ [上下文分層](https://docs.openviking.ai/zh/concepts/03-context-layers)
-- **會話沉澱為可讀的檔案。** 提交會話後，對話被歸檔，記憶被提取為可檢視、可編輯、可合併的 Markdown。啟用 VikingBot 後，`ov compile` 還能把資料整理成 Wiki、知識圖譜或報告。→ [會話管理](https://docs.openviking.ai/zh/concepts/08-session) · [上下文編譯](https://docs.openviking.ai/zh/context-compilation/01-overview)
+- **一個檔案系統，裝下知識、記憶和技能。** 資源存放文件和程式碼，記憶保留使用者偏好與經驗，技能定義任務的執行方式——不只是抽取出來的"記憶條目"，而是完整上下文，每一項都有 `viking://` URI 供瀏覽和檢索。→ [Viking URI](https://docs.openviking.ai/zh/concepts/viking-uri) · [上下文型別](https://docs.openviking.ai/zh/concepts/context-model)
+- **在目錄裡檢索，而不是在整個索引裡撈。** 把語義檢索限定在某個專案或記憶子樹內，而不是掃描一個扁平的向量池。`find` 直接執行查詢，`search` 結合會話上下文規劃檢索。→ [檢索機制](https://docs.openviking.ai/zh/concepts/retrieval)
+- **先看摘要，再讀原文。** 自動生成的目錄摘要（L0）和概覽（L1）幫助 Agent 判斷相關性，再決定是否讀取全文（L2）。→ [上下文分層](https://docs.openviking.ai/zh/concepts/context-model)
+- **會話沉澱為可讀的檔案。** 提交會話後，對話被歸檔，記憶被提取為可檢視、可編輯、可合併的 Markdown。啟用 VikingBot 後，`ov compile` 還能把資料整理成 Wiki、知識圖譜或報告。→ [上下文提取](https://docs.openviking.ai/zh/concepts/extraction) · [上下文編譯](https://docs.openviking.ai/zh/features/context-compilation)
 
-[架構](https://docs.openviking.ai/zh/concepts/01-architecture) · [設計思路](https://blog.openviking.ai/post/openviking-context-database/)
+[架構](https://docs.openviking.ai/zh/concepts/architecture) · [設計思路](https://blog.openviking.ai/post/openviking-context-database/)
 
 ```
 viking://
@@ -135,7 +135,7 @@ viking://resources/my_project/
 ```text
 按這份文件，幫我安裝並啟動 OpenViking Server：
 
-https://docs.openviking.ai/zh/getting-started/04-setup-for-agent
+https://docs.openviking.ai/zh/agents/onboarding
 
 模型提供商、模型、workspace 目錄，以及服務要不要對其他機器開放，都先問我，
 不要猜。向我要模型的 API key 時，告訴我不想把它貼進對話的話可以怎麼給你；
@@ -157,7 +157,7 @@ agent 會先問你用哪家模型服務，以及它的 API key。
 uv tool install openviking --upgrade && openviking-server init
 ```
 
-`init` 將配置寫入 `~/.openviking/ov.conf`，支援火山引擎、OpenAI、Codex OAuth、Kimi、GLM 和本地 Ollama 等選項，詳見[配置指南](https://docs.openviking.ai/zh/guides/01-configuration)。服務在前臺執行，終端不要關。
+`init` 將配置寫入 `~/.openviking/ov.conf`，支援火山引擎、OpenAI、Codex OAuth、Kimi、GLM 和本地 Ollama 等選項，詳見[配置指南](https://docs.openviking.ai/zh/reference/config/server)。服務在前臺執行，終端不要關。
 
 </details>
 
@@ -171,7 +171,7 @@ uv tool install openviking --upgrade && openviking-server init
 <details>
 <summary><strong>使用 OpenViking Service（BytePlus 託管）</strong></summary>
 
-[BytePlus](https://openviking.ai/byteplus?utm_source=github&utm_medium=referral&utm_campaign=readme) 在亞太地區（柔佛）託管 OpenViking。在配置嚮導中輸入例項的 API Key。選擇 BytePlus 後，服務地址會自動設定。CLI 與 Agent 接入方法見 [BytePlus 接入指南](https://docs.openviking.ai/zh/guides/27-byteplus-setup?utm_source=github&utm_medium=referral&utm_campaign=readme)。
+[BytePlus](https://openviking.ai/byteplus?utm_source=github&utm_medium=referral&utm_campaign=readme) 在亞太地區（柔佛）託管 OpenViking。在配置嚮導中輸入例項的 API Key。選擇 BytePlus 後，服務地址會自動設定。CLI 與 Agent 接入方法見 [BytePlus 接入指南](https://docs.openviking.ai/zh/operate/deployment/cloud-providers?utm_source=github&utm_medium=referral&utm_campaign=readme)。
 
 </details>
 
@@ -190,9 +190,9 @@ ov find "what is openviking"
 ov grep "openviking" --uri viking://resources/volcengine/OpenViking/docs/zh
 ```
 
-`ov find` 返回匹配的上下文及其 URI，可繼續檢視內容。客戶端配置（`ov config`）、CLI 獨立安裝和索引維護，見 [CLI 安裝](https://docs.openviking.ai/zh/getting-started/05-cli-setup)。
+`ov find` 返回匹配的上下文及其 URI，可繼續檢視內容。客戶端配置（`ov config`）、CLI 獨立安裝和索引維護，見 [CLI 安裝](https://docs.openviking.ai/zh/getting-started/cli)。
 
-構建自己的應用，可使用 [Python](../../sdk/python/README_CN.md)、[Go](../../sdk/go/README_CN.md)、[TypeScript](../../sdk/typescript/README_CN.md) SDK 或 [HTTP API](https://docs.openviking.ai/zh/api/01-overview)。
+構建自己的應用，可使用 [Python](../../sdk/python/README_CN.md)、[Go](../../sdk/go/README_CN.md)、[TypeScript](../../sdk/typescript/README_CN.md) SDK 或 [HTTP API](https://docs.openviking.ai/zh/reference/api/overview)。
 
 ## 接入你的 Agent
 
@@ -257,27 +257,27 @@ macOS 和 Linux 上，安裝指令碼需要 Node.js 18+ 和 curl，不用 sudo�
 <tbody>
 <tr>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/02-claude-code"><img src="../images/integrations/logos/claude-code.png" width="32" height="32" alt=""><br><strong>Claude</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/claude-code"><img src="../images/integrations/logos/claude-code.png" width="32" height="32" alt=""><br><strong>Claude</strong></a><br>
 <sub>Hooks&nbsp;+&nbsp;MCP</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/04-codex"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/integrations/logos/openai-dark.svg"><img src="../images/integrations/logos/openai.svg" width="32" height="32" alt=""></picture><br><strong>Codex</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/codex"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/integrations/logos/openai-dark.svg"><img src="../images/integrations/logos/openai.svg" width="32" height="32" alt=""></picture><br><strong>Codex</strong></a><br>
 <sub>Hooks&nbsp;+&nbsp;MCP</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/12-cursor"><img src="../images/integrations/logos/cursor.png" width="32" height="32" alt=""><br><strong>Cursor</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/cursor"><img src="../images/integrations/logos/cursor.png" width="32" height="32" alt=""><br><strong>Cursor</strong></a><br>
 <sub>Hooks&nbsp;+&nbsp;MCP</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/13-trae"><img src="../images/integrations/logos/trae.png" width="32" height="32" alt=""><br><strong>TRAE</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/trae"><img src="../images/integrations/logos/trae.png" width="32" height="32" alt=""><br><strong>TRAE</strong></a><br>
 <sub>Hooks&nbsp;+&nbsp;MCP</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/03-openclaw"><img src="../images/integrations/logos/openclaw.png" width="32" height="32" alt=""><br><strong>OpenClaw</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/openclaw"><img src="../images/integrations/logos/openclaw.png" width="32" height="32" alt=""><br><strong>OpenClaw</strong></a><br>
 <sub>上下文引擎</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/05-hermes"><img src="../images/integrations/logos/hermes-agent.png" width="32" height="32" alt=""><br><strong>Hermes</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/hermes"><img src="../images/integrations/logos/hermes-agent.png" width="32" height="32" alt=""><br><strong>Hermes</strong></a><br>
 <sub>內建記憶</sub>
 </td>
 </tr>
@@ -285,19 +285,19 @@ macOS 和 Linux 上，安裝指令碼需要 Node.js 18+ 和 curl，不用 sudo�
 <tbody>
 <tr>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/10-opencode"><img src="../images/integrations/logos/opencode.png" width="32" height="32" alt=""><br><strong>OpenCode</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/opencode"><img src="../images/integrations/logos/opencode.png" width="32" height="32" alt=""><br><strong>OpenCode</strong></a><br>
 <sub>Plugin&nbsp;+&nbsp;MCP</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/11-pi"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/integrations/logos/pi-dark.svg"><img src="../images/integrations/logos/pi.svg" width="32" height="32" alt=""></picture><br><strong>pi</strong></a><br>
-<sub>原生擴充</sub>
+<a href="https://docs.openviking.ai/zh/agents/pi"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/integrations/logos/pi-dark.svg"><img src="../images/integrations/logos/pi.svg" width="32" height="32" alt=""></picture><br><strong>pi</strong></a><br>
+<sub>原生擴充套件</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
 <a href="../images/agents/zh/deerflow-memory-manager.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/integrations/logos/deerflow-dark.svg"><img src="../images/integrations/logos/deerflow.svg" width="32" height="32" alt=""></picture><br><strong>DeerFlow</strong></a><br>
 <sub>Plugin&nbsp;+&nbsp;MCP</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/17-dsh"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/integrations/logos/dsh-dark.svg"><img src="../images/integrations/logos/dsh.svg" width="32" height="32" alt=""></picture><br><strong>DSH</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/dsh"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/integrations/logos/dsh-dark.svg"><img src="../images/integrations/logos/dsh.svg" width="32" height="32" alt=""></picture><br><strong>DSH</strong></a><br>
 <sub>Plugin&nbsp;+&nbsp;MCP</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
@@ -305,7 +305,7 @@ macOS 和 Linux 上，安裝指令碼需要 Node.js 18+ 和 curl，不用 sudo�
 <sub>連接器</sub>
 </td>
 <td align="center" valign="bottom" width="16%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/07-langchain-langgraph"><img src="../images/integrations/logos/langchain.svg" width="32" height="32" alt=""><br><strong>LangChain</strong></a><br>
+<a href="https://docs.openviking.ai/zh/agents/langchain-langgraph"><img src="../images/integrations/logos/langchain.svg" width="32" height="32" alt=""><br><strong>LangChain</strong></a><br>
 <sub>工具&nbsp;+&nbsp;儲存</sub>
 </td>
 </tr>
@@ -317,10 +317,10 @@ macOS 和 Linux 上，安裝指令碼需要 Node.js 18+ 和 curl，不用 sudo�
 <table>
 <tr>
 <td align="center" valign="bottom" width="50%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/15-agent-plugins"><img src="../images/integrations/logos/agent-plugins.svg" width="32" height="32" alt=""><br><strong>Agent&nbsp;Plugins&nbsp;1.0</strong></a>
+<a href="https://docs.openviking.ai/zh/agents/plugin-development"><img src="../images/integrations/logos/agent-plugins.svg" width="32" height="32" alt=""><br><strong>Agent&nbsp;Plugins&nbsp;1.0</strong></a>
 </td>
 <td align="center" valign="bottom" width="50%">
-<a href="https://docs.openviking.ai/zh/agent-integrations/06-mcp-clients"><img src="../images/integrations/logos/mcp.svg" width="32" height="32" alt=""><br><strong>MCP&nbsp;客&#8288;戶&#8288;端</strong></a>
+<a href="https://docs.openviking.ai/zh/agents/mcp"><img src="../images/integrations/logos/mcp.svg" width="32" height="32" alt=""><br><strong>MCP&nbsp;客&#8288;戶&#8288;端</strong></a>
 </td>
 </tr>
 </table>
@@ -329,15 +329,25 @@ macOS 和 Linux 上，安裝指令碼需要 Node.js 18+ 和 curl，不用 sudo�
 
 框架應用請參考 [LangChain/LangGraph 和 Microsoft Agent Framework 整合包](../../integrations/frameworks/README.md)，其中也介紹瞭如何新增其他框架介面卡。
 
-## 桌面客戶端（Beta）
+## OpenViking Desktop
 
-桌面客戶端是面向 macOS 和 Windows x64 的控制台（Beta），用於配置支援的本地 Agent 接入、檢視會話中的召回與捕獲事件，並將本地記憶和技能同步到 OpenViking。
+OpenViking Desktop 是面向 macOS、Windows 與 Linux 的桌面端應用，將上下文工作臺、本地目錄同步、多 Agent 接入、會話召回追蹤與本地記憶/技能同步整合在同一介面。詳細說明與最新版本見 [OpenViking Desktop 文件](https://docs.openviking.ai/zh/agents/openviking-desktop)。
 
-下載：
+下載（v1.0.47）：
 
-- [macOS Apple Silicon 版（arm64）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7654844610543360265/420238785/0.0.19/darwin-arm64/openviking-helper-0.0.19-arm64.dmg)
-- [macOS Intel 版（x64）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7654844610543360265/420238785/0.0.19/darwin-x64/openviking-helper-0.0.19-x64.dmg)
-- [Windows 版（x64）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7654844610543360265/420238785/0.0.19/win32-x64/openviking-helper-0.0.19-x64.exe)
+- [macOS Apple Silicon 版（arm64）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7717986537966672170/619557828/1.0.47/darwin-arm64/OpenViking-1.0.47-mac-arm64.dmg)
+- [macOS Intel 版（x64）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7717986537966672170/619557828/1.0.47/darwin-x64/OpenViking-1.0.47-mac-x64.dmg)
+- [Windows 版（x64）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7717986537966672170/619557828/1.0.47/win32-x64/OpenViking-1.0.47-win-x64.exe)
+- [Linux 版（x64 AppImage）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7717986537966672170/619557828/1.0.47/linux-x64/OpenViking-1.0.47-linux-x86_64.AppImage) · [Linux 版（x64 .deb）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7717986537966672170/619557828/1.0.47/linux-x64/OpenViking-1.0.47-linux-amd64.deb)
+- [Linux 版（arm64 AppImage）](https://lf3-cdn-tos.bytegoofy.com/obj/tron-demo/7717986537966672170/619557828/1.0.47/linux-arm64/OpenViking-1.0.47-linux-arm64.AppImage)
+
+## OpenViking SuperAgent
+
+**記得住團隊的事，也懂得何時開口。** OpenViking SuperAgent 把你自己電腦或雲主機上的 Agent（Claude Code、Codex 等）接進團隊群聊。每個群、每個渠道里聊過的事都記進同一份 OpenViking，沒人 @ 也會在有用時開口；重活交給你的 Agent，它用本機的檔案和工具幹完，再把結果發回來。
+
+<a href="https://openviking.ai/superagent?lang=zh&amp;utm_source=github&amp;utm_medium=referral&amp;utm_campaign=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/superagent-overview-dark.png"><img src="../images/superagent-overview.png" alt="聊天和郵件接入你本機或雲主機上的 SuperAgent。它的主會話和 worker 會話都跑在你自己的 Agent（Claude Code、Codex 等）上，使用工作區工具；OpenViking 提供本地或遠端的知識與記憶。" width="100%" /></picture></a>
+
+**[到官網看使用場景 →](https://openviking.ai/superagent?lang=zh&utm_source=github&utm_medium=referral&utm_campaign=readme)** · [安裝（macOS、Linux、Windows）](../../superagent/install.md) · [文件](../../superagent/README.md) · 需要本地或遠端的 OpenViking 服務。
 
 ## VikingBot
 
@@ -349,13 +359,13 @@ openviking-server --with-bot
 ov chat   # 在另一個終端執行
 ```
 
-官方 Docker 映象內建 VikingBot，預設隨伺服器和控制台 UI 一起啟動。詳情見 [VikingBot 指南](https://docs.openviking.ai/zh/guides/17-vikingbot)。
+官方 Docker 映象內建 VikingBot，預設隨伺服器和控制台 UI 一起啟動。詳情見 [VikingBot 指南](https://docs.openviking.ai/zh/agents/vikingbot)。
 
 ## 生產部署
 
-開源伺服器採用 [AGPLv3](../../LICENSE)，可在自己的環境部署，無需啟用碼。見[伺服器配置](https://docs.openviking.ai/zh/getting-started/03-quickstart-server)和 [Docker 與部署指南](https://docs.openviking.ai/zh/guides/03-deployment)。
+開源伺服器採用 [AGPLv3](../../LICENSE)，可在自己的環境部署，無需啟用碼。見[伺服器配置](https://docs.openviking.ai/zh/getting-started/quickstart)和 [Docker 與部署指南](https://docs.openviking.ai/zh/operate/deployment/self-hosted)。
 
-伺服器支援[帳號與使用者隔離](https://docs.openviking.ai/zh/concepts/11-multi-tenant)，並可按需啟用[資源 ACL](https://docs.openviking.ai/zh/concepts/15-acl)。開放非本機訪問前，需配置[身份認證](https://docs.openviking.ai/zh/guides/04-authentication)。
+伺服器支援[帳號與使用者隔離](https://docs.openviking.ai/zh/concepts/multi-tenant-and-access)，並可按需啟用[資源 ACL](https://docs.openviking.ai/zh/concepts/multi-tenant-and-access)。開放非本機訪問前，需配置[身份認證](https://docs.openviking.ai/zh/operate/security/authentication)。
 
 ## 商業版本
 
@@ -415,10 +425,10 @@ ov chat   # 在另一個終端執行
 
 ## 社群與貢獻
 
-- **文件**：[docs.openviking.ai](https://docs.openviking.ai/) · [FAQ](https://docs.openviking.ai/zh/faq/faq)
-- **博客**：[blog.openviking.ai](https://blog.openviking.ai/)
-- **團隊**：[關於我們](https://docs.openviking.ai/zh/about/01-about-us)
-- **交流**：<a href="https://docs.openviking.ai/zh/about/01-about-us#微信群"><img src="../images/community/wechat.svg" width="18" height="18" alt="微信">&nbsp;微信</a> · <a href="https://discord.com/invite/eHvx8E9XF3"><img src="../images/community/discord.svg" width="18" height="18" alt="Discord">&nbsp;Discord</a> · <a href="https://x.com/openvikingai"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/community/x-dark.svg"><img src="../images/community/x.svg" width="16" height="16" alt="X"></picture>&nbsp;X</a>
+- **文件**：[docs.openviking.ai](https://docs.openviking.ai/) · [FAQ](https://docs.openviking.ai/zh/operate/observability/faq)
+- **部落格**：[blog.openviking.ai](https://blog.openviking.ai/)
+- **團隊**：[關於我們](https://docs.openviking.ai/zh/about-us)
+- **交流**：<a href="https://docs.openviking.ai/zh/about-us#微信群"><img src="../images/community/wechat.svg" width="18" height="18" alt="微信">&nbsp;微信</a> · <a href="https://discord.com/invite/eHvx8E9XF3"><img src="../images/community/discord.svg" width="18" height="18" alt="Discord">&nbsp;Discord</a> · <a href="https://x.com/openvikingai"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/community/x-dark.svg"><img src="../images/community/x.svg" width="16" height="16" alt="X"></picture>&nbsp;X</a>
 - **貢獻**：修 bug、加新功能都歡迎——見 [CONTRIBUTING_CN.md](CONTRIBUTING_CN.md)
 
 <a href="https://github.com/volcengine/OpenViking/graphs/contributors">

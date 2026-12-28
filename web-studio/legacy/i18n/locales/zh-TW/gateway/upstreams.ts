@@ -45,7 +45,6 @@ const upstreams = {
   columns: {
     name: '名稱',
     protocol: '協議',
-    provider: '服務商',
     models: '模型',
     credentials: '憑證',
     usedBy: '使用情況',
@@ -220,29 +219,47 @@ const upstreams = {
     protocol: {
       label: '協議',
       description: '客戶端必須用同一種協議呼叫閘道器，閘道器不做協議轉換。',
-      unsupported: '{{vendor}} 不提供這種介面',
       options: {
         anthropic: 'Claude Code 和 Anthropic SDK',
         chat: '大多數聊天客戶端和 SDK',
         responses: 'Codex CLI，只支援攜帶完整歷史的請求',
       },
     },
-    vendor: {
+    provider: {
       label: '服務商',
+      placeholder: '選擇服務商',
       description:
-        '選定服務商後，下方只能選它提供的協議。列表裡沒有的服務商，以及 LiteLLM 這類相容代理，請選“通用”。',
+        '選好後會自動填寫地址。自建模型或 LiteLLM 這類代理，請選“自定義”。',
+      docs: 'API 文件',
+      custom: '自定義',
+      customHint: '代理、自建服務或未列出的服務商',
+      regions: { cn: '國內', intl: '海外' },
+    },
+    plan: {
+      label: '套餐',
+      description: '選擇 API Key 所屬的套餐。',
+      codingPlan:
+        '這是訂閱套餐，閘道器預設拒絕發往它的請求。確認條款允許後，請在下方“憑證”中放行。',
+    },
+    vendor: {
+      label: '服務商型別',
+      description:
+        '決定閘道器如何處理推理內容和提示詞快取。除非這個地址提供的就是列表中某家的服務，否則請選“通用”。',
       hints: {
         deepseek:
           '請求帶工具時，DeepSeek 要求回傳之前每條回覆的推理內容。閘道器會補回客戶端丟掉的部分，所以 Business Context Platform 工具可以正常使用；如果在下方關閉補全，只有請求關閉了思考模式才會提供這些工具。',
-        ark: 'Chat 和 Responses 填寫 https://ark.cn-beijing.volces.com/api/v3，Anthropic 填寫 https://ark.cn-beijing.volces.com/api/compatible；Coding Plan 分別填寫 https://ark.cn-beijing.volces.com/api/coding/v3 和 https://ark.cn-beijing.volces.com/api/coding。閘道器會保持每段對話的 prompt_cache_key 不變，讓快取持續命中。',
+        ark: '閘道器會保持每段對話的 prompt_cache_key 不變，讓快取持續命中。',
         byteplus:
-          'Chat 和 Responses 填寫 https://ark.ap-southeast.bytepluses.com/api/v3，Anthropic 填寫 https://ark.ap-southeast.bytepluses.com/api/compatible；Coding Plan 分別填寫 https://ark.ap-southeast.bytepluses.com/api/coding/v3 和 https://ark.ap-southeast.bytepluses.com/api/coding。閘道器會保持每段對話的 prompt_cache_key 不變，讓快取持續命中。',
+          '閘道器會保持每段對話的 prompt_cache_key 不變，讓快取持續命中。',
       },
     },
     baseUrl: {
       label: 'Base URL',
       description:
         '照服務商 SDK 文件填寫 base_url，閘道器在後面拼接 /chat/completions、/responses 或 /v1/messages。同一服務商的不同協議地址不同時，請分別新增上游。地址裡可以帶查詢引數，金鑰請寫成 {api_key}。',
+      presetDescription:
+        '已按服務商、套餐和協議填好，只有經過代理時才需要修改。',
+      otherDescription: '這不是該服務商的預設地址，只有經過代理時才需要保留。',
       preview: '請求將發往',
       missingPath:
         '這個服務商的 base_url 需要帶路徑，只填域名會請求到錯誤地址。',
@@ -251,6 +268,12 @@ const upstreams = {
       removeVersion: '去掉 /v1',
       correctPath: '改用 {{url}}',
       useDefault: '使用預設地址',
+    },
+    modelsUrl: {
+      label: '模型列表地址',
+      description:
+        '拉取模型和測試連線時使用，會帶上同一個 API Key。留空則使用 Base URL 下的模型列表。切換服務商或修改 Base URL 後，這裡會重置。',
+      useDefault: '使用服務商的列表地址',
     },
     appendEndpointPath: {
       label: '拼接協議介面路徑',
@@ -279,10 +302,11 @@ const upstreams = {
     apiKey: {
       label: 'API Key',
       placeholder: '貼上服務商的 API Key',
+      get: '獲取 API Key',
       stored: '已儲存',
       description: '加密儲存，之後不再顯示。',
       addressChanged:
-        '地址已修改，請重新填寫 API Key。原來儲存的 API Key 不會發往新地址。',
+        'Base URL 或模型列表地址已修改，請重新填寫 API Key。原來儲存的 API Key 不會發往新地址。',
       storedDescription: '已加密儲存。留空則保留原金鑰，填寫新金鑰會替換它。',
     },
     headers: {
@@ -293,13 +317,14 @@ const upstreams = {
       value: '取值',
       add: '新增請求頭',
       addressChanged:
-        '地址已修改，請重新填寫請求頭的取值。原來儲存的取值不會發往新地址。',
+        'Base URL 或模型列表地址已修改，請重新填寫請求頭的取值。原來儲存的取值不會發往新地址。',
     },
     codingPlan: {
       label: '這是 Coding Plan 或訂閱金鑰',
       description: '訂閱類金鑰通常只授權在服務商自己的工具裡使用。',
       warning:
         '閘道器預設拒絕所有發往這個上游的請求。請改用模型 API Key；如果套餐條款允許在服務商自己的工具之外使用，可以開啟下面的選項。',
+      planWarning: '閘道器預設拒絕發往訂閱套餐的請求。',
       allow: '允許通過閘道器使用這個套餐',
       allowDescription:
         '部分 Coding Plan 只授權在服務商自己的工具裡使用。開啟前請確認套餐條款允許，否則帳號可能被服務商限制。',

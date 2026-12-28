@@ -4,8 +4,8 @@
 
 import pytest
 
-from openviking.service.task_store import PersistentTaskStore
-from openviking.service.task_tracker import TaskTracker
+from openviking.service.task.store_file import FileTaskWorkStore
+from openviking.service.task.tracker import TaskTracker
 from tests.test_task_tracker import _FakeAgfs
 
 OWNER = {"account_id": "acme", "user_id": "alice"}
@@ -13,7 +13,7 @@ OWNER = {"account_id": "acme", "user_id": "alice"}
 
 @pytest.fixture
 async def task_id():
-    tracker = TaskTracker(store=PersistentTaskStore(_FakeAgfs()))
+    tracker = TaskTracker(store=FileTaskWorkStore(_FakeAgfs()))
     task = await tracker.create("add_resource", **OWNER)
     await tracker.start(task.task_id, **OWNER)
     await tracker.register_work(task.task_id, "parent", "AddResource", **OWNER)
@@ -64,7 +64,7 @@ async def test_progress_counts_requeued_and_running_work_as_open(task_id):
 
 async def test_progress_after_restart_starts_from_recovered_work(task_id):
     tracker, tid = task_id
-    restarted = TaskTracker(store=PersistentTaskStore(tracker._store._agfs))
+    restarted = TaskTracker(store=FileTaskWorkStore(tracker._store._agfs))
     await restarted.reconcile_delivery(tid, "s1", "Semantic", **OWNER)
     await restarted.reconcile_delivery(tid, "e1", "Embedding", **OWNER)
     await restarted.reconcile_delivery(tid, "e2", "Embedding", **OWNER)

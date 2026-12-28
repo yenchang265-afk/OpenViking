@@ -177,7 +177,7 @@ def test_schedule_skips_when_disabled():
 
 
 def test_resource_service_schedules_sweep_with_configured_ttl(monkeypatch):
-    from openviking.service.resource_service import ResourceService
+    from openviking.service.resource.service import ResourceService
 
     calls = []
     monkeypatch.setattr(
@@ -203,8 +203,8 @@ def test_resource_service_schedules_sweep_with_configured_ttl(monkeypatch):
 
 
 async def test_resource_service_reports_oldest_active_add_resource(monkeypatch):
-    from openviking.service.resource_service import ResourceService
-    from openviking.service.task_tracker import TaskStatus
+    from openviking.service.resource.service import ResourceService
+    from openviking.service.task.tracker import TaskStatus
 
     def task(task_type, status, created_at):
         return SimpleNamespace(task_type=task_type, status=status, created_at=created_at)
@@ -219,7 +219,7 @@ async def test_resource_service_reports_oldest_active_add_resource(monkeypatch):
             ]
         )
     )
-    monkeypatch.setattr("openviking.service.task_tracker.get_task_tracker", lambda: tracker)
+    monkeypatch.setattr("openviking.service.task.tracker.get_task_tracker", lambda: tracker)
     ctx = SimpleNamespace(account_id="acme", user=SimpleNamespace(user_id="alice"))
 
     oldest = await object.__new__(ResourceService)._oldest_active_add_resource_at(ctx)

@@ -191,9 +191,11 @@ async def test_shared_session_lives_in_shared_storage_only(
     await client.post(f"/api/v1/uploads/{upload_id}/complete")
 
     assert not (upload_temp_dir / "sessions").exists()
-    bucket, leaf = upload_id.split("-")
-    root = f"viking://upload/{bucket}/{leaf}"
+    day, nonce = upload_id.split("-")
     ctx = RequestContext(user=UserIdentifier.the_default_user(), role=Role.ROOT)
+    root = (
+        f"viking://buckets/temp/{ctx.user.user_id}/{day[:4]}/{day[4:6]}/{day[6:]}/up-{nonce}"
+    )
     names = {e["name"] for e in await service.viking_fs.ls(root, show_all_hidden=True, ctx=ctx)}
     assert {"session.json", "parts", "meta"} <= names
 

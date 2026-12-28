@@ -10,8 +10,8 @@ from starlette.routing import Match
 
 import openviking.server.routers.tasks as task_router
 from openviking.server.identity import RequestContext, Role
-from openviking.service.task_change_feed import TaskChangeFeed
-from openviking.service.task_tracker import TaskRecord
+from openviking.service.task.change_feed import TaskChangeFeed
+from openviking.service.task.tracker import TaskRecord
 from openviking_cli.session.user_id import UserIdentifier
 
 pytestmark = pytest.mark.asyncio

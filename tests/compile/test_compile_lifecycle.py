@@ -7,9 +7,9 @@ import pytest
 
 from openviking.compile.models import CompileFailure
 from openviking.compile.ov_client import InProcessVikingClient
-from openviking.service.compile_service import _validate_changes
-from openviking.service.external_task_service import ExternalTaskSnapshot
-from openviking.service.task_tracker import TaskStatus
+from openviking.service.compile.service import _validate_changes
+from openviking.service.external_task.service import ExternalTaskSnapshot
+from openviking.service.task.tracker import TaskStatus
 from tests.compile.test_compile_restart import _wait_for
 from tests.compile.test_compile_service import (
     CTX,

@@ -42,8 +42,8 @@ Git may reuse conflict resolutions, but they still need review and staging.
   The provider-removal commit explicitly left wizard and bot registry references
   for follow-up. Investigate relevant changes rather than deleting all matches.
 
-Last documented upstream sync: branch `claude/funny-goodall-o6q97p`, through
-upstream `435740b` (previous: `claude/wonderful-mendel-fue9vm`, through `5573452`).
+Last documented upstream sync: branch `claude/project-thread-a1ys9u`, through
+upstream `ee7cc82` (previous: `claude/funny-goodall-o6q97p`, through `435740b`).
 Confirm ancestry with Git; update this note after each accepted sync.
 
 - The single-provider `cache` shape (`{"backend"|"provider": ..., "params": ...}`) keeps
@@ -87,8 +87,10 @@ Confirm ancestry with Git; update this note after each accepted sync.
   catalog modules removed. The plumbing stays so the API shape matches upstream.
 - The VikingDB embedding STS `session_token` and the BytePlus VikingDB guide
   (`guides/28-byteplus-vikingdb`) stay removed.
-- Shared uploads keep the fork's single streamed object. Upstream's chunked layout
-  is read when `meta.chunk_count > 0`.
+- Shared uploads keep the fork's single streamed object and chunked upload sessions,
+  stored in upstream's per-user layout (`viking://buckets/temp/<user>/YYYY/MM/DD/up-<hex>`,
+  ids `shared_<YYYYMMDD>-<hex>`) with upstream's `directory_expire` TTL cleanup.
+  Upstream's chunked layout is read when `meta.chunk_count > 0`.
 - Upstream's semantic executor treats `file_abstracts` as cached L2 summaries and skips
   those files. Skill ingest (`generation_trigger="skill_ingest"`) passes SKILL.md header
   summaries there instead, so the executor still indexes those files and only skips
@@ -134,8 +136,42 @@ Confirm ancestry with Git; update this note after each accepted sync.
 - Remote `path_glob` stays removed, but the tag-indexed glob path and its generic
   helpers in `viking_fs/_ops.py` follow upstream.
 - `frontend/` raises upstream's pins for security fixes: `dompurify` 3.5.1 (root override
-  and agentic-ui/react) and the exact `@tiptap/*` pins to 3.30.5. The root override keeps
+  and agentic-ui/react). Upstream now pins `@tiptap/*` at 3.35.2, past the fork's old 3.30.5. The root override keeps
   `@univerjs/core`'s `nanoid` at 5.1.16. Re-check these pins when upstream bumps them.
+- Docs follow upstream's restructure (kebab-case pages under `agents/`, `features/`,
+  `operate/`, `reference/`, `superagent/`; `docs/redirects.json`; upstream's
+  `check-docs-consistency.mjs`). Fork-only pages live at `reference/api/approvals`,
+  `reference/config/fork` and `operate/deployment/shared-deployment`, and are in the
+  nav (`docs-sections.ts`). Lark/Feishu community links stay out of `about-us` and the
+  READMEs. The VitePress zh locale is `zh-TW` (繁體中文).
+  The fork's API routes are documented in the new `reference/api/*` pages (`check:api`
+  fails otherwise). Open follow-up from the `ee7cc82` sync: other fork edits to
+  pre-restructure `docs/en` pages (e.g. the configuration guide rewrite, authentication,
+  RAGFS cache, provider removals) were not yet carried into the new pages; diff
+  `435740b..7dc020789` under `docs/en` to port them.
+- Services are grouped by feature as upstream (`openviking/service/task/*`,
+  `service/search/service.py`, `service/compile/*`, ...). The fork's task change feed and
+  Work completion batching live in `service/task/change_feed.py` and
+  `service/task/work_completion.py`.
+- The MCP endpoint follows upstream's tool set (`rm` replaces `forget`, `mv` added,
+  `health` removed) with the fork's `_UserScopedMCPServer` and branding.
+- The in-process Compile adds upstream's configuration `revision`/`expected_revision`
+  check. Upstream's `codebase-wiki-builder` example Skill is shipped (converted to zh-TW).
+- Compile configurations follow upstream's run retention: 15 days of history, snapshot
+  cleanup, and no Skill snapshot in the change plan (Skills are read live). Rules-target
+  compiles (`to` = the caller's rules root, no `skill`) run through `RuleService`.
+- Local temp uploads are bound to their uploader: files without owner metadata resolve
+  only for ROOT, and another user's upload session id is reported as not found.
+- When a synced test fails, run it in a clean `upstream/main` worktree first. At
+  `ee7cc82` about 20 upstream tests failed on upstream itself (e.g. the short-page cases in
+  `test_vector_transfer.py`, the VLM-less provisioning tests in `test_admin_api.py`).
+- `ov_cli` uses `zip` 9: upstream code written for `zip` 2 needs `ZipFile<'a, R>` and
+  `set_raw_zip64_extensible_data_sector` instead of `set_zip64_comment`.
+- The Security Gate scans every upstream commit in a sync PR. Review each hit, then
+  allowlist fake test values by exact value in `.gitleaks.toml`, and annotate constant or
+  validated SQL with `nosemgrep: <rule id> -- <reason>`. `superagent/package.json`
+  overrides `basic-ftp` (6.x) and `js-yaml` for HIGH advisories; drop the overrides once
+  `get-uri` and `pm2` ship fixed versions.
 - `langchain_openviking` also reads the session id from `runtime.execution_info.thread_id`,
   because `get_config()` fails in async nodes before Python 3.11.
 
@@ -149,6 +185,9 @@ and *converted* upstream side, and convert newly added upstream zh docs. Web Stu
 uses `zh-TW` locales instead of upstream `zh-CN`; port upstream `zh-CN` changes
 there. Exception: `frontend/` zh docs and `README_CN.md` files use plain `s2twp`
 (only 賬→帳; they keep 回撥, 全域性); realign their tables with prettier 3.6.
+The catalogue blocks in `frontend/docs/docs/zh/guide/{analytics,monitoring-events}.mdx`
+are generated in Simplified; after converting, rerun `node scripts/analytics-docs.mjs` and
+`node scripts/monitoring-docs.mjs` in `frontend/`. Links to their headings stay Simplified.
 The generated `frontend/docs/docs/zh/guide/changelog.md` stays Simplified, byte-identical
 to upstream (`npm run check:release-notes` regenerates it from `CHANGELOG.md`).
 Frontend React sources, demos, tests and site config stay Simplified.

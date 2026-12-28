@@ -11,9 +11,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from openviking.server.identity import RequestContext, Role
-from openviking.service.resource_service import ResourceService
-from openviking.service.task_store import PersistentTaskStore
-from openviking.service.task_tracker import TaskStatus, TaskTracker
+from openviking.service.resource.service import ResourceService
+from openviking.service.task.store_file import FileTaskWorkStore
+from openviking.service.task.tracker import TaskStatus, TaskTracker
 from openviking.utils.skill_processor import SkillProcessingPreparation, SkillProcessor
 from openviking_cli.exceptions import InvalidArgumentError, UnimplementedError
 from openviking_cli.session.user_id import UserIdentifier
@@ -38,8 +38,8 @@ def _ctx() -> RequestContext:
 
 @pytest.fixture
 def tracker(monkeypatch):
-    tracker = TaskTracker(store=PersistentTaskStore(_FakeAgfs()))
-    monkeypatch.setattr("openviking.service.task_tracker.get_task_tracker", lambda: tracker)
+    tracker = TaskTracker(store=FileTaskWorkStore(_FakeAgfs()))
+    monkeypatch.setattr("openviking.service.task.tracker.get_task_tracker", lambda: tracker)
     return tracker
 
 

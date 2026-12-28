@@ -2,22 +2,23 @@
 
 終端風格的命令記錄與輸入檢視：展示命令記錄及其結果，輸入區提供命令補全和引數幫助。
 
-## 何時使用
+## 快速接入
+
+示例展示一條模擬的目錄查詢記錄。輸入命令並回車，檢視新增記錄和本地確認。`records` 提供記錄，`onSubmit` 接收命令，不會執行真實請求。非同步執行請返回 Promise，成功清空已發文本，失敗保留草稿。受控時由應用清空。
+
+```tsx file="../../_demos/command-console-local.tsx" preview
+
+```
+
+### 何時使用
 
 - 需要命令列式的輸入和結果展示，並自己決定有哪些命令、如何執行時：元件不發起請求，也不讀寫本地儲存，不需要 `OpenVikingProvider`。
 - 需要用同一套檢視展示文本、檢索結果、資源預覽、狀態和寫入結果等不同型別的命令輸出時。
 - 使用 [Console](../modules/console) 時，命令模式已經內建 CommandConsole，不需要單獨接入。
 
-## 引入
+## 更多用法
 
-```tsx
-import { CommandConsole } from '@openviking/react/components/command-console';
-import '@openviking/react/components/command-console/style.css';
-```
-
-## 程式碼演示
-
-### 基礎用法
+### 命令補全與模擬結果
 
 演示帶多種結果型別的命令記錄和帶補全的輸入區。輸入 `/` 檢視候選，提交 `ov compile --compile-name demo-wiki`、`ov task list`、`ov session get session_demo` 或 `ov help`，分別得到寫入結果、表格、狀態和命令幫助。
 
@@ -25,7 +26,7 @@ import '@openviking/react/components/command-console/style.css';
 
 ```
 
-示例使用固定的模擬資料：提交後先追加一條執行中的記錄，稍後替換為結果，不傳送請求。`busy` 在等待時鎖定輸入，由結果卡片展示進度；`disabled` 還會顯示不可用提示。點選資源連結只彈出提示。
+示例使用固定的模擬資料：提交後先追加一條執行中的記錄，稍後替換為結果，不傳送請求。`busy` 在等待時鎖定輸入，由結果卡片展示進度；省略 `onSubmit` 時禁止提交併顯示不可用提示。點選資源連結後，示例下方顯示對應的 URI。
 
 ### 空態與快捷命令
 
@@ -35,7 +36,9 @@ import '@openviking/react/components/command-console/style.css';
 
 ```
 
-示例的快捷入口都填入完整命令，只有 `compile` 例外：它只填入 `ov compile `，需要繼續輸入 `--compile-name <name>`。
+快捷入口既可填入完整命令，也可僅填入待補全的命令字首（例如 `ov compile `）。
+
+:::details 渲染失敗
 
 ### 渲染失敗
 
@@ -45,30 +48,25 @@ import '@openviking/react/components/command-console/style.css';
 
 ```
 
+:::
+
 ## API
 
 ### CommandConsole
 
-| 引數             | 說明                                                                                       | 型別                                                                  | 預設值                     |
-| ---------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | -------------------------- |
-| records          | 要展示的命令記錄，按提交順序排列                                                           | `readonly CommandConsoleRecord[]`                                     | 必填                       |
-| value            | 輸入區的文本，受控                                                                         | `string`                                                              | 必填                       |
-| history          | 方向鍵可回填的命令，按提交順序排列                                                         | `readonly Pick<CommandConsoleRecord, 'command'>[]`                    | 同 `records`               |
-| disabled         | 停用輸入和提交，並在輸入區下方顯示 `labels.unavailableMessage`                             | `boolean`                                                             | `false`                    |
-| busy             | 執行中鎖定輸入與提交，由結果卡片展示進度，不顯示不可用提示                                 | `boolean`                                                             | `false`                    |
-| emptyState       | 沒有記錄時顯示的內容，替換內建空態；傳 `null` 時不顯示空態                                 | `ReactNode`                                                           | -                          |
-| quickCommands    | 內建空態和有執行記錄時輸入框上方的快捷入口                                                 | `readonly CommandConsoleQuickCommand[]`                               | -                          |
-| commands         | 命令目錄，用於補全、引數幫助和執行中記錄的骨架；省略時仍可輸入和提交，但沒有候選和引數幫助 | `readonly CommandConsoleCommandDefinition[]`                          | `[]`                       |
-| commandGroups    | 候選列表的分組名稱和順序，沒有宣告的分組按出現順序排在後面                                 | `readonly CommandConsoleCommandGroup[]`                               | `[]`                       |
-| inputRef         | 命令輸入框的 ref，用於程式聚焦或訪問 textarea，支援物件和回撥 ref                          | `Ref<HTMLTextAreaElement>`                                            | -                          |
-| onValueChange    | 輸入變化時觸發，包括接受補全和示例；省略時輸入區只讀                                       | `(value: string) => void`                                             | -                          |
-| onSubmit         | 按 Enter 提交時觸發，引數是去掉首尾空白的命令文本；省略時不能提交                          | `(command: string) => void`                                           | -                          |
-| onOpenUri        | 點選資源連結時觸發，引數是連結地址；省略時連結按 `href` 原生跳轉                           | `(uri: string) => void`                                               | -                          |
-| onCopy           | 複製成功後觸發，引數是已複製的文本                                                         | `(text: string) => void`                                              | -                          |
-| slots            | 替換渲染異常的展示內容，見[錯誤展示插槽](../guide/getting-started#自定義錯誤展示)          | `{ errorFallback?: ReactNode \| ((reset: () => void) => ReactNode) }` | -                          |
-| labels           | 覆蓋介面文案，欄位見 [CommandConsoleLabels](#commandconsolelabels)                         | `CommandConsoleLabels`                                                | -                          |
-| locale           | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                                    | `'zh-CN' \| 'en-US'`                                                  | 繼承上級，預設跟隨 i18next |
-| className、style | 外觀與佈局，其餘 HTML 屬性透傳到根元素                                                     | HTML 屬性                                                             | -                          |
+| 引數             | 說明                                                                                                                                 | 型別                                                                                        | 預設值  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ------- |
+| records          | 要展示的命令記錄，按提交順序排列                                                                                                     | `readonly CommandConsoleRecord[]`                                                           | 必填    |
+| value            | 受控輸入。省略時使用本地草稿。                                                                                                       | `string`                                                                                    | -       |
+| busy             | 執行中鎖定輸入與提交，由結果卡片展示進度，不顯示不可用提示                                                                           | `boolean`                                                                                   | `false` |
+| quickCommands    | 內建空態和有執行記錄時輸入框上方的快捷入口                                                                                           | `readonly CommandConsoleQuickCommand[]`                                                     | -       |
+| commands         | 命令目錄，用於補全、引數幫助和執行中記錄的骨架；省略時仍可輸入和提交，但沒有候選和引數幫助                                           | `readonly CommandConsoleCommandDefinition[]`                                                | `[]`    |
+| onChange         | 輸入變化時觸發。受控時省略此項只讀。                                                                                                 | `(value: string) => void`                                                                   | -       |
+| onSubmit         | 接收去掉首尾空白的命令，Promise 完成前阻止重複提交。                                                                                 | `(command: string) => void \| Promise<void>`                                                | -       |
+| onOpenUri        | 點選資源連結時觸發，引數是連結地址；省略時連結按 `href` 原生跳轉                                                                     | `(uri: string) => void`                                                                     | -       |
+| slots            | 替換空態（`emptyState`，傳 `null` 隱藏）與渲染異常展示（`errorFallback`），見[錯誤展示插槽](../guide/getting-started#自定義錯誤展示) | `{ emptyState?: ReactNode; errorFallback?: ComponentType<ErrorFallbackSlotProps> \| null }` | -       |
+| labels           | 覆蓋介面文案，欄位見 [CommandConsoleLabels](#commandconsolelabels)                                                                   | `CommandConsoleLabels`                                                                      | -       |
+| className、style | 根元素外觀與佈局，支援無障礙、焦點與鍵盤屬性                                                                                         | HTML 屬性                                                                                   | -       |
 
 ### CommandConsoleRecord
 
@@ -97,6 +95,8 @@ import '@openviking/react/components/command-console/style.css';
 | `'status'`           | 鍵值狀態行                                    | `CommandConsoleStatusContent`          |
 | `'write-result'`     | 寫入類命令的結果行                            | `CommandConsoleWriteResultContent`     |
 | `'command-help'`     | 按分組列出的可用命令                          | `CommandConsoleCommandHelpContent`     |
+
+:::details 文本、檢索和資源結果
 
 ### CommandConsoleTextContent
 
@@ -166,6 +166,10 @@ import '@openviking/react/components/command-console/style.css';
 | label | 明細名稱，同名明細對齊到同一列     | `string` | 必填   |
 | value | 明細值，其中的資源地址自動成為連結 | `string` | 必填   |
 
+:::
+
+:::details 狀態、寫入結果和幫助
+
 ### CommandConsoleStatusContent
 
 | 引數    | 說明                        | 型別                                 | 預設值 |
@@ -215,6 +219,10 @@ import '@openviking/react/components/command-console/style.css';
 | name        | 顯示的命令文本，點選時填入輸入區 | `string` | 必填   |
 | description | 命令說明                         | `string` | -      |
 
+:::
+
+:::details 快捷命令、引數與文案
+
 ### CommandConsoleQuickCommand
 
 | 引數         | 說明                                                                                                       | 型別     | 預設值    |
@@ -225,22 +233,21 @@ import '@openviking/react/components/command-console/style.css';
 
 ### CommandConsoleCommandDefinition
 
-| 引數        | 說明                                                                                             | 型別                                                                                                               | 預設值           |
-| ----------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| name        | 命令名，目錄內唯一，可由多個片語成，如 `session get`；在候選列表和快捷入口裡顯示，也用於匹配命令 | `string`                                                                                                           | 必填             |
-| inputText   | 接受補全後填入輸入區的命令字首，記錄裡也按它顯示；例如 `name` 為 `find` 時可設為 `ov find`       | `string`                                                                                                           | 同 `name`        |
-| aliases     | 別名，與 `name` 一樣用於 `/` 輸入的補全和命令匹配                                                | `readonly string[]`                                                                                                | -                |
-| group       | 所屬分組的 `key`，對應 `commandGroups`                                                           | `string`                                                                                                           | -                |
-| description | 命令說明，顯示在引數幫助頂部                                                                     | `string`                                                                                                           | 必填             |
-| usage       | 用法，顯示在參數列上方                                                                           | `string`                                                                                                           | 必填             |
-| summary     | 簡短說明，候選列表和快捷入口優先顯示它                                                           | `string`                                                                                                           | 同 `description` |
-| params      | 引數說明，顯示在參數列裡                                                                         | `readonly CommandConsoleCommandParam[]`                                                                            | -                |
-| options     | 選項說明，顯示在參數列裡                                                                         | `readonly CommandConsoleCommandOption[]`                                                                           | -                |
-| examples    | 示例命令，顯示在引數幫助裡，點選後填入輸入區，不提交                                             | `readonly (string \| CommandConsoleCommandExample)[]`                                                              | -                |
-| quickStart  | 引數幫助中可代替示例的有序步驟，可附帶文件連結。點選步驟裡的命令會填入輸入區                     | `{ documentation?: { label: string; href: string }; steps: readonly { description: string; command?: string }[] }` | -                |
-| skeleton    | 命令執行中顯示的載入骨架，分別對應檢索、資源預覽、資源樹、狀態、寫入結果和通用形態               | `'search' \| 'resource' \| 'tree' \| 'status' \| 'write' \| 'generic'`                                             | `'generic'`      |
-
-可選回撥 `resolveUriArguments(text)` 接收命令字首之後的文本。按文本順序返回範圍互不重疊的 `{ start, end, uri }`（UTF-16 偏移，左閉右開），輸入和命令歷史中的連結即可保留完整引數值。其他文本按 URI 逐項生成連結。
+| 引數                | 說明                                                                                                                | 型別                                                                                                               | 預設值           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| name                | 命令名，目錄內唯一，可由多個片語成，如 `session get`；在候選列表和快捷入口裡顯示，也用於匹配命令                    | `string`                                                                                                           | 必填             |
+| inputText           | 接受補全後填入輸入區的命令字首，記錄裡也按它顯示；例如 `name` 為 `find` 時可設為 `ov find`                          | `string`                                                                                                           | 同 `name`        |
+| aliases             | 別名，與 `name` 一樣用於 `/` 輸入的補全和命令匹配                                                                   | `readonly string[]`                                                                                                | -                |
+| group               | 所屬分組的 `key`，用於在候選列表中對命令分組                                                                        | `string`                                                                                                           | -                |
+| description         | 命令說明，顯示在引數幫助頂部                                                                                        | `string`                                                                                                           | 必填             |
+| usage               | 用法，顯示在參數列上方                                                                                              | `string`                                                                                                           | 必填             |
+| summary             | 簡短說明，候選列表和快捷入口優先顯示它                                                                              | `string`                                                                                                           | 同 `description` |
+| params              | 引數說明，顯示在參數列裡                                                                                            | `readonly CommandConsoleCommandParam[]`                                                                            | -                |
+| options             | 選項說明，顯示在參數列裡                                                                                            | `readonly CommandConsoleCommandOption[]`                                                                           | -                |
+| examples            | 示例命令，顯示在引數幫助裡，點選後填入輸入區，不提交                                                                | `readonly (string \| CommandConsoleCommandExample)[]`                                                              | -                |
+| quickStart          | 引數幫助中可代替示例的有序步驟，可附帶文件連結。點選步驟裡的命令會填入輸入區                                        | `{ documentation?: { label: string; href: string }; steps: readonly { description: string; command?: string }[] }` | -                |
+| skeleton            | 命令執行中顯示的載入骨架，分別對應檢索、資源預覽、資源樹、狀態、寫入結果和通用形態                                  | `'search' \| 'resource' \| 'tree' \| 'status' \| 'write' \| 'generic'`                                             | `'generic'`      |
+| resolveUriArguments | 可選回撥，接收命令字首後文本並返回不重疊的 `{ start, end, uri }`（UTF-16 偏移），使輸入和歷史中的連結保留完整引數值 | `(text: string) => readonly { start: number; end: number; uri: string }[]`                                         | -                |
 
 ### CommandConsoleCommandParam
 
@@ -276,12 +283,12 @@ import '@openviking/react/components/command-console/style.css';
 
 ### CommandConsoleLabels
 
-預設值是 `locale` 為 `'zh-CN'` 時的文案。
+下表列出簡體中文的預設文案。
 
 | 引數               | 說明                                                            | 型別                          | 預設值                                    |
 | ------------------ | --------------------------------------------------------------- | ----------------------------- | ----------------------------------------- |
 | placeholder        | 輸入區的佔位文本，同時作為輸入框的無障礙名稱                    | `string`                      | `>_ 輸入 CLI 命令，如 ov find OpenViking` |
-| unavailableMessage | `disabled` 時顯示的提示，只改文案不會停用元件                   | `string`                      | `當前無法執行命令。`                      |
+| unavailableMessage | 省略 `onSubmit` 不可提交時顯示的提示，只改文案不會停用元件      | `string`                      | `當前無法執行命令。`                      |
 | send               | 輸入區下方快捷鍵提示裡 `↵` 的說明                               | `string`                      | `傳送`                                    |
 | allCommands        | 快捷鍵提示裡 `/` 的說明                                         | `string`                      | `全部指令`                                |
 | historyCommands    | 快捷鍵提示裡 `↑` 的說明                                         | `string`                      | `歷史指令`                                |
@@ -314,9 +321,13 @@ import '@openviking/react/components/command-console/style.css';
 | formatMinutesAgo   | 格式化已過去的整分鐘數                                          | `(minutes: number) => string` | `N 分鐘前`                                |
 | formatHoursAgo     | 格式化已過去的整小時數                                          | `(hours: number) => string`   | `N 小時前`                                |
 
+:::
+
+:::details 注意
+
 ## 注意
 
-- `onSubmit` 只上報命令文本，由宿主執行：追加一條 `status: 'pending'` 的記錄，完成後更新為 `'success'` 或 `'error'`。執行中的記錄不阻止繼續提交，需要限制時傳 `disabled`。
+- 宿主執行命令並更新 `records`。非同步操作返回 Promise，失敗時保留輸入。
 - 失敗時把 `status` 設為 `'error'`，錯誤資訊使用 `text` 結果。元件不解析命令輸出，宿主需要把執行結果轉換成 `CommandConsoleRecordContent`。
 - `'success'` 只表示命令本身執行成功，不代表它啟動的任務已經完成。
 - 新建會話、歷史記錄面板和外層工具欄由宿主自行組合，元件沒有對應的插槽。宿主切換會話或歷史後，更新 `records` 和 `value`。
@@ -326,14 +337,15 @@ import '@openviking/react/components/command-console/style.css';
 - 懸停或選中候選命令時，列表旁顯示它的用法、示例和參數列；接受命令後，輸入區在命令名後以淺色提示位置引數，開始輸入引數後提示消失。
 - 記錄更新時，只有讀者接近底部才會自動滾到最新；向上滾動會保留閱讀位置，提交命令後恢復跟隨。
 - 根元素高度為 `100%`，記錄區在內部滾動，輸入區固定在底部，需要給父容器設定確定的高度。
-- 輸入區、命令記錄和結果文本里的 `viking://`、`http://`、`https://` 地址會自動成為連結，點選連結不會提交命令；`onOpenUri` 收到的是連結地址。
-- 說明文字裡的連結不含句末標點，命令、程式碼塊和資源值裡的連結保留檔名中的標點。結構化結果的 `uri` 只接受這三種協議，其他顯示為純文本。
+- 輸入區、命令記錄和結果文本里的 `viking://`、`http://`、`https://` 地址會自動成為連結，點選連結不會提交命令；`onOpenUri` 收到的是連結地址。結構化結果的 `uri` 同樣僅接受這三種協議，其餘顯示為純文本。
 - Markdown 文本里的 `http(s)` 連結和地址在新標籤頁開啟，不觸發 `onOpenUri`；`viking://` 的會觸發。
-- JSON 和 Markdown 程式碼塊帶複製按鈕，複製成功後觸發 `onCopy`；瀏覽器拒絕寫入剪貼簿時不顯示成功提示，也不觸發 `onCopy`。
+- JSON 和 Markdown 程式碼塊自帶複製按鈕，通過瀏覽器的 Clipboard API 寫入剪貼簿；瀏覽器拒絕寫入剪貼簿時不顯示成功提示。
 - `createdAtMs` 不足 1 分鐘顯示「剛剛」，不足 1 小時顯示整分鐘數，不足 24 小時顯示整小時數，之後顯示本地時區的 `YYYY-MM-DD HH:mm`；晚於當前時間的時間戳顯示「剛剛」。文案可用 `labels.justNow`、`labels.formatMinutesAgo`、`labels.formatHoursAgo` 覆蓋。
 - 渲染時優先按有效的 `createdAtMs` 格式化時間，缺失或無效時使用 `createdAt`。時間只在渲染時重新計算，不會定時重新整理。
 - 顏色取自 `--ov-ui-color-*` 主題變數，暗色模式跟隨 `<html>` 上的 `.dark` 類，詳見[快速開始](../guide/getting-started)。
 - 型別從 `@openviking/react/components/command-console` 匯出，包根入口只匯出元件和 `CommandConsoleProps`。
+
+:::
 
 ## 埋點
 

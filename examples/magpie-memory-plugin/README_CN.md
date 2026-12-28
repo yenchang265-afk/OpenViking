@@ -33,7 +33,7 @@ magpie plugin add ./examples/magpie-memory-plugin
 
 `npm pack` 會自動生成共享模組。原始碼目錄與 npm 安裝的工具字首可能不同。
 直接新增整個 OpenViking 倉庫不會選中這個外掛子目錄。服務端需支援 MCP 和會話
-自動提交策略（OpenViking 0.4.14 或更新版本），無需啟用 OV Gateway。
+自動提交策略（OpenViking 0.4.14 或更新版本），無需啟用 OpenViking 上下文 API。
 
 ## 連線和開關
 
@@ -136,7 +136,7 @@ token 閾值。Magpie 沒有會話結束事件。提交只表示安排了抽取�
 
 ## 原生外掛歸屬與 Library 工具
 
-與 OV Gateway 一樣，請求中出現完整、非空的原生外掛上下文塊時，Magpie 避讓自動
+與 OpenViking 上下文 API 一樣，請求中出現完整、非空的原生外掛上下文塊時，Magpie 避讓自動
 召回與採集。標籤名單由共享庫提供：`openviking-context`、`relevant-memories`、
 `relevant-memory`、`memory-context`。自己的 `source="magpie-recall"` 塊、程式碼圍欄、
 引用、行內例子、不完整標籤和 assistant/tool 輸出不算歸屬訊號。未引用且格式完全
@@ -159,11 +159,14 @@ token 閾值。Magpie 沒有會話結束事件。提交只表示安排了抽取�
 發現過程受配置 timeout 和最多 15 秒總時限約束。失敗時鉤子和模型管理繼續可用；
 服務端恢復後重載外掛才會重新填充固定名單。
 
-`find`、`read`、`rule_search`、`remember` 基礎名不變，引數遵循服務端；`status` 和
-`ls` 分別變為 `health` 和 `list`。其餘服務端工具（含寫入工具）自動出現。
+`find`、`read`、`remember` 基礎名不變，引數遵循服務端。
+`ls` 改為 `list`。其餘服務端工具（含寫入工具）自動出現。
 Magpie 按安裝方式加字首。`session_history` 必須顯式傳 session。每次執行重新檢查
 全域性開關和 `mcpEnabled`，認證/會話恢復交給共享 proxy。媒體內容塊通過 Magpie 的
 JSON/文本工具結果介面返回。
+
+僅靠內建 MCP 無法檢查規則。請使用已獲授權的 Python SDK 或可信 HTTP 客戶端，
+以同一使用者身份訪問同一服務端的 `POST /api/v1/rules/search` 介面。
 
 啟用 Library 伺服器會把配置檔案身份的訪問許可權授予 Magpie 允許的呼叫方，服務端
 ACL 仍生效，工具引數不能更改連線身份。不希望開放時關閉 `mcpEnabled` 或 Library

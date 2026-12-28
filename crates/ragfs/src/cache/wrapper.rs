@@ -967,6 +967,14 @@ impl FileSystem for CachedFileSystem {
             self.metrics.operation_bypass(CacheOperation::Grep);
             return self.backend.grep(path, pattern, options).await;
         }
+        if !options.content_callbacks.is_empty() {
+            let mut result = self.backend.grep(path, pattern, options).await?;
+            result
+                .matches
+                .retain(|entry| !is_internal_entry_path(&entry.file));
+            result.count = result.matches.len();
+            return Ok(result);
+        }
 
         let (request, query_hash) = match canonical_query_request(json!({
             "path": normalized.as_str(),
@@ -978,6 +986,7 @@ impl FileSystem for CachedFileSystem {
             "level_limit": options.level_limit,
             "before_context": options.before_context,
             "after_context": options.after_context,
+            "files_with_matches": options.files_with_matches,
         })) {
             Ok(request) => request,
             Err(_) => {

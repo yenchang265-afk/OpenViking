@@ -2,96 +2,73 @@
 
 FileTree 把宿主提供的行渲染成可展開、可鍵盤操作的檔案樹。
 
-## 何時使用
+## 快速接入
 
-- 資料由宿主載入和管理（分頁、懶載入、許可權裁剪）時：把樹狀態展平成有序的行傳入，展開、選中和載入更多由宿主執行，元件在操作成功後通知。
+點選 notes 目錄展開或收起，選擇檔案可切換高亮。`toFileTreeRows` 根據 URI 和 `children` 生成行，第二個引數控制哪些目錄展開。
+
+```tsx file="../../_demos/file-tree-local.tsx" preview
+
+```
+
+### 何時使用
+
+- 宿主按許可權篩選資料，並把目錄和分頁狀態展平成可見行。展開、選擇、載入和重試都由宿主執行。
 - 需要自己決定搜尋介面、匯入入口和行尾操作時：元件只渲染並觸發回撥，不發起請求，也不需要 `OpenVikingProvider`。
 - 使用 [FileBrowser](../modules/file-browser) 時，檔案樹已經內建，不需要單獨接入。
 
-## 引入
+## 更多用法
 
-```tsx
-import { FileTree } from '@openviking/react/components/file-tree';
-import '@openviking/react/components/file-tree/style.css';
-```
+### 非同步展開與分頁
 
-## 程式碼演示
-
-### 基礎用法
-
-宿主自己維護展開集合和分頁狀態，把樹展平成 `FileTreeRow[]` 傳入，演示非同步載入、分頁、空目錄、內建目錄說明、行尾圖示和重新整理。展開 `resources` 下的 `archive` 和 `empty-notes` 檢視分頁與空目錄，選擇重新整理結果後點擊重新整理檢視成功和失敗狀態。
+展開目錄並載入下一頁。點選檔案檢視選中狀態，點選行尾標記檢視當前操作物件。
 
 ```tsx file="../../_demos/file-tree-basic.tsx" preview
 
 ```
 
-示例使用離線模擬資料：行尾的看板圖示由 `renderRowTrailing` 提供，檔案型別圖示由 `renderRowIcon` 提供，搜尋只顯示 `onSearch` 事件，不開啟搜尋介面。勾選「宿主控制 loading」可單獨檢視受控的重新整理載入態。
-
-### 行尾位置
-
-每行的 `title` 預設為檔案或資料夾名稱。懸停行尾內容時，隱藏該行的資訊浮層。
-
-切換行尾位置並橫向滾動，比較可視區域右側與完整行末尾的佈局；點選檔案行檢視選中態。
-
-```tsx file="../../_demos/file-tree-trailing.tsx" preview
-
-```
+只展示檔案時傳入 `rows` 即可，圖示從檔名推導。
 
 ## API
 
 ### FileTree
 
-| 引數                    | 說明                                                                                        | 型別                                                   | 預設值                      |
-| ----------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------- |
-| rows                    | 按渲染順序排列的可見行                                                                      | `readonly FileTreeRow[]`                               | 必填                        |
-| selectedId              | 當前選中的行 `id`，由宿主持有                                                               | `string \| null`                                       | -                           |
-| selectedIds             | 受控多選行 id，優先於 selectedId                                                            | `readonly string[]`                                    | -                           |
-| renderRowLeading        | 展開箭頭與圖示之間的內容                                                                    | `(row: FileTreeEntryRow) => ReactNode`                 | -                           |
-| rootOrder               | 根目錄順序，`'context'` 按 `user`、`session`、`agent`、`resources` 排列，其他目錄在後       | `'input' \| 'context'`                                 | `'input'`                   |
-| rowTrailingPosition     | 行尾插槽的位置及長名稱的橫向滾動方式                                                        | `'row-end' \| 'viewport-end' \| 'viewport-end-scroll'` | `'viewport-end'`            |
-| isReady                 | 首次載入是否完成，為 `false` 時顯示 `loadingFallback` 而不是行                              | `boolean`                                              | `true`                      |
-| loadingFallback         | 首次載入期間顯示的內容，省略時顯示 `labels.loading`                                         | `ReactNode`                                            | -                           |
-| errorFallback           | 整樹載入失敗時顯示的內容，通常包含標題和重試入口，省略時顯示錯誤行的 `message`              | `ReactNode`                                            | -                           |
-| emptyFallback           | `rows` 為空時顯示的內容，省略時顯示 `labels.empty`                                          | `ReactNode`                                            | -                           |
-| operations              | 非同步執行能力，省略某個方法時對應操作不可用；Promise 被 reject 表示失敗，不觸發 `on…` 回撥 | `FileTreeOperations`                                   | -                           |
-| search                  | 顯示內建搜尋入口，`false` 隱藏，`{ disabled: true }` 停用                                   | `boolean \| { disabled?: boolean }`                    | `true`                      |
-| refresh                 | 顯示內建重新整理按鈕，`false` 隱藏，`disabled` 停用，`loading` 由宿主控制載入態             | `boolean \| { disabled?: boolean; loading?: boolean }` | `true`                      |
-| loading                 | 重新整理按鈕的受控載入態，與重新整理 Promise、`refresh.loading` 合併，不影響已有行          | `boolean`                                              | `false`                     |
-| getRowAttributes        | 為每一行（包括載入、分頁等狀態行）追加 HTML 屬性，`className` 和 `style` 與元件自身的合併   | `(row: FileTreeRow) => HTMLAttributes<HTMLDivElement>` | -                           |
-| renderRowTrailing       | 渲染行尾標記，例如看板入口或狀態角標，返回 `null` 時不顯示，內容和點選行為由宿主決定        | `(row: FileTreeEntryRow) => ReactNode`                 | -                           |
-| renderRowIcon           | 渲染檔案行的行首圖示，目錄行始終使用內建資料夾圖示，返回 `null` 時使用內建檔案圖示          | `(row: FileTreeEntryRow) => ReactNode`                 | 內建檔案圖示                |
-| renderRowTooltip        | 渲染行的懸停浮層，提供後不再顯示內建的目錄說明，返回 `null` 時該行不顯示浮層                | `(row: FileTreeEntryRow) => ReactNode`                 | 按 `uri` 生成的內建目錄說明 |
-| onSelect                | 條目選中成功後觸發                                                                          | `(row: FileTreeEntryRow) => void`                      | -                           |
-| onToggleExpand          | 目錄展開或摺疊成功後觸發                                                                    | `(row: FileTreeEntryRow) => void`                      | -                           |
-| onLoadMore              | 下一頁子節點載入成功後觸發                                                                  | `(row: FileTreeLoadMoreRow) => void`                   | -                           |
-| onRetry                 | 子節點重新載入成功後觸發                                                                    | `(row: FileTreeErrorRow) => void`                      | -                           |
-| onOpenRetentionSettings | 保留策略設定開啟成功後觸發，引數為行的 `uri`                                                | `(uri: string) => void`                                | -                           |
-| onSearch                | 搜尋操作成功後觸發                                                                          | `() => void`                                           | -                           |
-| onRefresh               | 重新整理成功後觸發                                                                          | `() => void`                                           | -                           |
-| slots                   | 自定義工具欄和載入轉圈                                                                      | `FileTreeSlots`                                        | -                           |
-| labels                  | 覆蓋介面文案                                                                                | `FileTreeLabels`                                       | -                           |
-| locale                  | 相容的格式與佈局設定；文案跟隨 [i18next](../guide/i18n)                                     | `'zh-CN' \| 'en-US'`                                   | 繼承上級，預設跟隨 i18next  |
-| className、style        | 外觀與佈局，其餘 HTML 屬性透傳到根元素，`aria-label` 同時作為樹的無障礙名稱                 | HTML 屬性                                              | -                           |
-| ref                     | 取得 `FileTreeHandle`，用於查詢行元素或滾動到某一行                                         | `Ref<FileTreeHandle>`                                  | -                           |
-
-### FileTreeOperations
-
-| 引數                  | 說明                                                                         | 型別                                          | 預設值 |
-| --------------------- | ---------------------------------------------------------------------------- | --------------------------------------------- | ------ |
-| search                | 開啟宿主的搜尋介面，省略時搜尋入口停用                                       | `() => Promise<void>`                         | -      |
-| refresh               | 重新整理目錄，等待期間重新整理按鈕顯示載入態，省略時重新整理按鈕停用         | `() => Promise<void>`                         | -      |
-| select                | 選中條目，點選目錄和點選檔案都會呼叫，按 `row.type` 區分，省略時選中不起作用 | `(row: FileTreeEntryRow) => Promise<void>`    | -      |
-| toggleExpand          | 展開或摺疊目錄，省略時展開箭頭停用                                           | `(row: FileTreeEntryRow) => Promise<void>`    | -      |
-| loadMore              | 載入下一頁子節點，省略時「載入更多」按鈕停用                                 | `(row: FileTreeLoadMoreRow) => Promise<void>` | -      |
-| retry                 | 重新載入失敗的子節點，省略時「重試」按鈕停用                                 | `(row: FileTreeErrorRow) => Promise<void>`    | -      |
-| openRetentionSettings | 開啟保留策略設定，引數為行的 `uri`，省略時行尾的過期時間不可點選             | `(uri: string) => Promise<void>`              | -      |
+| 引數             | 說明                                                                              | 型別                              | 預設值 |
+| ---------------- | --------------------------------------------------------------------------------- | --------------------------------- | ------ |
+| rows             | 按渲染順序排列的可見行                                                            | `readonly FileTreeRow[]`          | 必填   |
+| selectedKey      | 當前選中的行 `id`，由宿主持有                                                     | `string \| null`                  | -      |
+| selectedKeys     | 多選行 ID，與 selectedKey 互斥。                                                  | `readonly string[]`               | -      |
+| treeLoading      | 首次載入時顯示整樹佔位，已有資料重新整理用獨立狀態。                              | `boolean`                         | false  |
+| operations       | 同一行同一操作防重，選擇和展開可在成功後通知                                      | `FileTreeOperations`              | -      |
+| onRowSelect      | 直接處理選擇，若提供 operations.select 則僅在操作成功且該行仍有效時通知           | `(row: FileTreeEntryRow) => void` | -      |
+| onToggleExpand   | 展開或摺疊目錄。提供對應非同步操作時僅在成功後通知。                              | `(row: FileTreeEntryRow) => void` | -      |
+| slots            | 自定義行和狀態展示，見下方 `FileTreeSlots`                                        | `FileTreeSlots`                   | -      |
+| labels           | 覆蓋介面文案                                                                      | `FileTreeLabels`                  | -      |
+| className、style | 根元素外觀與佈局，支援無障礙、焦點與鍵盤屬性，`aria-label` 同時作為樹的無障礙名稱 | HTML 屬性                         | -      |
+| ref              | 取得 `FileTreeHandle`，用於查詢行元素或滾動到某一行                               | `Ref<FileTreeHandle>`             | -      |
 
 ### FileTreeSlots
 
-| 引數    | 說明                                                                             | 型別        | 預設值        |
-| ------- | -------------------------------------------------------------------------------- | ----------- | ------------- |
-| toolbar | 顯示在內建搜尋和重新整理上方，可放匯入來源等宿主操作                             | `ReactNode` | -             |
-| spinner | 替換展開箭頭位置、載入行和「載入更多」行裡的轉圈，內建轉圈是 12 × 12 的 CSS 圓環 | `ReactNode` | 內建 CSS 圓環 |
+使用 `loadingFallback`、`emptyFallback` 和 `errorFallback` 自定義狀態。行內容使用 `rowLeading`、`rowTrailing`、`rowTooltip`、`fileIcon` 和 `directoryIcon`。載入圖示由檔案樹統一顯示。
+
+| 引數            | 說明                                                                                 | 型別                                            | 預設值 |
+| --------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------- | ------ |
+| rowLeading      | 展開箭頭與圖示之間的內容                                                             | `ComponentType<FileTreeRowSlotProps>`           | -      |
+| loadingFallback | 首次載入期間顯示的內容，省略時顯示 `labels.loading`                                  | `ReactNode`                                     | -      |
+| errorFallback   | 整樹載入失敗時顯示的內容，通常包含標題和重試入口，省略時顯示錯誤行的 `message`       | `ReactNode`                                     | -      |
+| emptyFallback   | `rows` 為空時顯示的內容，省略時顯示 `labels.empty`                                   | `ReactNode`                                     | -      |
+| rowTrailing     | 渲染行尾標記，例如看板入口或狀態角標，返回 `null` 時不顯示，內容和點選行為由宿主決定 | `ComponentType<FileTreeRowSlotProps>`           | -      |
+| directoryIcon   | 目錄圖示，children 為預設內容                                                        | `ComponentType<FileTreeDirectoryIconSlotProps>` | -      |
+| fileIcon        | 自定義檔案圖示。預設按檔名推導，目錄使用資料夾圖示。                                 | `ComponentType<FileTreeIconSlotProps>`          | -      |
+| rowTooltip      | 渲染行的懸停浮層，提供後不再顯示內建的目錄說明，返回 `null` 時該行不顯示浮層         | `FileTreeRowTooltip \| null`                    | -      |
+
+### FileTreeOperations
+
+| 引數         | 說明           | 型別                                          | 預設值 |
+| ------------ | -------------- | --------------------------------------------- | ------ |
+| select       | 選中條目       | `(row: FileTreeEntryRow) => Promise<void>`    | -      |
+| toggleExpand | 展開或摺疊目錄 | `(row: FileTreeEntryRow) => Promise<void>`    | -      |
+| loadMore     | 載入下一頁     | `(row: FileTreeLoadMoreRow) => Promise<void>` | -      |
+| retry        | 重試載入       | `(row: FileTreeErrorRow) => Promise<void>`    | -      |
 
 ### FileTreeHandle
 
@@ -99,6 +76,8 @@ import '@openviking/react/components/file-tree/style.css';
 | ------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- | ------ |
 | getRowElement | 按行 `id` 取得行的根元素，該行未渲染時返回 `null`                  | `(id: string) => HTMLElement \| null`                      | -      |
 | scrollToRow   | 把某行滾動到可見區域，返回是否找到該行，`block` 預設為 `'nearest'` | `(id: string, options?: ScrollIntoViewOptions) => boolean` | -      |
+
+:::details 行型別與分頁狀態
 
 ### FileTreeRow
 
@@ -125,21 +104,22 @@ import '@openviking/react/components/file-tree/style.css';
 
 目錄或檔案行，繼承 `FileTreeRowBase`。
 
-| 引數        | 說明                                                                                                      | 型別                                     | 預設值  |
-| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------- |
-| kind        | 行型別，固定為 `'entry'`                                                                                  | `'entry'`                                | 必填    |
-| uri         | 資源標識，在回撥裡原樣回傳，也用於匹配內建目錄說明                                                        | `string`                                 | 必填    |
-| name        | 顯示名稱，預設超出可用寬度時省略，懸停展示全文                                                            | `string`                                 | 必填    |
-| type        | 節點型別                                                                                                  | `'directory' \| 'file'`                  | 必填    |
-| hasChildren | 目錄是否有可載入的子節點，明確沒有子節點時傳 `false`，此時不顯示展開箭頭                                  | `boolean`                                | `true`  |
-| expanded    | 目錄當前是否展開                                                                                          | `boolean`                                | `false` |
-| disabled    | 行可見但不能選中和展開，例如沒有詳情許可權的節點                                                          | `boolean`                                | `false` |
-| selectable  | 為 `false` 時不能選中，目錄仍可展開，例如僅可遍歷的目錄                                                   | `boolean`                                | `true`  |
-| access      | 許可權後設資料，不顯示標記；行為由 `disabled` 和 `selectable` 控制                                        | `'read-only' \| 'denied' \| 'container'` | -       |
-| description | 名稱後的說明文字，省略時按 `uri` 使用內建目錄說明，空字串表示不顯示                                       | `string`                                 | -       |
-| levelLabel  | 行尾的簡短標記，例如摘要層級或上下文層級                                                                  | `string`                                 | -       |
-| busy        | 節點上有進行中的載入或寫入，目錄行用轉圈替換展開箭頭，其他行在名稱後顯示轉圈                              | `boolean`                                | `false` |
-| expiresAt   | 過期時間的顯示文本，顯示在名稱後，提供 `operations.openRetentionSettings` 時可點選，`null` 或省略時不顯示 | `string \| null`                         | -       |
+| 引數        | 說明                                                                         | 型別                                     | 預設值  |
+| ----------- | ---------------------------------------------------------------------------- | ---------------------------------------- | ------- |
+| kind        | 行型別，固定為 `'entry'`                                                     | `'entry'`                                | 必填    |
+| uri         | 資源標識，在回撥裡原樣回傳，也用於匹配內建目錄說明                           | `string`                                 | 必填    |
+| name        | 顯示名稱，預設超出可用寬度時省略，懸停展示全文                               | `string`                                 | 必填    |
+| type        | 節點型別                                                                     | `'directory' \| 'file'`                  | 必填    |
+| hasChildren | 目錄是否有可載入的子節點，明確沒有子節點時傳 `false`，此時不顯示展開箭頭     | `boolean`                                | `true`  |
+| expanded    | 目錄當前是否展開                                                             | `boolean`                                | `false` |
+| disabled    | 行可見但不能選中和展開，例如沒有詳情許可權的節點                             | `boolean`                                | `false` |
+| selectable  | 為 `false` 時不能選中，目錄仍可展開，例如僅可遍歷的目錄                      | `boolean`                                | `true`  |
+| access      | 許可權後設資料，不顯示標記；行為由 `disabled` 和 `selectable` 控制           | `'read-only' \| 'denied' \| 'container'` | -       |
+| description | 名稱後的說明文字，省略時按 `uri` 使用內建目錄說明，空字串表示不顯示          | `string`                                 | -       |
+| levelLabel  | 行尾的簡短標記，例如摘要層級或上下文層級                                     | `string`                                 | -       |
+| busy        | 節點上有進行中的載入或寫入，目錄行用轉圈替換展開箭頭，其他行在名稱後顯示轉圈 | `boolean`                                | `false` |
+| expiresAt   | 檔名後的到期時間文本。需要操作時，用 `slots.rowTrailing` 提供按鈕            | `string \| null`                         | -       |
+| matched     | 標記該行命中了搜尋條件                                                       | `boolean`                                | -       |
 
 ### FileTreeChildRow
 
@@ -186,25 +166,27 @@ import '@openviking/react/components/file-tree/style.css';
 | kind     | 行型別，固定為 `'empty'` | `'empty'` | 必填   |
 | parentId | 該空目錄的 `id`          | `string`  | 必填   |
 
+:::
+
+:::details 文案、說明與輔助函式
+
 ### FileTreeLabels
 
-預設文案隨 `locale` 切換，下表列出中文預設值。
+預設文案跟隨 i18next 當前語言，下表列出中文預設值。
 
-| 引數           | 說明                                        | 型別                 | 預設值            |
-| -------------- | ------------------------------------------- | -------------------- | ----------------- |
-| search         | 搜尋入口的文案                              | `string`             | `搜尋檔案 ⌘+K...` |
-| refresh        | 重新整理按鈕的提示文案和無障礙名稱          | `string`             | `重新整理檔案樹`  |
-| empty          | 整棵樹為空時的提示                          | `string`             | `暫無檔案`        |
-| emptyDirectory | 展開空資料夾時的提示                        | `string`             | `該資料夾為空`    |
-| shared         | 共享資源和 Agent 根目錄標籤，空字串隱藏     | `string`             | `共享`            |
-| system         | 系統根目錄的標籤，空字串可隱藏              | `string`             | `系統`            |
-| error          | 子節點或整樹載入失敗時的預設提示            | `string`             | `載入失敗`        |
-| retry          | 「重試」按鈕文案                            | `string`             | `重試`            |
-| loadMore       | 「載入更多」按鈕文案                        | `string`             | `載入更多`        |
-| loading        | 載入中的提示                                | `string`             | `載入中…`         |
-| expand         | 展開按鈕的無障礙名稱，`{name}` 替換為節點名 | `string`             | `展開 {name}`     |
-| collapse       | 摺疊按鈕的無障礙名稱，`{name}` 替換為節點名 | `string`             | `收起 {name}`     |
-| info           | 目錄說明文案                                | `FileTreeInfoLabels` | -                 |
+| 引數           | 說明                                        | 型別                 | 預設值         |
+| -------------- | ------------------------------------------- | -------------------- | -------------- |
+| empty          | 整棵樹為空時的提示                          | `string`             | `暫無檔案`     |
+| emptyDirectory | 展開空資料夾時的提示                        | `string`             | `該資料夾為空` |
+| shared         | 共享資源和 Agent 根目錄標籤，空字串隱藏     | `string`             | `共享`         |
+| system         | 系統根目錄的標籤，空字串可隱藏              | `string`             | `系統`         |
+| error          | 子節點或整樹載入失敗時的預設提示            | `string`             | `載入失敗`     |
+| retry          | 「重試」按鈕文案                            | `string`             | `重試`         |
+| loadMore       | 「載入更多」按鈕文案                        | `string`             | `載入更多`     |
+| loading        | 載入中的提示                                | `string`             | `載入中…`      |
+| expand         | 展開按鈕的無障礙名稱，`{name}` 替換為節點名 | `string`             | `展開 {name}`  |
+| collapse       | 摺疊按鈕的無障礙名稱，`{name}` 替換為節點名 | `string`             | `收起 {name}`  |
+| info           | 目錄說明文案                                | `FileTreeInfoLabels` | -              |
 
 ### FileTreeInfoLabels
 
@@ -251,50 +233,50 @@ import '@openviking/react/components/file-tree/style.css';
 
 ### 其他匯出
 
-| 名稱                      | 說明                                                                                               | 型別                                                                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `resolveFileTreeInfoKey`  | 按 URI 的路徑結構返回目錄說明鍵，沒有匹配時返回 `null`                                             | `(uri: string) => FileTreeInfoKey \| null`                                                                  |
-| `showsInlineDescription`  | 該鍵的說明是否顯示在名稱後，長期記憶下的九個鍵（`profile` 到 `experiences`）和 `null` 返回 `false` | `(key: FileTreeInfoKey \| null) => boolean`                                                                 |
-| `resolveInfoCopy`         | 返回該鍵的說明和觸發行為：先取傳入的 `labels`，沒有時取內建英文文案，空字串返回 `undefined`        | `(key: FileTreeInfoKey, labels?: FileTreeInfoLabels) => { description?: string; triggerBehavior?: string }` |
-| `splitVikingUri`          | 把 URI 拆成小寫的路徑段，忽略 `viking://` 字首、查詢串和末尾斜槓                                   | `(uri: string) => string[]`                                                                                 |
-| `DEFAULT_INFO_LABELS`     | 內建的英文目錄說明文案                                                                             | `FileTreeInfoLabels`                                                                                        |
-| `FILE_TREE_ROW_ATTRIBUTE` | 行元素上儲存行 `id` 的屬性名                                                                       | `'data-file-tree-row-id'`                                                                                   |
-| `FileTreeSpinner`         | 與內建轉圈相同的 CSS 圓環，接收 `span` 的 HTML 屬性                                                | `(props: HTMLAttributes<HTMLSpanElement>) => JSX.Element`                                                   |
+| 名稱                      | 說明                                                                                                | 型別                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `resolveFileTreeInfoKey`  | 按 URI 的路徑結構返回目錄說明鍵，沒有匹配時返回 `null`                                              | `(uri: string) => FileTreeInfoKey \| null`                                                                  |
+| `showsInlineDescription`  | 該鍵的說明是否顯示在名稱後，長期記憶下的九個鍵（`profile` 到 `experiences`）和 `null` 返回 `false`  | `(key: FileTreeInfoKey \| null) => boolean`                                                                 |
+| `resolveInfoCopy`         | 返回該鍵的說明和觸發行為：先取傳入的 `labels`，沒有時讀取當前語言的內建文案，空字串返回 `undefined` | `(key: FileTreeInfoKey, labels?: FileTreeInfoLabels) => { description?: string; triggerBehavior?: string }` |
+| `splitVikingUri`          | 把 URI 拆成小寫的路徑段，忽略 `viking://` 字首、查詢串和末尾斜槓                                    | `(uri: string) => string[]`                                                                                 |
+| `FILE_TREE_ROW_ATTRIBUTE` | 行元素上儲存行 `id` 的屬性名                                                                        | `'data-file-tree-row-id'`                                                                                   |
+
+:::
 
 ## 注意
+
+:::details 行資料、回撥和鍵盤操作
 
 ### 匯出
 
 - 行、文案、控制代碼等型別和輔助函式從 `@openviking/react/components/file-tree` 匯出，包根入口只匯出 `FileTree` 和 `FileTreeProps`。
-- `FileTree` 的型別是 `FileTreeComponent`，通過 `ref` 取得 `FileTreeHandle`，React 18 和 19 都支援。
+- `FileTree` 的型別是 `FileTreeComponent`，通過 `ref` 取得 `FileTreeHandle`。
 
 ### 行
 
-- 樹狀態由宿主持有：展開、選中和子節點載入都在宿主，元件只渲染 `rows`。展開或選中發生後，更新 `expanded` 和 `selectedId` 再傳入。
+- 樹狀態由宿主持有：展開、選中和子節點載入都在宿主，元件只渲染 `rows`。展開或選中發生後，更新 `expanded` 和 `selectedKey` 再傳入。
 - `rows` 是展平後的一維列表，按傳入順序渲染，縮排由 `depth` 決定，元件不檢查行之間的層級關係。子節點行及其狀態行緊跟在父節點之後，`depth` 為父節點加 1。
 - 行是普通物件，傳入前可以自行排序、過濾或按許可權裁剪。
-- `rootOrder="context"` 按 URI 首段把根目錄排成 `user → session → agent → resources`，接受單複數寫法（如 `users`、`agents`），其他目錄排在後面並保持相對順序。只有根層的目錄行參與排序，連同子樹一起移動，根層的檔案行和狀態行（如分頁行）保持原位置。
 
-### 操作與通知
+### 行操作
 
-- `operations` 的方法返回 `Promise<void>`，完成表示成功，被 reject 表示失敗。成功後才觸發對應的 `on…` 回撥，失敗時不觸發。
-- 省略某個方法，對應操作不可用：展開箭頭、「載入更多」、「重試」、搜尋和重新整理按鈕停用，點選行不會選中。省略 `on…` 回撥不影響操作執行。
-- 同一操作（同一行的選中、展開、載入更多、重試，或搜尋、重新整理）尚未完成時，重複觸發會被忽略。
+選擇和展開可直接傳 `onRowSelect` 和 `onToggleExpand`。需要等待完成時，使用 `operations.select` 或 `operations.toggleExpand`，成功後才通知。分頁和重試只傳 `operations.loadMore` 和 `operations.retry`。同一行同一操作執行期間會忽略重複觸發，失敗後可重試。
 
 ### 選中、鍵盤與許可權
 
-- 點選目錄和點選檔案都呼叫 `operations.select`，宿主按 `row.type` 區分。點選展開箭頭只調用 `operations.toggleExpand`，不會選中。
-- `renderRowTrailing` 返回的內容在行內，點選會冒泡到行並觸發選中。需要獨立的點選行為時呼叫 `event.stopPropagation()`，示例中的看板圖示就是這樣處理的。
+- 檔案和目錄都可以選中。點選展開箭頭僅切換目錄，已知為空的目錄不會響應展開操作。
+- `slots.rowTrailing` 返回的內容在行內，點選會冒泡到行並觸發選中。需要獨立的點選行為時呼叫 `event.stopPropagation()`，示例中的看板圖示就是這樣處理的。
 - 鍵盤：上下方向鍵移動焦點，右鍵展開目錄，左鍵摺疊目錄，Enter 和空格選中。
 - 樹使用 `role="tree"`，行使用 `role="treeitem"` 並輸出 `aria-level`（`depth` 加 1）、`aria-selected`、`aria-expanded` 和 `aria-disabled`，用 `aria-label` 給樹命名。
 - 許可權狀態由宿主提供，元件不發鑑權請求：`disabled` 的行不能選中和展開，`selectable: false` 的行不能選中但可以展開，`access` 僅保留許可權後設資料，不顯示文字標記或改變行為。
 
+:::
+
+:::details 搜尋、定位和佈局
+
 ### 搜尋與重新整理
 
-- 搜尋入口和重新整理按鈕預設顯示，`search`、`refresh` 傳 `false` 分別隱藏。兩者都隱藏時不渲染這一行，`slots.toolbar` 不受影響。
-- 重新整理等待期間（`loading`、`refresh.loading` 或 `operations.refresh` 返回的 Promise 任一在進行），按鈕顯示載入態並停用，重複點選不會重複執行。`operations.refresh` 被 reject 後按鈕恢復，且不觸發 `onRefresh`。
-- 重新整理按鈕懸停或聚焦時顯示提示，按 Esc 關閉。`labels.refresh` 同時是提示文案和按鈕的無障礙名稱。
-- 搜尋入口的預設文案帶有 `⌘+K` 提示，元件不註冊這個快捷鍵，也不過濾行。搜尋介面、快捷鍵和結果處理由宿主通過 `operations.search` 接入。
+把搜尋和重新整理操作放在樹外。需要內建搜尋、篩選、重新整理和預覽時使用 [FileBrowser](../modules/file-browser)。
 
 ### 目錄說明
 
@@ -303,7 +285,7 @@ import '@openviking/react/components/file-tree/style.css';
 - 說明顯示在名稱後面。懸停行時在右側彈出浮層，內容是標題、說明、觸發行為和路徑。長期記憶下的九個鍵（`profile` 到 `experiences`）只在浮層顯示說明。
 - 行上的 `description` 優先於內建說明，空字串表示不顯示。`labels.info` 按鍵覆蓋內建文案，空字串同樣表示不顯示，沒有覆蓋的鍵使用當前語言的內建文案。
 - 說明正文預設直接顯示在標題下方。設定 `labels.info.field.description` 可在說明正文前顯示自定義標籤。
-- `uri` 沒有匹配任何鍵時，不顯示內建浮層。提供 `renderRowTooltip` 後，浮層內容完全由它決定。
+- `uri` 沒有匹配任何鍵時，不顯示內建浮層。提供 `slots.rowTooltip` 後，浮層內容完全由它決定。每行預設以檔案或目錄名作為提示，懸停行尾插槽內容時自動隱藏該行的資訊浮層。
 
 ```tsx
 <FileTree
@@ -324,9 +306,8 @@ import '@openviking/react/components/file-tree/style.css';
 
 ### 定位行
 
-- 每個行元素都帶有 `data-file-tree-row-id` 屬性，值為行的 `id`，屬性名以 `FILE_TREE_ROW_ATTRIBUTE` 匯出。頁面層可以據此實現一次性高亮或覆蓋層。
-- `getRowAttributes(row)` 為行追加類名和屬性：`className`、`style` 與元件自身的合併，條目行的 `onClick`、`onKeyDown` 由元件接管。
-- `ref` 提供 `getRowElement(id)` 和 `scrollToRow(id, options)`，例如在 [DirectoryTour](./directory-tour) 的 `locateTarget` 裡返回要定位的行元素。
+- 每個行元素都帶有 `data-file-tree-row-id` 屬性，值為行的 `id`，屬性名以 `FILE_TREE_ROW_ATTRIBUTE` 匯出；請通過該屬性或 `ref` 定位行，不要查詢內部樣式類。
+- `ref` 提供 `getRowElement(id)` 和 `scrollToRow(id, options)`，可將已渲染的行交給應用自己的引導流程。
 
 ```tsx
 const treeRef = useRef<FileTreeHandle>(null);
@@ -340,15 +321,16 @@ treeRef.current?.scrollToRow('resources', { block: 'center' });
 
 - 樹的根元素高度為 `100%`，內容在樹內部滾動，需要給外層容器設定高度。
 - 面板和行尾吸附區域共用 `--ov-ui-color-bg-1`，淺色、深色底色自動保持一致；懸停和選中時，吸附區域跟隨整行背景。
-- 預設行寬跟隨可視區域，長名稱在行尾圖示前省略，懸停展示全文。`rowTrailingPosition="row-end"` 時名稱完整顯示，容器橫向滾動。
-- `rowTrailingPosition="viewport-end-scroll"` 時，長名稱可橫向滾動，行尾插槽固定在樹的可視區右側。文字延伸到固定區下方時，交界處漸隱。
+- 長檔名支援橫向滾動，行尾插槽（`slots.rowTrailing`）固定吸附在可視區右側並在與文字重疊處漸隱。
 - 說明文字最寬 200px，超出省略，避免長說明撐寬整行。
-- Chromium 瀏覽器在各平臺使用統一的捲軸樣式：內容溢位時佔用 12px 空間，滑塊寬 8px，顏色採用 macOS 原生捲軸的淺色與暗色配色。懸停捲軸時顯示軌道和邊線，滑塊在淺色下懸停加深、暗色下懸停變亮。
-- `rowTrailingPosition` 預設為 `'viewport-end'`，`renderRowTrailing` 的內容在橫向滾動時吸附可視區域右側；設定為 `'row-end'` 時，它位於完整行末尾，跟在層級等標記之後並隨內容滾動。
+
+:::
+
+:::details 主題變數
 
 ## 主題變數
 
-根元素的類名是 `ov-file-tree`，內部元素為 `ov-file-tree__<元素>`，例如 `ov-file-tree__row`。顏色優先讀取你在祖先元素上設定的 `--ov-ui-color-*`，沒有設定時使用庫的內建值，設定方法見[快速開始](../guide/getting-started)的主題一節；只調整檔案樹時覆蓋下面的變數。
+根元素的類名是 `ov-file-tree`。顏色優先讀取你在祖先元素上設定的 `--ov-ui-color-*`，沒有設定時使用庫的內建值，設定方法見[快速開始](../guide/getting-started)的主題一節；只調整檔案樹時覆蓋下面的變數。
 
 | CSS 變數                          | 預設值                           | 用途                             |
 | --------------------------------- | -------------------------------- | -------------------------------- |
@@ -365,6 +347,8 @@ treeRef.current?.scrollToRow('resources', { block: 'center' });
 | `--ov-ui-file-tree-row-height`    | `32px`                           | 行高                             |
 | `--ov-ui-file-tree-row-radius`    | `4px`                            | 行圓角                           |
 | `--ov-ui-file-tree-indent`        | `20px`                           | 每級縮排                         |
+
+:::
 
 ## 埋點
 

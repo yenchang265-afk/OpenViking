@@ -11,7 +11,7 @@ from openviking.compile import runner as runner_module
 from openviking.compile.models import CompileFailure, CompileLimits, SanitizedCompileRequest
 from openviking.compile.pipeline_io import TaskFiles
 from openviking.compile.renderer import RenderedBundle
-from openviking.service.external_task_service import TaskCompletedDuringCancel
+from openviking.service.external_task.service import TaskCompletedDuringCancel
 
 
 def _png() -> bytes:
@@ -146,7 +146,7 @@ async def test_nothing_published_fails_with_model_hint(tmp_path, stub_pipeline):
 
 @pytest.mark.asyncio
 async def test_publish_runs_outside_task_context_and_survives_cancel(tmp_path, stub_pipeline):
-    from openviking.service.task_work_index import bind_task_context, get_task_context
+    from openviking.service.task.work_index import bind_task_context, get_task_context
 
     client = _Client()
     writing = asyncio.Event()

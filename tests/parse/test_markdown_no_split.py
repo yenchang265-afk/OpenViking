@@ -32,7 +32,7 @@ class _FakeVikingFS:
             raise FileExistsError(uri)
         self.directories.add(uri)
 
-    async def write_file(self, uri: str, content: str) -> None:
+    async def write_file(self, uri: str, content: str, **_kwargs) -> None:
         self.files[uri] = content
 
 

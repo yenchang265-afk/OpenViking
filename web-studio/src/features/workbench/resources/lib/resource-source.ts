@@ -68,7 +68,7 @@ function looksLikeWebFeed(url: URL): boolean {
 function looksLikeRemoteFile(url: URL): boolean {
   const filename = url.pathname.toLowerCase().split('/').pop() ?? ''
   const extension = filename.includes('.')
-    ? (filename.split('.').pop() ?? '')
+    ? filename.slice(filename.lastIndexOf('.') + 1)
     : ''
   return REMOTE_FILE_EXTENSIONS.has(extension)
 }

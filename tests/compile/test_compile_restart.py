@@ -7,9 +7,9 @@ import time
 import pytest
 
 from openviking.server.identity import RequestContext, Role
-from openviking.service.external_task_service import ExternalTaskService
-from openviking.service.task_store import PersistentTaskStore
-from openviking.service.task_tracker import TaskStatus, TaskTracker
+from openviking.service.external_task.service import ExternalTaskService
+from openviking.service.task.store_file import FileTaskWorkStore
+from openviking.service.task.tracker import TaskStatus, TaskTracker
 from openviking.storage.queuefs.external_task_processor import ExternalTaskProcessor
 from openviking.storage.queuefs.queue_manager import QueueManager
 from openviking_cli.session.user_id import UserIdentifier
@@ -67,11 +67,11 @@ async def _wait_for(predicate, timeout=20.0):
 
 @pytest.mark.asyncio
 async def test_compile_interrupted_by_restart_runs_again_to_completion(tmp_path, monkeypatch):
-    import openviking.service.external_task_service as external
-    import openviking.service.task_tracker as tracker_module
+    import openviking.service.external_task.service as external
+    import openviking.service.task.tracker as tracker_module
 
     agfs = _FakeAgfs()
-    state = {"tracker": TaskTracker(PersistentTaskStore(agfs)), "manager": None}
+    state = {"tracker": TaskTracker(FileTaskWorkStore(agfs)), "manager": None}
     monkeypatch.setattr(external, "get_task_tracker", lambda: state["tracker"])
     monkeypatch.setattr(tracker_module, "get_task_tracker", lambda: state["tracker"])
     monkeypatch.setattr(external, "get_queue_manager", lambda: state["manager"])
@@ -99,7 +99,7 @@ async def test_compile_interrupted_by_restart_runs_again_to_completion(tmp_path,
         transport.close()
 
     # A new process: fresh task store cache, queue transport and workers.
-    state["tracker"] = TaskTracker(PersistentTaskStore(agfs))
+    state["tracker"] = TaskTracker(FileTaskWorkStore(agfs))
     second = _Provider(block=False)
     transport, manager, service = _server(db_path, second)
     state["manager"] = manager

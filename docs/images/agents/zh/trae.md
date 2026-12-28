@@ -36,7 +36,7 @@ Hooks can run outside the sandbox after you trust them.
 
 如果跳過了提示或選了第 3 項，在 `/hooks` 中檢查並開啟 OpenViking hooks。執行 `trae-cli plugin list` 確認外掛已啟用。新增或變更的 hooks 需要重新檢查；不同版本支援的會話生命週期見完整文件。
 
-MCP 條目可見只說明配置存在。讓助手呼叫 OpenViking 的 `health` 和 `list` 驗證連線；自動召回需另行檢查：等之前的會話提交併處理完成後，在同一工作目錄中新建會話，詢問已儲存的資訊。
+MCP 條目可見只說明配置存在。讓助手呼叫 OpenViking 的只讀工具 `list` 驗證連線；自動召回需另行檢查：等之前的會話提交併處理完成後，在同一工作目錄中新建會話，詢問已儲存的資訊。
 
 ## 步驟3：開始使用
 

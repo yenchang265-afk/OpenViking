@@ -39,6 +39,7 @@ class _FakeVikingDB:
 class _FakeVikingFS:
     def __init__(self):
         self.contexts = {}
+        self.directories = set()
         self.write_leases = []
         self.files = {}
         self._async_agfs = SimpleNamespace(

@@ -63,22 +63,14 @@ class ServerRuntime:
         self._stack = AsyncExitStack()
         self._mcp_stack = AsyncExitStack()
 
-    def _mount_ttl_routes(self) -> None:
-        if "api" in self.config.roles and self.service.ttl_adapter is not None:
-            from openviking.ttl.internal import router
-
-            self.app.include_router(router)
-
     async def wire(self) -> None:
         """Wire host account capabilities and whole deletion before recovery."""
         await initialize_auth_plugin(self.app, self.service, self.config)
         manager = self.app.state.api_key_manager
         self.service.wire_runtime(manager)
         self._wire_durable_task_identity(manager)
-        self.app.state.ttl_adapter = self.service.ttl_adapter
-        self._mount_ttl_routes()
         await self.service.apply_agent_evolution_config()
-        from openviking.service.deletion import setup_deletion
+        from openviking.service.deletion.service import setup_deletion
 
         self.app.state.deletion_service = await setup_deletion(
             service=self.service,
@@ -91,7 +83,7 @@ class ServerRuntime:
 
     def _wire_durable_task_identity(self, manager) -> None:  # noqa: ANN001
         """Re-check durable task owners against the key store before each attempt."""
-        from openviking.service.external_task_service import key_store_identity_resolver
+        from openviking.service.external_task.service import key_store_identity_resolver
 
         auth_mode = self.config.get_effective_auth_mode()
         self.service.external_tasks.set_identity_resolver(
@@ -106,6 +98,7 @@ class ServerRuntime:
         app, service, config, stack = self.app, self.service, self.config, self._stack
         service.configure_runtime(config)
         service.pack_tasks.upload_store = TempUploadStore.build(app.state.config)
+        service.pack_tasks.full_dump_config = app.state.config.pack
         set_service(service)
         # In-server Compile has no Runtime backend; the token only serves the bot proxy.
         del bot_gateway_token
@@ -171,6 +164,8 @@ class ServerRuntime:
             stack.push_async_callback(self._mcp_stack.aclose)
         gateway = app.state.gateway_app
         if gateway is not None:
+            if app.state.event_reporter is not None:
+                gateway.state.report_observation = app.state.event_reporter.report
             await stack.enter_async_context(gateway.router.lifespan_context(gateway))
         await self.wire()
         await service.recover()

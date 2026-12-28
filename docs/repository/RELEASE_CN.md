@@ -27,7 +27,7 @@ OpenViking 的發版目標不是單一產物，而是圍繞不同使用入口釋
 | `openviking-sdk` | `python-sdk@X.Y.Z` | SDK 專用 tag，例如 `python-sdk@0.1.3`。 |
 | `openviking-ms-agent-framework` | `openviking-ms-agent-framework@X.Y.Z` | 必須與 `integrations/frameworks/microsoft-agent-framework/pyproject.toml` 中的版本一致。 |
 | Rust CLI / npm CLI | `cli@X.Y.Z` | CLI 專用 tag，例如 `cli@0.2.0`。 |
-| Vika（`vika/`） | `openviking-vika@X.Y.Z` | 必須與 `vika/package.json` 中的版本一致，見 [Vika 發版流程](#vika-發版流程)。 |
+| OpenViking SuperAgent（`superagent/`） | `openviking-superagent@X.Y.Z` | 必須與 `superagent/package.json` 中的版本一致，見 [OpenViking SuperAgent 發版流程](#openviking-superagent-發版流程)。 |
 | ClawHub 外掛 latest | `YYYY.M.D` 或 `YYYY.M.D-N` | 由 workflow 自動生成或手動指定。 |
 | ClawHub 插件 dev | `YYYY.M.D-dev.N` | dev channel 使用。 |
 
@@ -159,20 +159,30 @@ cli@X.Y.Z
 
 workflow 會把 tag 中的版本寫入平臺包和 wrapper 包。如果 npm 上已存在同版本包，workflow 會跳過已釋出版本。
 
-## Vika 發版流程
+## OpenViking SuperAgent 發版流程
 
-Vika（`vika/`）按平臺釋出自包含的安裝包：linux-x64、linux-arm64、darwin-x64、darwin-arm64，每個都自帶 Node 和依賴。`Vika Release` workflow（`vika-release.yml`）負責測試、構建並上傳到 TOS 釋出桶的 `vika/` 下：
+OpenViking SuperAgent（`superagent/`）按平臺釋出自包含的安裝包：linux-x64、linux-arm64、darwin-x64、darwin-arm64，每個都自帶 Node 和依賴。`OpenViking SuperAgent Release` workflow（`superagent-release.yml`）負責測試、構建並上傳到 TOS 釋出桶的 `superagent/` 下：
 
-- `vika/releases/<版本>/`：安裝包及其 `.sha256`、`install.sh`，以及最後上傳的 `release.json`。每個版本只發布一次：同一版本的另一份構建已經上傳時，workflow 直接停止；重跑失敗的釋出 job 會把同一份構建釋出完。釋出 job 依次執行，不會並行。
-- `vika/install.sh` 和 `vika/latest`：最後寫入，只有比當前 `vika/latest` 更新的正式版才會更新。使用者用 `curl -fsSL https://ovrelease.tos-cn-beijing.volces.com/vika/install.sh | sh` 安裝，`vika upgrade` 按 `vika/latest` 升級。版本更舊的 tag（例如舊版本線上的熱修復）或帶 `-` 的 tag（例如 `openviking-vika@0.6.0-rc.1`）只發布自己的版本目錄；帶 `-` 的版本在 GitHub 上標記為預釋出。
+- `superagent/releases/<版本>/`：安裝包及其 `.sha256`、`install.sh`，以及最後上傳的 `release.json`。每個版本只發布一次：同一版本的另一份構建已經上傳時，workflow 直接停止；重跑失敗的釋出 job 會把同一份構建釋出完。釋出 job 依次執行，不會並行。
+- `superagent/install.sh`、`superagent/bootstrap.sh` 和 `superagent/latest`：最後寫入（`latest` 最後一個），只有比當前 `superagent/latest` 更新的正式版才會更新。使用者用 `curl -fsSL https://ovrelease.tos-cn-beijing.volces.com/superagent/install.sh | sh` 安裝，`ov-superagent upgrade` 按 `superagent/latest` 升級。版本更舊的 tag（例如舊版本線上的熱修復）或帶 `-` 的 tag（例如 `openviking-superagent@0.6.0-rc.1`）只發布自己的版本目錄；帶 `-` 的版本在 GitHub 上標記為預釋出。
 
-正式發版：在 `vika/package.json` 中設定版本併合入，然後推送與之一致的 `openviking-vika@X.Y.Z` tag。tag 不能以 `v` 開頭：推送 `v*.*.*` tag、為 `v*` tag 釋出 Release 都會觸發主包的 workflow。workflow 同時為該 tag 建立 GitHub Release，不會將其標記為倉庫的最新 Release。
+- `superagent/windows-preview/<Windows 版本>/` 和 `superagent/windows-preview/latest/`：Windows x64 預覽版，版本為 `<package 版本>-windows-preview-<commit>`，每次推送 tag 或手動執行都會發布。它同時覆蓋 `superagent/install.ps1` 和 `superagent/bootstrap.ps1`，最後寫入 `superagent/windows-preview/latest/version`。
 
-分支預覽：在該分支上執行 workflow，可以在 Actions 頁面操作，也可以執行 `gh workflow run vika-release.yml --ref <分支>`。它釋出 `<package 版本>-<commit>`，不改動 `vika/latest`，執行摘要裡給出安裝命令。釋出需要 TOS secrets，所以只能預覽本倉庫內的分支。
+正式發版：在 `superagent/package.json` 中設定版本併合入，然後推送與之一致的 `openviking-superagent@X.Y.Z` tag。tag 不能以 `v` 開頭：推送 `v*.*.*` tag、為 `v*` tag 釋出 Release 都會觸發主包的 workflow。
 
-改動 `vika/` 的 PR 會跑測試，並構建、檢查 linux-x64 安裝包，但不釋出。
+推送 tag 時還會發布到 GitHub Releases，客戶端可以從任一來源下載。這些 Release 都不會標記為倉庫的最新 Release：
 
-workflow 使用與 `release-tos.yml` 相同的 TOS secrets。倉庫變數 `VIKA_DOWNLOAD_BASE` 和 `VIKA_TOS_PREFIX` 可以覆蓋公開地址和 key 字首，例如在 fork 中對著測試桶演練。
+- `openviking-superagent@X.Y.Z`：POSIX 安裝包及其 `.sha256`、`install.sh`（與 `superagent/releases/<版本>/install.sh` 是同一個檔案）和 `release.json`。
+- `openviking-superagent-windows@<Windows 版本>`：預釋出，檔案與 `superagent/windows-preview/<Windows 版本>/` 相同。手動執行不建立 GitHub Release。
+- `openviking-superagent-latest`：滾動預釋出，映象 TOS 上的指標。POSIX job 在 `superagent/latest` 移動時依次替換 `install.sh`、`bootstrap.sh`，最後是 `latest`；Windows job 在每次推送 tag 時依次替換 `install.ps1`、`bootstrap.ps1`，最後是 `windows-preview-version`。兩者都在該平臺的 TOS 上傳和帶版本的 Release 完成之後才執行。該 Release 不存在時由 workflow 建立。
+
+檔案下載地址為 `https://github.com/volcengine/OpenViking/releases/download/<tag>/<檔案>`。GitHub 上傳失敗會讓執行失敗，但不會撤銷 TOS 上傳；重跑失敗的 job 即可補完。這些 tag 都不匹配 workflow 的 `openviking-superagent@*` 觸發條件。
+
+分支預覽：在該分支上執行 workflow，可以在 Actions 頁面操作，也可以執行 `gh workflow run superagent-release.yml --ref <分支>`。它釋出 `<package 版本>-<commit>`，不改動 `superagent/latest`，執行摘要裡給出安裝命令。釋出需要 TOS secrets，所以只能預覽本倉庫內的分支。
+
+改動 `superagent/` 的 PR 會跑測試，並構建、檢查 linux-x64 安裝包，但不釋出。
+
+workflow 使用與 `release-tos.yml` 相同的 TOS secrets。倉庫變數 `OV_SUPERAGENT_DOWNLOAD_BASE` 和 `OV_SUPERAGENT_TOS_PREFIX` 可以覆蓋公開地址和 key 字首，例如在 fork 中對著測試桶演練。
 
 ## OpenClaw / ClawHub 外掛釋出
 

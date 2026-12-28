@@ -71,7 +71,7 @@ def init(path: Path) -> int:
     )
 
     current = json.loads(path.read_text()) if path.is_file() else {}
-    _rule("Business Context Platform Gateway")
+    _rule("Business Context Platform Context API")
     url = current.get("openviking_url") or "http://127.0.0.1:1933"
     while True:
         url = _prompt_required_input("Business Context Platform server URL", url)

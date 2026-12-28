@@ -7,14 +7,14 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 import openviking.server.routers.bot as bot_router_module
 import openviking.server.routers.compile as compile_router_module
 from openviking.server.auth.plugins import DevAuthPlugin, TrustedAuthPlugin
 from openviking.server.config import ServerConfig
 from openviking.server.identity import AuthMode
-from openviking.service.task_tracker import TaskRecord, TaskStatus
+from openviking.service.task.tracker import TaskRecord, TaskStatus
 
 
 async def test_create_bot_proxy_client_disables_env_proxy():

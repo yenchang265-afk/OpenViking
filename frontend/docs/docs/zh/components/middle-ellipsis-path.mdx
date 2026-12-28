@@ -1,0 +1,36 @@
+# MiddleEllipsisPath 路徑顯示
+
+在寬度受限的容器內展示 `viking://` 等長路徑。按可用寬度從末段之前逐級摺疊目錄，儘量保留字首與末段檔名；摺疊時懸停或鍵盤聚焦可檢視完整路徑，複製和導航繼續使用原始路徑。
+
+## 互動演示
+
+拖動滑塊調整容器寬度，觀察路徑逐級摺疊，並切換 `tooltip` 配置檢視氣泡效果。
+
+```tsx file="../../_demos/middle-ellipsis-path-basic.tsx" preview
+
+```
+
+## 樣式與匯入
+
+```tsx
+import { MiddleEllipsisPath } from '@openviking/react/components/middle-ellipsis-path';
+import '@openviking/react/components/middle-ellipsis-path/style.css';
+```
+
+## API
+
+### MiddleEllipsisPath
+
+| 引數      | 說明                                                                                                                                          | 型別                                          | 預設值  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------- |
+| text      | 完整路徑字串，摺疊隻影響展示                                                                                                                  | `string`                                      | 必填    |
+| focusable | 摺疊後是否支援鍵盤 Tab 聚焦檢視完整路徑                                                                                                       | `boolean`                                     | `false` |
+| tooltip   | 摺疊後的氣泡提示配置；外層已有氣泡時傳 `false` 關閉內建氣泡，或傳 `{ content?, position? }` 自定義內容與位置（預設內容 `text`、位置 `'top'`） | `boolean \| MiddleEllipsisPathTooltipOptions` | `true`  |
+| className | 附加樣式類                                                                                                                                    | `string`                                      | -       |
+
+### MiddleEllipsisPathTooltipOptions
+
+| 引數     | 說明                       | 型別                                            | 預設值  |
+| -------- | -------------------------- | ----------------------------------------------- | ------- |
+| content  | 自定義摺疊後的氣泡提示內容 | `string`                                        | `text`  |
+| position | 氣泡提示位置               | `'top' \| 'bottom' \| 'left' \| 'right' \| ...` | `'top'` |
