@@ -10,6 +10,7 @@ import pytest
 
 from openviking.storage.collection_schemas import CollectionSchemas
 from openviking.storage.expr import Eq, Or
+from openviking.storage.vectordb_adapters import elasticsearch_adapter
 from openviking.storage.vectordb_adapters.elasticsearch.collection import (
     DISTANCE_KEY,
     INDEXES_KEY,
@@ -44,6 +45,10 @@ class _FakeIndices:
             raise _ApiError(400, "resource_already_exists_exception")
         self._client.calls.append(("create", {"settings": settings, "mappings": mappings}))
         self._client.mappings[index] = mappings
+        self._client.settings[index] = settings
+
+    def get_settings(self, index):
+        return {index: {"settings": {"index": self._client.settings[index]}}}
 
     def get_mapping(self, index):
         return {index: {"mappings": self._client.mappings[index]}}
@@ -70,6 +75,7 @@ class _FakeClient:
 
     def __init__(self):
         self.mappings: Dict[str, Dict[str, Any]] = {}
+        self.settings: Dict[str, Dict[str, Any]] = {}
         self.calls: List[tuple] = []
         self.responses: Dict[str, List[Any]] = {}
         self.indices = _FakeIndices(self)
@@ -756,6 +762,48 @@ def test_content_is_stored_unless_disabled():
     disabled = _adapter(_FakeClient(), index_content=False)
     assert disabled.USE_CONTENT_FIELD is False
     assert disabled.fulltext_available() is False
+
+
+def test_text_settings_are_applied_at_creation():
+    client = _FakeClient()
+    _created(client, content_analyzer="cjk", bm25_k1=1.6, bm25_b=0.4)
+
+    created = client.last("create")
+    assert created["mappings"]["properties"]["content"] == {"type": "text", "analyzer": "cjk"}
+    assert created["settings"]["similarity"] == {"default": {"type": "BM25", "k1": 1.6, "b": 0.4}}
+
+
+def test_changing_the_analyzer_of_an_existing_index_is_rejected():
+    client = _FakeClient()
+    _created(client)
+
+    with pytest.raises(ValueError, match="content_analyzer"):
+        _adapter(client, content_analyzer="cjk").collection_exists()
+    assert _adapter(client, content_analyzer="standard").collection_exists()
+
+
+def test_unset_text_settings_follow_the_existing_index(monkeypatch):
+    client = _FakeClient()
+    _created(client, content_analyzer="cjk", bm25_k1=1.6)
+    warnings = []
+    monkeypatch.setattr(elasticsearch_adapter.logger, "warning", lambda *a: warnings.append(a))
+
+    assert _adapter(client).collection_exists()
+    assert not warnings
+
+
+def test_bm25_parameters_that_differ_from_the_index_warn(monkeypatch):
+    client = _FakeClient()
+    _created(client)
+    # An index without an explicit similarity scores with the Elasticsearch defaults.
+    assert "similarity" not in client.settings[INDEX]
+    warnings = []
+    monkeypatch.setattr(elasticsearch_adapter.logger, "warning", lambda *a: warnings.append(a))
+
+    assert _adapter(client, bm25_k1=1.2).collection_exists()
+    assert not warnings
+    assert _adapter(client, bm25_k1=1.6).collection_exists()
+    assert len(warnings) == 1
 
 
 def test_get_projects_output_fields():

@@ -32,7 +32,7 @@ ov search "SessionCompressorV3" --search-type keywords \
 
 使用邊界：
 - 須提供非空 `query`，不接受 `--image`（多模態圖片僅用於語義檢索）。
-- `--args` 支援 `bm25_k1`（詞頻飽和度，`> 0`）、`bm25_b`（文件長度歸一化，`[0, 1]`）與 `post_process_input_limit`（`limit`–`2000000`）；傳入未知鍵會直接報錯。Elasticsearch 的 BM25 引數固定於索引，因此會拒絕 `bm25_k1` / `bm25_b`，並忽略 `post_process_input_limit`。
+- `--args` 支援 `bm25_k1`（詞頻飽和度，`> 0`）、`bm25_b`（文件長度歸一化，`[0, 1]`）與 `post_process_input_limit`（`limit`–`2000000`）；傳入未知鍵會直接報錯。Elasticsearch 的 BM25 引數[按索引配置](../operate/storage/vector-backends.md#elasticsearch)，因此會在此拒絕 `bm25_k1` / `bm25_b`，並忽略 `post_process_input_limit`。
 - 在 Elasticsearch 上，支援全文索引之前寫入的記錄須先[重建索引](../operate/storage/vector-backends.md#elasticsearch)。
 - 適合與[語義檢索與多維過濾](retrieval.md)搭配：先用 `keywords` 查專有名詞/錯誤碼，再用 `semantic` 查概念與設計方案。
 

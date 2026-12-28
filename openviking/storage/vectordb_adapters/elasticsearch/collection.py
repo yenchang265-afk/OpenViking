@@ -27,6 +27,7 @@ from openviking_cli.utils import get_logger
 from .client import is_not_found
 from .index_handle import ElasticsearchIndexHandle
 from .query import (
+    DEFAULT_ANALYZER,
     INTERNAL_FIELD,
     build_properties,
     build_query,
@@ -66,6 +67,9 @@ _SOURCE_EXCLUDES = [INTERNAL_FIELD]
 _RESULT_WINDOW = 10000
 # Elasticsearch rejects kNN k (and num_candidates) above 10000.
 _MAX_KNN_K = 10000
+# Elasticsearch's own BM25 defaults, used by indexes without an explicit similarity.
+DEFAULT_BM25_K1 = 1.2
+DEFAULT_BM25_B = 0.75
 # Elasticsearch rejects request bodies over http.max_content_length (100 MB by
 # default). Records can carry megabytes of content, so bulk bodies stay well below.
 _MAX_BULK_BYTES = 10 * 1024 * 1024
@@ -77,6 +81,7 @@ class ElasticsearchSettings:
     bulk_batch_size: int = 500
     num_candidates: int = 100
     rescore_oversample: Optional[float] = None
+    content_analyzer: str = DEFAULT_ANALYZER
 
 
 def _check_result_window(limit: int, offset: int, operation: str) -> None:
@@ -150,9 +155,14 @@ class ElasticsearchCollection(ICollection):
         number_of_shards: int,
         number_of_replicas: Optional[int],
         sparse: bool = False,
+        content_analyzer: str = DEFAULT_ANALYZER,
+        bm25_k1: float = DEFAULT_BM25_K1,
+        bm25_b: float = DEFAULT_BM25_B,
     ) -> Optional[str]:
         """Create the index; return the searchable sparse field, if any."""
         settings: Dict[str, Any] = {"number_of_shards": number_of_shards}
+        if (bm25_k1, bm25_b) != (DEFAULT_BM25_K1, DEFAULT_BM25_B):
+            settings["similarity"] = {"default": {"type": "BM25", "k1": bm25_k1, "b": bm25_b}}
         if number_of_replicas is not None:
             settings["number_of_replicas"] = number_of_replicas
         fields = meta.get("Fields", [])
@@ -167,6 +177,7 @@ class ElasticsearchCollection(ICollection):
                 distance=distance,
                 index_options=index_options,
                 sparse_features=sparse_field is not None,
+                content_analyzer=content_analyzer,
             ),
             "_meta": stored,
         }
@@ -183,6 +194,25 @@ class ElasticsearchCollection(ICollection):
         if META_KEY not in stored:
             return None
         return stored
+
+    @staticmethod
+    def read_content_analyzer(client: Any, index: str) -> Optional[str]:
+        """Analyzer of the existing ``content`` field, or None when it has none."""
+        body = dict(client.indices.get_mapping(index=index))
+        mapping = (body.get(index) or next(iter(body.values()), {})).get("mappings", {})
+        content = (mapping.get("properties") or {}).get("content")
+        return content.get("analyzer", DEFAULT_ANALYZER) if content else None
+
+    @staticmethod
+    def read_bm25_parameters(client: Any, index: str) -> tuple[float, float]:
+        """``(k1, b)`` the existing index scores with."""
+        body = dict(client.indices.get_settings(index=index))
+        settings = (body.get(index) or next(iter(body.values()), {})).get("settings", {})
+        similarity = (settings.get("index", {}).get("similarity") or {}).get("default") or {}
+        return (
+            float(similarity.get("k1", DEFAULT_BM25_K1)),
+            float(similarity.get("b", DEFAULT_BM25_B)),
+        )
 
     def _refresh_fields(self) -> None:
         fields = self._meta.get("Fields", [])
@@ -236,7 +266,10 @@ class ElasticsearchCollection(ICollection):
                     self._client.indices.put_mapping(
                         index=self._index,
                         properties=build_properties(
-                            new_fields, distance=self._distance, index_options={}
+                            new_fields,
+                            distance=self._distance,
+                            index_options={},
+                            content_analyzer=self._settings.content_analyzer,
                         ),
                     )
                 self._persist_meta()
@@ -823,7 +856,8 @@ class ElasticsearchCollection(ICollection):
         if bm25_k1 is not None or bm25_b is not None:
             # BM25 similarity is fixed in the index settings, not per query.
             raise InvalidArgumentError(
-                "Elasticsearch keyword search does not support args.bm25_k1 or args.bm25_b"
+                "Elasticsearch keyword search does not support args.bm25_k1 or args.bm25_b; "
+                "they are set per index by storage.vectordb.elasticsearch.bm25_k1 and bm25_b"
             )
         # advance only carries engine post-processing budgets; multi_match has none.
         del advance

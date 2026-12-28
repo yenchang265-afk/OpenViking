@@ -19,6 +19,9 @@ KEYWORD_IGNORE_ABOVE = 8191
 
 DATE_FORMAT = "strict_date_optional_time||epoch_millis"
 
+# What Elasticsearch uses for text fields that do not name an analyzer.
+DEFAULT_ANALYZER = "standard"
+
 _SIMILARITY_BY_DISTANCE = {
     "cosine": "cosine",
     "l2": "l2_norm",
@@ -86,11 +89,13 @@ def build_properties(
     distance: str,
     index_options: Dict[str, Any],
     sparse_features: bool = False,
+    content_analyzer: str = DEFAULT_ANALYZER,
 ) -> Dict[str, Any]:
     """Build mapping properties for an OpenViking collection schema.
 
     With ``sparse_features`` the first ``sparse_vector`` field is mapped as
     ``rank_features`` so it can be searched; otherwise it is stored only.
+    ``content_analyzer`` applies to ``text`` fields.
     """
     properties: Dict[str, Any] = {"id": {"type": "keyword"}}
     internal: Dict[str, Any] = {}
@@ -121,6 +126,8 @@ def build_properties(
             properties[name] = _keyword({"fields": {"text": {"type": "text"}}})
         elif ftype == "text":
             properties[name] = {"type": "text"}
+            if content_analyzer != DEFAULT_ANALYZER:
+                properties[name]["analyzer"] = content_analyzer
         elif ftype == "list<string>":
             properties[name] = _keyword()
         elif ftype in {"int64", "list<int64>"}:

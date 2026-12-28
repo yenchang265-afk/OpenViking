@@ -10,6 +10,7 @@ and hybrid search. Requires ``pip install "openviking[elasticsearch]"``.
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Dict, Optional
 
@@ -87,6 +88,7 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
             bulk_batch_size=self._config.bulk_batch_size,
             num_candidates=self._config.num_candidates,
             rescore_oversample=self._config.rescore_oversample,
+            content_analyzer=self._config.content_analyzer,
         )
 
     @classmethod
@@ -149,7 +151,41 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
                 f"distance_metric is {self._distance!r}; the vector similarity is fixed at index "
                 "creation, so reindex into a new collection to change it"
             )
+        self._check_text_settings()
         self._bind_collection(dict(stored[META_KEY]), stored)
+
+    def _check_text_settings(self) -> None:
+        """Compare explicitly configured text settings with the existing index.
+
+        Elasticsearch applies the index's own analyzer and similarity to every
+        search, so settings left out of the config simply follow the index.
+        """
+        configured = self._config.model_fields_set
+        if "content_analyzer" in configured:
+            analyzer = ElasticsearchCollection.read_content_analyzer(self._client, self._es_index)
+            if analyzer is not None and analyzer != self._config.content_analyzer:
+                raise ValueError(
+                    f"Elasticsearch index {self._es_index!r} analyzes content with {analyzer!r} "
+                    f"but content_analyzer is {self._config.content_analyzer!r}; the analyzer is "
+                    "fixed at index creation, so reindex into a new collection to change it"
+                )
+        if configured & {"bm25_k1", "bm25_b"}:
+            k1, b = ElasticsearchCollection.read_bm25_parameters(self._client, self._es_index)
+            wanted_k1 = self._config.bm25_k1 if "bm25_k1" in configured else k1
+            wanted_b = self._config.bm25_b if "bm25_b" in configured else b
+            if not (math.isclose(k1, wanted_k1) and math.isclose(b, wanted_b)):
+                # Changing them means closing the index, which interrupts every
+                # replica that uses it, so that is left to the operator.
+                logger.warning(
+                    "elasticsearch_adapter: index %s scores with bm25_k1=%s bm25_b=%s, not the "
+                    "configured %s and %s; close the index, update index.similarity.default, "
+                    "and reopen it to apply them",
+                    self._es_index,
+                    k1,
+                    b,
+                    wanted_k1,
+                    wanted_b,
+                )
 
     def _resolve_index_type(self, meta: Dict[str, Any]) -> None:
         """Fall back from the default bbq type when the vectors are too small for it."""
@@ -180,6 +216,9 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
                 number_of_shards=self._config.number_of_shards,
                 number_of_replicas=self._config.number_of_replicas,
                 sparse=self._create_sparse,
+                content_analyzer=self._config.content_analyzer,
+                bm25_k1=self._config.bm25_k1,
+                bm25_b=self._config.bm25_b,
             )
         except Exception as error:
             if not is_already_exists(error):

@@ -32,7 +32,7 @@ ov search "SessionCompressorV3" --search-type keywords \
 
 Key boundaries:
 - Requires a non-empty `query` and rejects `--image` (multimodal queries require semantic search).
-- `--args` accepts `bm25_k1` (term-frequency saturation, `> 0`), `bm25_b` (length normalization, `[0, 1]`), and `post_process_input_limit` (`limit`–`2000000`); unknown keys return `400 INVALID_ARGUMENT`. Elasticsearch fixes BM25 parameters per index, so it rejects `bm25_k1` / `bm25_b` and ignores `post_process_input_limit`.
+- `--args` accepts `bm25_k1` (term-frequency saturation, `> 0`), `bm25_b` (length normalization, `[0, 1]`), and `post_process_input_limit` (`limit`–`2000000`); unknown keys return `400 INVALID_ARGUMENT`. Elasticsearch sets BM25 parameters [per index](../operate/storage/vector-backends.md#elasticsearch), so it rejects `bm25_k1` / `bm25_b` here and ignores `post_process_input_limit`.
 - On Elasticsearch, records written before content indexing was available must be [reindexed](../operate/storage/vector-backends.md#elasticsearch) first.
 - Pair with [Semantic Retrieval and Filtering](retrieval.md): use `keywords` for exact identifiers/codes and `semantic` for conceptual questions.
 

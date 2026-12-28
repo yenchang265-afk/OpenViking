@@ -430,6 +430,26 @@ class ElasticsearchConfig(BaseModel):
             "which disables keyword search."
         ),
     )
+    content_analyzer: Literal["standard", "cjk"] = Field(
+        default="standard",
+        description=(
+            "Analyzer of the 'content' field. 'standard' splits Chinese, Japanese and Korean "
+            "text into single characters; 'cjk' indexes two-character terms, which ranks such "
+            "text better. Fixed when the index is created."
+        ),
+    )
+    bm25_k1: float = Field(
+        default=1.2,
+        gt=0,
+        allow_inf_nan=False,
+        description="BM25 term-frequency saturation, applied when the index is created",
+    )
+    bm25_b: float = Field(
+        default=0.75,
+        ge=0,
+        le=1,
+        description="BM25 length normalization, applied when the index is created",
+    )
     rescore_oversample: Optional[float] = Field(
         default=3.0,
         ge=1.0,

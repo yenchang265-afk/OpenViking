@@ -14,6 +14,7 @@ import pytest
 
 from openviking.storage.collection_schemas import CollectionSchemas
 from openviking.storage.expr import Contains, Eq, In, Or, PathScope, Range
+from openviking.storage.vectordb_adapters.elasticsearch.collection import ElasticsearchCollection
 from openviking.storage.vectordb_adapters.elasticsearch_adapter import (
     ElasticsearchCollectionAdapter,
 )
@@ -68,6 +69,42 @@ def _config(prefix: str) -> ElasticsearchConfig:
     if not url:
         pytest.skip("OPENVIKING_ELASTICSEARCH_URL is not configured")
     return ElasticsearchConfig(hosts=[url], index_prefix=prefix, number_of_replicas=0)
+
+
+@pytest.fixture
+def make_adapter():
+    """Create empty collections, each in its own index, and drop them afterwards."""
+    pytest.importorskip("elasticsearch")
+    created = []
+
+    def make(**options):
+        config = ElasticsearchConfig(
+            **_config(f"ovtest_{uuid.uuid4().hex[:8]}_").model_dump(exclude_unset=True), **options
+        )
+        instance = ElasticsearchCollectionAdapter("context", config)
+        instance.create_collection(
+            "context",
+            CollectionSchemas.context_collection("context", 4),
+            distance="cosine",
+            sparse_weight=0.0,
+            index_name="default",
+        )
+        created.append(instance)
+        return instance
+
+    yield make
+    for instance in created:
+        instance.drop_collection()
+        instance.close()
+
+
+def _write_texts(adapter, **texts):
+    adapter.upsert(
+        [
+            {"id": key, "uri": f"viking://resources/{key}.md", "content": text}
+            for key, text in texts.items()
+        ]
+    )
 
 
 @pytest.fixture
@@ -310,3 +347,54 @@ def test_default_bbq_hnsw_index_rescores_to_exact_similarity():
     finally:
         instance.drop_collection()
         instance.close()
+
+
+def test_cjk_analyzer_drops_single_character_matches(make_adapter):
+    # "scattered" shares only isolated characters with the query.
+    texts = {"exact": "本系統支援向量檢索", "scattered": "檢查方向與數量，搜索紀錄"}
+
+    def search(adapter):
+        return _ids(adapter.search_by_keywords(query="向量檢索", fields=["content"]))
+
+    standard, cjk = make_adapter(), make_adapter(content_analyzer="cjk")
+    _write_texts(standard, **texts)
+    _write_texts(cjk, **texts)
+
+    assert search(standard) == ["exact", "scattered"]
+    assert search(cjk) == ["exact"]
+
+
+def test_cjk_analyzer_keeps_identifiers_whole(make_adapter):
+    adapter = make_adapter(content_analyzer="cjk")
+    _write_texts(adapter, hit="錯誤碼 ERR_PATH_LOCK_TIMEOUT 逾時", other="ERR PATH LOCK")
+
+    records = adapter.search_by_keywords(query="err_path_lock_timeout", fields=["content"])
+
+    assert _ids(records) == ["hit"]
+
+
+def test_bm25_length_normalization_is_applied(make_adapter):
+    texts = {"short": "needle", "long": "needle " + "filler " * 50}
+
+    def scores(adapter):
+        _write_texts(adapter, **texts)
+        records = adapter.search_by_keywords(query="needle", fields=["content"])
+        return {record["id"]: record["_score"] for record in records}
+
+    default, flat = scores(make_adapter()), scores(make_adapter(bm25_b=0))
+
+    assert default["short"] > default["long"]
+    assert flat["short"] == pytest.approx(flat["long"])
+
+
+def test_text_settings_are_checked_against_the_live_index(make_adapter):
+    adapter = make_adapter(content_analyzer="cjk", bm25_k1=1.6)
+    index = adapter.es_index
+    assert ElasticsearchCollection.read_content_analyzer(adapter._client, index) == "cjk"
+    assert ElasticsearchCollection.read_bm25_parameters(adapter._client, index) == (1.6, 0.75)
+
+    changed = adapter._config.model_copy(update={"content_analyzer": "standard"})
+    other = ElasticsearchCollectionAdapter("context", changed)
+    with pytest.raises(ValueError, match="content_analyzer"):
+        other.collection_exists()
+    other.close()
