@@ -246,11 +246,10 @@ def test_05_eviction_keeps_permanent_state_and_recovers_credentials(harness):
     pods = harness.pods()
     permanent = "ovgw:v1:m:{a-e2e}:o:policies:permanent"
     tombstone = "ovgw:v1:kd:{deleted-e2e}"
-    # Earlier versions queued deliveries here.
+    # Scored by idle commit time in seconds; earlier versions queued deliveries here in ms.
     ready = "ovgw:v1:k:{cap}:ready"
     harness.redis("HSET", permanent, "v", '{"name":"permanent"}', "rev", 1)
     harness.redis("SET", tombstone, 1)
-    harness.redis("CONFIG", "SET", "maxmemory", "30mb")
     big = "retained context " * 8192
 
     def send(number):
@@ -261,16 +260,22 @@ def test_05_eviction_keeps_permanent_state_and_recovers_credentials(harness):
             [{"role": "user", "content": f"{number}: {big}"}],
         )
 
+    def info(section):
+        lines = harness.redis("INFO", section).splitlines()
+        return dict(line.split(":", 1) for line in lines if ":" in line)
+
     with ThreadPoolExecutor(max_workers=12) as executor:
-        list(executor.map(send, range(200)))
-    stats = dict(
-        line.split(":", 1) for line in harness.redis("INFO", "stats").splitlines() if ":" in line
-    )
+        list(executor.map(send, range(100)))
+        # Redis keeps a few KB per session, not the prompts, so a fixed limit may never fill.
+        # Cap it at what the first half uses: the second half must evict.
+        harness.redis("CONFIG", "SET", "maxmemory", info("memory")["used_memory"].strip())
+        list(executor.map(send, range(100, 200)))
+    stats = info("stats")
     assert int(stats["evicted_keys"]) > 0, stats
     assert harness.redis("EXISTS", permanent) == "1"
     assert harness.redis("EXISTS", tombstone) == "1"
     assert harness.redis("TTL", permanent) == harness.redis("TTL", tombstone) == "-1"
-    assert harness.redis("EXISTS", ready) == "0"
+    assert harness.redis("ZCOUNT", ready, "1e11", "+inf") == "0"
     chat(harness, pods[1], "eviction-0", [{"role": "user", "content": "continue after eviction"}])
     harness.redis("CONFIG", "SET", "maxmemory", "96mb")
     history = [{"role": "user", "content": "saved before key deletion"}]
