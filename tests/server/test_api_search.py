@@ -45,6 +45,8 @@ async def test_keyword_search_validates_args_before_the_backend(client: httpx.As
     "payload",
     [
         {"query": "", "search_type": "keywords"},
+        {"query": "", "search_type": "hybrid"},
+        {"query": "OAuth", "search_type": "hybrid", "args": {"bm25_b": 0.5}},
         {
             "query": "OAuth token",
             "image_url": "https://example.com/image.png",

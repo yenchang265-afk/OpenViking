@@ -17,7 +17,11 @@ from openviking.core.item_search import validate_item_search_options
 from openviking.core.namespace import context_type_for_uri
 from openviking.core.namespace_policy import is_file_only_namespace
 from openviking.core.retrieval_targets import resolve_retrieval_targets
-from openviking.core.retrieval_types import SearchType
+from openviking.core.retrieval_types import (
+    KEYWORD_SEARCH_TYPES,
+    VECTOR_SEARCH_TYPES,
+    SearchType,
+)
 from openviking.core.search_args import validate_search_args
 from openviking.models.embedder.base import EmbedResult, embed_compat
 from openviking.models.rerank import RerankClient
@@ -243,8 +247,12 @@ class SearchService:
         search_as_item: bool,
         events_time_decay_protection: Optional[str],
     ) -> Optional[Dict[str, Any]]:
-        if search_type == "keywords" and image_url:
-            raise InvalidArgumentError("image_url is not supported when search_type='keywords'")
+        if search_type in KEYWORD_SEARCH_TYPES and image_url:
+            raise InvalidArgumentError(
+                f"image_url is not supported when search_type='{search_type}'"
+            )
+        if search_type == "hybrid" and search_as_item:
+            raise InvalidArgumentError("search_as_item is not supported when search_type='hybrid'")
         try:
             normalized_args = validate_search_args(
                 args, search_type=search_type, limit=limit, search_as_item=search_as_item
@@ -515,7 +523,7 @@ class SearchService:
         request_now = (
             datetime.now(timezone.utc) if events_time_decay_protection is not None else None
         )
-        if search_type == "keywords" and not search_as_item:
+        if search_type in KEYWORD_SEARCH_TYPES and not search_as_item:
             await self.ensure_keywords_search_supported(ctx)
         fs = self._ensure_initialized()
         from openviking.retrieve.hierarchical_retriever import HierarchicalRetriever
@@ -624,6 +632,8 @@ class SearchService:
 
         storage = fs._get_vector_store()
         embedder = fs._get_embedder(real_ctx)
+        if search_type == "hybrid" and embedder is None:
+            raise FailedPreconditionError("Hybrid search requires an embedder")
         retriever = HierarchicalRetriever(storage=storage, rerank_config=fs.rerank_config)
 
         def _embed_key(tq: TypedQuery):
@@ -631,7 +641,7 @@ class SearchService:
             return raw if isinstance(raw, str) else repr(raw)
 
         embeddings: Dict[Any, Any] = {}
-        if search_type == "semantic" and embedder:
+        if search_type in VECTOR_SEARCH_TYPES and embedder:
             unique_inputs = {
                 _embed_key(tq): (getattr(tq, "embedding_input", None) or tq.query)
                 for tq in typed_queries
@@ -746,7 +756,7 @@ class SearchService:
             raise RuntimeError("Vector store not initialized. Call OpenViking.initialize() first.")
 
         query_vector, sparse_query_vector = None, None
-        if search_type == "semantic":
+        if search_type in VECTOR_SEARCH_TYPES:
             embedder = fs._get_embedder(real_ctx)
             if not embedder:
                 raise RuntimeError("Embedder not configured.")
@@ -799,7 +809,7 @@ class SearchService:
         filter_only = is_filter_only_query(query, resolved_image)
 
         find_emb = skill_emb = EmbedResult()
-        if search_type == "semantic" and not filter_only:
+        if search_type in VECTOR_SEARCH_TYPES and not filter_only:
             embedder = fs._get_embedder(ctx)
             if not embedder:
                 raise RuntimeError("Embedder not configured.")
@@ -887,7 +897,7 @@ class SearchService:
         if not storage:
             raise RuntimeError("Vector store not initialized. Call OpenViking.initialize() first.")
         query_vector, sparse_vector = None, None
-        if search_type == "semantic":
+        if search_type in VECTOR_SEARCH_TYPES:
             embedder = fs._get_embedder(ctx)
             if not embedder:
                 raise RuntimeError("Embedder not configured.")
@@ -925,7 +935,7 @@ class SearchService:
         filter: Optional[Dict] = None,
         search_type: SearchType = "semantic",
     ) -> Any:
-        """Vector-only skill package search (or keywords) without calling the embedder."""
+        """Skill package search without calling the embedder."""
         from openviking.retrieve.skill_package_retriever import SkillPackageRetriever
 
         retriever = SkillPackageRetriever(storage=storage)

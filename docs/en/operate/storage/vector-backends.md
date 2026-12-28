@@ -10,7 +10,7 @@ OpenViking defaults to embedded local vector storage (`storage.vectordb.backend:
 | --- | --- | --- | --- |
 | **VikingDB (Volcengine / BytePlus)** | `volcengine` / `vikingdb` | Yes (cluster/account) | Dense + sparse hybrid, BM25 keywords, Item Search, remote `path_glob` |
 | **PostgreSQL + pgvector** | `pgvector` | Yes (cluster-level) | Existing PostgreSQL infra, transactional batch upserts (no native BM25) |
-| **Elasticsearch 8.x** | `elasticsearch` | Yes (cluster-level) | Existing Elasticsearch infra, dense search, BM25 keywords |
+| **Elasticsearch 8.x** | `elasticsearch` | Yes (cluster-level) | Existing Elasticsearch infra, dense search, BM25 keywords, hybrid search |
 | **NVIDIA cuVS** | `cuvs` (or `local` + `auto_enable`) | No (local disk + GPU) | Single-host GPU dense acceleration |
 | **Local (default)** | `local` | No (exclusive lock) | Single-host dev and lightweight self-hosting |
 | **Remote HTTP** | `http` | Yes (cluster/account) | Standalone remote vector service |

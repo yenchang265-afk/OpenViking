@@ -1831,10 +1831,10 @@ pub async fn handle_search(
             "Search query or --image must not be empty.".to_string(),
         ));
     }
-    if search_type == "keywords" && image.is_some() {
-        return Err(Error::Client(
-            "--image is not supported with --search-type keywords.".to_string(),
-        ));
+    if search_type != "semantic" && image.is_some() {
+        return Err(Error::Client(format!(
+            "--image is not supported with --search-type {search_type}."
+        )));
     }
     let args = commands::compile::parse_args(args.as_deref())?;
     validate_search_mode_options(&mode, &uri, read_content)?;

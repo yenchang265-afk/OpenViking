@@ -3,7 +3,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from openviking.models.embedder.base import EmbedResult
+from openviking.retrieve.hierarchical_retriever import HierarchicalRetriever
 from openviking.server.identity import RequestContext, Role
+from openviking.server.routers.search import SearchRequest
+from openviking.service.search import service as search_service
 from openviking.service.search.service import SearchService
 from openviking_cli.exceptions import FailedPreconditionError, InvalidArgumentError
 from openviking_cli.session.user_id import UserIdentifier
@@ -100,3 +104,73 @@ async def test_keywords_capability_check_propagates_metadata_failures():
 
     with pytest.raises(RuntimeError, match="metadata unavailable"):
         await SearchService(fs).ensure_keywords_search_supported(_ctx())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["search", "find"])
+@pytest.mark.parametrize(
+    "options", [{"image_url": "https://example.com/a.png"}, {"search_as_item": True}]
+)
+async def test_hybrid_search_rejects_images_and_items(method, options):
+    fs, _ = _fs_with_backend_mode("elasticsearch")
+
+    with pytest.raises(InvalidArgumentError, match="hybrid"):
+        await getattr(SearchService(fs), method)(
+            query="OAuth token", ctx=_ctx(), search_type="hybrid", **options
+        )
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_requires_a_fulltext_backend():
+    fs, _ = _fs_with_backend_mode("local")
+
+    with pytest.raises(InvalidArgumentError, match="Keyword search is not supported"):
+        await SearchService(fs).search(query="OAuth token", ctx=_ctx(), search_type="hybrid")
+
+
+def _searchable_fs(embedder):
+    fs, _ = _fs_with_backend_mode("elasticsearch")
+    fs.rerank_config = None
+    fs.retrieval_config = None
+    fs._require_request_context = lambda ctx: ctx
+    fs.authorize_read = lambda ctx, _uris: ctx
+    fs._ensure_retrieval_scope = AsyncMock()
+    fs._get_embedder = lambda _ctx: embedder
+    return fs
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_embeds_the_query(monkeypatch):
+    retrieve = AsyncMock(return_value=SimpleNamespace(matched_contexts=[]))
+    monkeypatch.setattr(HierarchicalRetriever, "retrieve", retrieve)
+    embedded = EmbedResult(dense_vector=[0.1, 0.2])
+    monkeypatch.setattr(search_service, "embed_compat", AsyncMock(return_value=embedded))
+
+    await SearchService(_searchable_fs(object())).search(
+        query="OAuth token", ctx=_ctx(), search_type="hybrid"
+    )
+
+    assert retrieve.await_args.kwargs["search_type"] == "hybrid"
+    assert retrieve.await_args.kwargs["query_vector"] == [0.1, 0.2]
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_requires_an_embedder():
+    with pytest.raises(FailedPreconditionError, match="embedder"):
+        await SearchService(_searchable_fs(None)).search(
+            query="OAuth token", ctx=_ctx(), search_type="hybrid"
+        )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"query": " "},
+        {"query": "OAuth", "image_url": "https://example.com/a.png"},
+        {"query": "OAuth", "args": {"bm25_b": 0.5}},
+    ],
+)
+def test_hybrid_request_model_rejects_unsupported_input(payload):
+    assert SearchRequest(query="OAuth", search_type="hybrid").search_type == "hybrid"
+    with pytest.raises(ValueError):
+        SearchRequest(search_type="hybrid", **payload)

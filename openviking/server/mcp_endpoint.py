@@ -57,7 +57,7 @@ from openviking.core.namespace import classify_uri
 from openviking.core.namespace_policy import NamespaceProcessingMode, namespace_policy_for_uri
 from openviking.core.path_variables import resolve_path_variables
 from openviking.core.retrieval_targets import default_target_directories
-from openviking.core.retrieval_types import SearchType
+from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES, SearchType
 from openviking.core.search_args import validate_search_args
 from openviking.core.uri_validation import (
     validate_content_target_uri,
@@ -817,6 +817,9 @@ async def search(
     - mode="list" (default) returns ranked results. Omit detail and detail_by_category.
     - mode="context" returns assembled context. Omit read_content and target_uri.
 
+    search_type: "semantic" (default) matches meaning, "keywords" matches exact terms,
+    "hybrid" combines both. The last two need a backend with full-text search.
+
     For Live Context, use mode="list", tags=["node_type=live_context"], and level=[2].
     Call read(uri=...) to execute the node. read_content does not execute it.
     """
@@ -829,8 +832,8 @@ async def search(
                 read_content=read_content,
                 events_time_decay_protection=events_time_decay_protection,
             )
-        if search_type == "keywords" and not query.strip():
-            raise ValueError("query must not be empty when search_type='keywords'")
+        if search_type in KEYWORD_SEARCH_TYPES and not query.strip():
+            raise ValueError(f"query must not be empty when search_type='{search_type}'")
         if args is not None and mode != "list":
             raise ValueError("args are only supported in mode='list'")
         args = validate_search_args(
@@ -941,7 +944,9 @@ async def search(
     if not search_as_item and session_id and service.search.is_intent_enabled():
         session = service.sessions.session(ctx, session_id)
         await session.load()
-    if not search_as_item and min_score is None:
+    # Hybrid scores rank results rather than measure similarity, so the default
+    # similarity floor would only cut the tail of the requested limit.
+    if not search_as_item and min_score is None and search_type != "hybrid":
         min_score = 0.35
     result = await service.search.search(
         query=query,

@@ -12,6 +12,8 @@ import uuid
 
 import pytest
 
+from openviking.retrieve.hierarchical_retriever import HierarchicalRetriever
+from openviking.server.identity import RequestContext, Role
 from openviking.storage.collection_schemas import CollectionSchemas
 from openviking.storage.expr import Contains, Eq, In, Or, PathScope, Range
 from openviking.storage.vectordb_adapters.elasticsearch.collection import ElasticsearchCollection
@@ -19,6 +21,8 @@ from openviking.storage.vectordb_adapters.elasticsearch_adapter import (
     ElasticsearchCollectionAdapter,
 )
 from openviking.storage.viking_vector_index_backend import _SingleAccountBackend
+from openviking_cli.retrieve.types import TypedQuery
+from openviking_cli.session.user_id import UserIdentifier
 from openviking_cli.utils.config.vectordb_config import ElasticsearchConfig, VectorDBBackendConfig
 
 pytestmark = pytest.mark.integration
@@ -398,3 +402,62 @@ def test_text_settings_are_checked_against_the_live_index(make_adapter):
     with pytest.raises(ValueError, match="content_analyzer"):
         other.collection_exists()
     other.close()
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_combines_live_vector_and_keyword_hits(make_adapter):
+    adapter = make_adapter()
+    backend = _SingleAccountBackend(
+        config=VectorDBBackendConfig(
+            backend="elasticsearch", name="context", dimension=4, elasticsearch=adapter._config
+        ),
+        bound_account_id="acc",
+        shared_adapter=adapter,
+    )
+
+    class Store:
+        """Tenant scoping is covered elsewhere; this keeps only the two searches."""
+
+        async def get_account_backend(self, _account_id):
+            return backend
+
+        async def search_in_tenant(self, _ctx, *, query_vector, limit, **_scope):
+            return await backend.query(query_vector=query_vector, limit=limit)
+
+        async def search_by_keywords_in_tenant(self, _ctx, *, query, limit, **_scope):
+            return await backend.search_by_keywords(query=query, fields=["content"], limit=limit)
+
+    documents = {
+        "meaning": ([1, 0, 0, 0], "sessions stall while waiting"),
+        "both": ([0.9, 0.3, 0, 0], "sessions stall on ERR_PATH_LOCK_TIMEOUT after a while"),
+        "term": ([0, 0, 0, 1], "ERR_PATH_LOCK_TIMEOUT"),
+        "neither": ([-1, 0, 0, 0], "unrelated"),
+    }
+    for key, (vector, content) in documents.items():
+        await backend.upsert(
+            {
+                "id": key,
+                "uri": f"viking://resources/{key}.md",
+                "context_type": "resource",
+                "level": 2,
+                "vector": vector,
+                "abstract": key,
+                "content": content,
+                "account_id": "acc",
+            }
+        )
+
+    async def search(search_type):
+        result = await HierarchicalRetriever(storage=Store()).retrieve(
+            TypedQuery("ERR_PATH_LOCK_TIMEOUT", None, ""),
+            ctx=RequestContext(user=UserIdentifier("acc", "user"), role=Role.USER),
+            search_type=search_type,
+            query_vector=[1, 0, 0, 0],
+        )
+        return [item.abstract for item in result.matched_contexts]
+
+    assert await search("semantic") == ["meaning", "both"]
+    assert await search("keywords") == ["term", "both"]
+    hybrid = await search("hybrid")
+    assert hybrid[0] == "both"
+    assert sorted(hybrid) == ["both", "meaning", "term"]

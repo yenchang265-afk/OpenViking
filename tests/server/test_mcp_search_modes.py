@@ -190,3 +190,12 @@ async def test_the_tool_covers_every_field_the_rest_validator_rejects():
         "detail_by_category",
         "other_peer_penalties",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search_type,expected", [("semantic", 0.35), ("hybrid", None)])
+async def test_default_similarity_floor_does_not_apply_to_hybrid_ranks(search_type, expected):
+    with pytest.raises(_SearchCalled) as called:
+        await mcp_endpoint.search(query="anything", search_type=search_type)
+
+    assert called.value.kwargs["score_threshold"] == expected

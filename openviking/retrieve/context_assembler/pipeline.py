@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Dict, Mapping, Optional, Tuple
 
+from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES
 from openviking.observability.log_safety import short_hash
 from openviking.retrieve.context_assembler.budget import (
     oversized_abstract_needs_body,
@@ -161,9 +162,11 @@ async def assemble_context(
 ) -> AssembleResult:
     """Run the full assembly pipeline for one request."""
     validate_event_time_decay_request(params.events_time_decay_protection)
-    if params.search_type == "keywords":
+    if params.search_type in KEYWORD_SEARCH_TYPES:
         if params.image_url:
-            raise InvalidArgumentError("image_url is not supported when search_type='keywords'")
+            raise InvalidArgumentError(
+                f"image_url is not supported when search_type='{params.search_type}'"
+            )
         await service.search.ensure_keywords_search_supported(ctx)
     configured_buckets = None
     quota_config = await load_retrieval_quota_config(service=service, ctx=ctx)

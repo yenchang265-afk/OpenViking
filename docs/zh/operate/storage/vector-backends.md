@@ -10,7 +10,7 @@ OpenViking 預設使用本地嵌入式向量庫（`storage.vectordb.backend: "lo
 | --- | --- | --- | --- |
 | **VikingDB（火山引擎 / BytePlus）** | `volcengine` / `vikingdb` | 是（叢集級/帳號級） | 稠密 + 稀疏混合檢索、BM25 關鍵詞檢索、Item 聚合、遠端 `path_glob` |
 | **PostgreSQL + pgvector** | `pgvector` | 是（叢集級） | 複用既有 PostgreSQL、事務級批次寫入（不含原生 BM25） |
-| **Elasticsearch 8.x** | `elasticsearch` | 是（叢集級） | 複用現有 Elasticsearch、稠密檢索、BM25 關鍵詞檢索 |
+| **Elasticsearch 8.x** | `elasticsearch` | 是（叢集級） | 複用現有 Elasticsearch、稠密檢索、BM25 關鍵詞檢索、混合檢索 |
 | **NVIDIA cuVS** | `cuvs`（或 `local` + `auto_enable`） | 否（本地儲存 + GPU） | 單機 GPU 加速稠密檢索 |
 | **Local（預設）** | `local` | 否（獨佔 workspace 鎖） | 單機開發與輕量自建 |
 | **遠端 HTTP** | `http` | 是（叢集級/帳號級） | 獨立遠端向量服務 |

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openviking.core.item_search import validate_item_search_options
 from openviking.core.path_variables import resolve_path_variables
-from openviking.core.retrieval_types import SearchType
+from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES, SearchType
 from openviking.core.search_args import validate_search_args
 from openviking.core.uri_validation import validate_request_viking_uri
 from openviking.retrieve.context_assembler import (
@@ -153,11 +153,11 @@ class _RetrievalRequestBase(BaseModel):
                 include_provenance=self.include_provenance,
                 events_time_decay_protection=self.events_time_decay_protection,
             )
-        if search_type == "keywords":
+        if search_type in KEYWORD_SEARCH_TYPES:
             if not self.query.strip():
-                raise ValueError("query must not be empty when search_type='keywords'")
+                raise ValueError(f"query must not be empty when search_type='{search_type}'")
             if self.image_url:
-                raise ValueError("image_url is not supported when search_type='keywords'")
+                raise ValueError(f"image_url is not supported when search_type='{search_type}'")
         if self.args is not None and mode != "list":
             raise ValueError("args are only supported in mode='list'")
         self.args = validate_search_args(

@@ -36,6 +36,19 @@ ov search "SessionCompressorV3" --search-type keywords \
 - 在 Elasticsearch 上，支援全文索引之前寫入的記錄須先[重建索引](../operate/storage/vector-backends.md#elasticsearch)。
 - 適合與[語義檢索與多維過濾](retrieval.md)搭配：先用 `keywords` 查專有名詞/錯誤碼，再用 `semantic` 查概念與設計方案。
 
+## 混合檢索
+
+查詢同時包含概念與精確術語時，使用 `--search-type hybrid` 並行語義檢索與關鍵詞檢索：
+
+```bash
+ov search "會話為何出現 ERR_PATH_LOCK_TIMEOUT" --search-type hybrid \
+  --uri viking://resources/docs
+```
+
+- 兩份結果以倒數排名融合（RRF）合併，兩種檢索都命中的文件會排在只被其中一種命中的文件之前。
+- 分數介於 0 到 1，代表**排名而非相似度**：`1.0` 表示在兩種檢索中都排第一，只被一種命中的文件最高為 `0.5`。請勿沿用為語義檢索調整的 `--threshold`。啟用重排時，結果改用重排模型的分數。
+- 後端與查詢要求與關鍵詞檢索相同，另需 embedding 模型，且不接受 `--args`。`events_time_decay_protection` 只影響語義檢索部分。
+
 ## 正則內容搜尋（`grep`）
 
 `grep` 基於 Rust `regex` 引擎逐行匹配檔案內容（不支援環視與反向引用），支援一次傳入 1–10 條 `-u/--uri` 根路徑、`-x/--exclude-uri` 排除字首、`-i` 忽略大小寫、`-b`/`-a` 上下文行和 `--tags` 預過濾：

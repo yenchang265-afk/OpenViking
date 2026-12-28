@@ -36,6 +36,19 @@ Key boundaries:
 - On Elasticsearch, records written before content indexing was available must be [reindexed](../operate/storage/vector-backends.md#elasticsearch) first.
 - Pair with [Semantic Retrieval and Filtering](retrieval.md): use `keywords` for exact identifiers/codes and `semantic` for conceptual questions.
 
+## Hybrid Search
+
+Pass `--search-type hybrid` to run semantic and keyword search together, for queries that mix a concept with an exact term:
+
+```bash
+ov search "why do sessions fail with ERR_PATH_LOCK_TIMEOUT" --search-type hybrid \
+  --uri viking://resources/docs
+```
+
+- The two result lists are merged with reciprocal rank fusion, so a document that both searches find ranks above one that only a single search finds.
+- Scores run from 0 to 1 and describe **rank, not similarity**: `1.0` is first in both searches, and a document found by only one scores at most `0.5`. Do not reuse a `--threshold` tuned for semantic search. With reranking enabled, results carry the rerank model's scores instead.
+- It has the same backend and query requirements as keyword search, also needs an embedding model, and does not accept `--args`. `events_time_decay_protection` affects only the semantic side.
+
 ## Regex Content Search (`grep`)
 
 `grep` runs Rust `regex` line matching (no lookaround or backreferences) across 1–10 `-u/--uri` roots, with `-x/--exclude-uri` prefix exclusions, `-i` case-insensitivity, `-b`/`-a` context lines, and `--tags` pre-filtering:

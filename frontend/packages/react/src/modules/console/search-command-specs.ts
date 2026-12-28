@@ -160,7 +160,7 @@ export const SEARCH_COMMAND_SPECS: readonly CommandSpec[] = [
             {
               name: 'search-type',
               valueKey: 'search_type',
-              choices: ['semantic', 'keywords'],
+              choices: ['semantic', 'keywords', 'hybrid'],
               helpDefault: 'semantic',
             },
           ]
