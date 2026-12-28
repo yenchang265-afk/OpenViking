@@ -168,6 +168,8 @@ Confirm ancestry with Git; update this note after each accepted sync.
   `test_vector_transfer.py`, the VLM-less provisioning tests in `test_admin_api.py`).
 - `ov_cli` uses `zip` 9: upstream code written for `zip` 2 needs `ZipFile<'a, R>` and
   `set_raw_zip64_extensible_data_sector` instead of `set_zip64_comment`.
+- The OpenClaw plugin release (`clawhub-dev-release.yml`) runs on push only in the upstream
+  repository; the fork has no npm or ClawHub credentials. Keep that `if` on its first job.
 - The Security Gate scans every upstream commit in a sync PR. Review each hit, then
   allowlist fake test values by exact value in `.gitleaks.toml`, and annotate constant or
   validated SQL with `nosemgrep: <rule id> -- <reason>`. `superagent/package.json`
