@@ -4,6 +4,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from openviking.models.embedder.base import EmbedResult
+from openviking.retrieve.context_assembler.params import AssembleParams
+from openviking.retrieve.context_assembler.pipeline import _resolve_search_type
+from openviking.retrieve.context_assembler.quota_config import QuotaBucket
 from openviking.retrieve.hierarchical_retriever import HierarchicalRetriever
 from openviking.server.identity import RequestContext, Role
 from openviking.server.routers.search import SearchRequest
@@ -174,3 +177,76 @@ def test_hybrid_request_model_rejects_unsupported_input(payload):
     assert SearchRequest(query="OAuth", search_type="hybrid").search_type == "hybrid"
     with pytest.raises(ValueError):
         SearchRequest(search_type="hybrid", **payload)
+
+
+async def _searched_type(monkeypatch, fs, **options):
+    """The search type the retriever receives for a request."""
+    retrieve = AsyncMock(return_value=SimpleNamespace(matched_contexts=[]))
+    monkeypatch.setattr(HierarchicalRetriever, "retrieve", retrieve)
+    embedded = EmbedResult(dense_vector=[0.1, 0.2])
+    monkeypatch.setattr(search_service, "embed_compat", AsyncMock(return_value=embedded))
+    await SearchService(fs).search(query="OAuth token", ctx=_ctx(), **options)
+    return retrieve.await_args.kwargs["search_type"]
+
+
+@pytest.mark.asyncio
+async def test_search_defaults_to_hybrid_where_it_can_run(monkeypatch):
+    fs = _searchable_fs(object())
+
+    assert await _searched_type(monkeypatch, fs) == "hybrid"
+    assert await _searched_type(monkeypatch, fs, search_type="semantic") == "semantic"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"score_threshold": 0.35},
+        {"score_threshold": 0.0},
+        {"image_url": "https://example.com/a.png"},
+    ],
+)
+async def test_search_defaults_to_semantic_for_requests_hybrid_cannot_honor(monkeypatch, options):
+    assert await _searched_type(monkeypatch, _searchable_fs(object()), **options) == "semantic"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mode,state",
+    [
+        ("local", {}),
+        ("opengauss", {}),
+        ("elasticsearch", {"indexed": False}),
+        ("elasticsearch", {"ready": False}),
+    ],
+)
+async def test_search_defaults_to_semantic_without_searchable_text(mode, state):
+    fs, _ = _fs_with_backend_mode(mode, **state)
+    fs._get_embedder = lambda _ctx: object()
+
+    assert await SearchService(fs).resolve_search_type(None, _ctx(), query="OAuth") == "semantic"
+
+
+@pytest.mark.asyncio
+async def test_a_failing_hybrid_check_falls_back_to_semantic():
+    store = SimpleNamespace(get_account_backend=AsyncMock(side_effect=RuntimeError("down")))
+    fs = SimpleNamespace(_get_vector_store=lambda: store, _get_embedder=lambda _ctx: object())
+
+    assert await SearchService(fs).resolve_search_type(None, _ctx(), query="OAuth") == "semantic"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "requested,min_score,expected",
+    [(None, None, "hybrid"), (None, 0.2, "semantic"), ("keywords", 0.2, "keywords")],
+)
+async def test_context_assembly_keeps_similarity_floors_semantic(requested, min_score, expected):
+    fs = _searchable_fs(object())
+    service = SimpleNamespace(search=SearchService(fs))
+    bucket = QuotaBucket(name="docs", uris=("viking://resources",), limit=3, min_score=min_score)
+    params = AssembleParams(query="OAuth", search_type=requested)
+
+    assert await _resolve_search_type(service, _ctx(), params, (bucket,)) == expected
+    if requested is None:
+        params.score_threshold = 0.35
+        assert await _resolve_search_type(service, _ctx(), params, None) == "semantic"

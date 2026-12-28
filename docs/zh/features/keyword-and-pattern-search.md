@@ -38,10 +38,12 @@ ov search "SessionCompressorV3" --search-type keywords \
 
 ## 混合檢索
 
-查詢同時包含概念與精確術語時，使用 `--search-type hybrid` 並行語義檢索與關鍵詞檢索：
+混合檢索並行語義檢索與關鍵詞檢索，適合同時包含概念與精確術語的查詢。在 Elasticsearch 上，帳戶已有索引內容時，`search`（不含 `find`）預設使用混合檢索。如需停用，請傳入 `--search-type semantic`。
+
+未指定檢索類型但設定了 `--threshold` 或 `--image` 的請求仍使用語義檢索；配額桶設定了 `min_score` 時，上下文組裝亦同。若要在混合檢索中使用門檻，請明確指定：
 
 ```bash
-ov search "會話為何出現 ERR_PATH_LOCK_TIMEOUT" --search-type hybrid \
+ov search "會話為何出現 ERR_PATH_LOCK_TIMEOUT" --search-type hybrid --threshold 0.4 \
   --uri viking://resources/docs
 ```
 

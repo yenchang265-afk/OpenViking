@@ -38,10 +38,12 @@ Key boundaries:
 
 ## Hybrid Search
 
-Pass `--search-type hybrid` to run semantic and keyword search together, for queries that mix a concept with an exact term:
+Hybrid search runs semantic and keyword search together, for queries that mix a concept with an exact term. It is the default for `search` (not `find`) on Elasticsearch once the account has indexed content. Pass `--search-type semantic` to opt out.
+
+A request that sets `--threshold` or `--image` without a search type stays semantic, and so does context assembly when a quota bucket sets `min_score`. To combine a threshold with hybrid search, request hybrid explicitly:
 
 ```bash
-ov search "why do sessions fail with ERR_PATH_LOCK_TIMEOUT" --search-type hybrid \
+ov search "why do sessions fail with ERR_PATH_LOCK_TIMEOUT" --search-type hybrid --threshold 0.4 \
   --uri viking://resources/docs
 ```
 

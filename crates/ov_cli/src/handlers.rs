@@ -1806,7 +1806,7 @@ pub async fn handle_search(
     query: Option<String>,
     uri: String,
     image: Option<String>,
-    search_type: String,
+    search_type: Option<String>,
     mode: String,
     session_id: Option<String>,
     node_limit: i32,
@@ -1831,9 +1831,12 @@ pub async fn handle_search(
             "Search query or --image must not be empty.".to_string(),
         ));
     }
-    if search_type != "semantic" && image.is_some() {
+    if let Some(kind) = search_type.as_deref()
+        && kind != "semantic"
+        && image.is_some()
+    {
         return Err(Error::Client(format!(
-            "--image is not supported with --search-type {search_type}."
+            "--image is not supported with --search-type {kind}."
         )));
     }
     let args = commands::compile::parse_args(args.as_deref())?;
@@ -1844,7 +1847,7 @@ pub async fn handle_search(
         ));
     }
     let mut params = vec![format!("--uri={}", uri), format!("-n {}", node_limit)];
-    if search_type != "semantic" {
+    if let Some(search_type) = &search_type {
         params.push(format!("--search-type {}", search_type));
     }
     if mode != "list" {
@@ -1904,7 +1907,7 @@ pub async fn handle_search(
         &query,
         &uri,
         image,
-        &search_type,
+        search_type,
         &mode,
         session_id,
         node_limit,

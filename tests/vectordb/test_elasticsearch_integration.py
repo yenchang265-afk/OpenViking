@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import os
 import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from openviking.retrieve.hierarchical_retriever import HierarchicalRetriever
 from openviking.server.identity import RequestContext, Role
+from openviking.service.search.service import SearchService
 from openviking.storage.collection_schemas import CollectionSchemas
 from openviking.storage.expr import Contains, Eq, In, Or, PathScope, Range
 from openviking.storage.vectordb_adapters.elasticsearch.collection import ElasticsearchCollection
@@ -461,3 +464,34 @@ async def test_hybrid_search_combines_live_vector_and_keyword_hits(make_adapter)
     hybrid = await search("hybrid")
     assert hybrid[0] == "both"
     assert sorted(hybrid) == ["both", "meaning", "term"]
+
+
+@pytest.mark.asyncio
+async def test_default_search_type_follows_the_state_of_a_live_index(make_adapter):
+    adapter = make_adapter()
+    backend = _SingleAccountBackend(
+        config=VectorDBBackendConfig(
+            backend="elasticsearch", name="context", dimension=4, elasticsearch=adapter._config
+        ),
+        bound_account_id="acc",
+        shared_adapter=adapter,
+    )
+    store = SimpleNamespace(get_account_backend=AsyncMock(return_value=backend))
+    fs = SimpleNamespace(_get_vector_store=lambda: store, _get_embedder=lambda _ctx: object())
+    ctx = RequestContext(user=UserIdentifier("acc", "user"), role=Role.USER)
+
+    async def default_type():
+        return await SearchService(fs).resolve_search_type(None, ctx, query="OAuth token")
+
+    record = {
+        "uri": "viking://resources/a.md",
+        "context_type": "resource",
+        "level": 2,
+        "vector": [1, 0, 0, 0],
+        "account_id": "acc",
+    }
+    # Written before content indexing existed: hybrid would only half work.
+    await backend.upsert({**record, "id": "old"})
+    assert await default_type() == "semantic"
+    await backend.upsert({**record, "id": "new", "content": "OAuth token"})
+    assert await default_type() == "hybrid"

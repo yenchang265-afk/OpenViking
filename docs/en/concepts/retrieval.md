@@ -60,7 +60,7 @@ Additional mode rules:
 ## Filtering Boundaries, BM25 Recall, and Event Time Decay
 
 - **Path prefixes and multi-dimensional filters**: Every indexed record carries its canonical `viking://` URI, tenant/ACL ownership, context type, tier (`L0`/`L1`/`L2`), `k=v` tags, and timestamps. Candidate sets narrow inside the index by `target_uri` prefixes, `tags` (AND), `context_type`, `level`, time window, and `actor_peer_id` so searchable results always match readable permissions.
-- **Semantic vectors vs. BM25 keywords**: `search` defaults to dense vector recall; on remote VikingDB and Elasticsearch backends, `search_type="keywords"` switches to BM25 full-text recall for exact identifiers, error codes, and domain terms, and `search_type="hybrid"` runs both and fuses them by rank (`grep` likewise accelerates via full-text candidates by default or scans files directly with `strict=true`).
+- **Semantic vectors vs. BM25 keywords**: `search` defaults to hybrid on Elasticsearch with indexed content and to dense vector recall elsewhere; on remote VikingDB and Elasticsearch backends, `search_type="keywords"` switches to BM25 full-text recall for exact identifiers, error codes, and domain terms, and `search_type="hybrid"` runs both and fuses them by rank (`grep` likewise accelerates via full-text candidates by default or scans files directly with `strict=true`).
 - **Event time-decay stage**: `events_time_decay_protection` applies exponential decay to `memory_type=events` hits during **vector recall, before model reranking**, using indexed `updated_at` (holding scores constant inside the protection window) while exposing `origin_score` and `time_score` in `list` responses.
 
 ## Rerank & Score Thresholds

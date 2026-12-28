@@ -248,7 +248,8 @@ class SearchRequest(_RetrievalRequestBase):
     cross-turn dedup and the optional digest all live behind it.
     """
 
-    search_type: SearchType = "semantic"
+    # None lets the server choose: hybrid where it can run, otherwise semantic.
+    search_type: Optional[SearchType] = None
     session_id: Optional[str] = None
     mode: Literal["list", "context"] = "list"
 
@@ -266,7 +267,7 @@ class SearchRequest(_RetrievalRequestBase):
 
     @model_validator(mode="after")
     def _validate_request(self) -> "SearchRequest":
-        self._validate_common(search_type=self.search_type, mode=self.mode)
+        self._validate_common(search_type=self.search_type or "semantic", mode=self.mode)
         if self.mode == "list":
             error = context_only_fields_error(self.model_fields_set)
             if error:
@@ -464,7 +465,7 @@ async def search(
     http_request: Request,
     _ctx: RequestContext = Depends(get_request_context),
 ):
-    """Semantic search with optional session context."""
+    """Hybrid, semantic or keyword search with optional session context."""
     service = get_service()
     actual_limit = _resolve_search_limit(request.limit, request.node_limit)
     effective_filter = resolve_search_filter(

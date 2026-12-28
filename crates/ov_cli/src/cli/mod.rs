@@ -916,14 +916,13 @@ pub(crate) enum Commands {
             help_heading = "Common options"
         )]
         image: Option<String>,
-        /// Retrieval type
+        /// Retrieval type; by default the server uses hybrid when it can, else semantic
         #[arg(
             long,
-            default_value = "semantic",
             value_parser = ["semantic", "keywords", "hybrid"],
             help_heading = "Common options"
         )]
-        search_type: String,
+        search_type: Option<String>,
         /// Return ranked hits (list) or assembled context (context)
         #[arg(
             long,

@@ -197,6 +197,50 @@ class SearchService:
                 "indexing is not enabled for the content field."
             )
 
+    async def resolve_search_type(
+        self,
+        search_type: Optional[SearchType],
+        ctx: RequestContext,
+        *,
+        query: str,
+        image_url: str | list[str] | None = None,
+        score_threshold: Optional[float] = None,
+        args: Optional[Dict[str, Any]] = None,
+        search_as_item: bool = False,
+    ) -> SearchType:
+        """Pick the search type for a request that does not name one.
+
+        Hybrid is the default wherever it can run; anything else stays semantic.
+        A score threshold also keeps a request semantic: callers that name no
+        search type wrote it for similarity scores, and fused scores are ranks.
+        """
+        if search_type is not None:
+            return search_type
+        if (
+            not query.strip()
+            or image_url
+            or score_threshold is not None
+            or args
+            or search_as_item
+            or not self._viking_fs
+        ):
+            return "semantic"
+        try:
+            vector_store = self._viking_fs._get_vector_store()
+            if not vector_store or self._viking_fs._get_embedder(ctx) is None:
+                return "semantic"
+            backend = await vector_store.get_account_backend(ctx.account_id)
+            if (
+                getattr(backend, "_mode", None) in _KEYWORD_SEARCH_MODES
+                and await backend.fulltext_available()
+                and await backend.keyword_content_ready()
+            ):
+                return "hybrid"
+        except Exception as exc:
+            # Choosing a default must not fail a request semantic search can serve.
+            logger.warning("Hybrid search check failed (%s); using semantic", type(exc).__name__)
+        return "semantic"
+
     async def _resolve_image_url(
         self,
         image_url: str | list[str] | None,
@@ -498,12 +542,24 @@ class SearchService:
         level: Optional[List[int]] = None,
         image_url: str | list[str] | None = None,
         events_time_decay_protection: Optional[str] = None,
-        search_type: SearchType = "semantic",
+        search_type: Optional[SearchType] = None,
         context_types: Optional[List[ContextType]] = None,
         args: Optional[Dict[str, Any]] = None,
         search_as_item: bool = False,
     ) -> Any:
-        """Search with session context."""
+        """Search with session context.
+
+        Without a ``search_type``, ``resolve_search_type`` picks one.
+        """
+        search_type = await self.resolve_search_type(
+            search_type,
+            ctx,
+            query=query,
+            image_url=image_url,
+            score_threshold=score_threshold,
+            args=args,
+            search_as_item=search_as_item,
+        )
         args = self._validate_options(
             query=query,
             search_type=search_type,

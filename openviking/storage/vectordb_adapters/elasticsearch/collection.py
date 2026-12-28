@@ -979,6 +979,10 @@ class ElasticsearchCollection(ICollection):
         if derived:
             document[INTERNAL_FIELD] = derived
         document["id"] = record_id
+        # An update must still clear old text, but ``exists`` counts an empty string as
+        # indexed content, so store null instead.
+        if document.get("content") == "":
+            document["content"] = None
         return record_id, document
 
     def _bulk(

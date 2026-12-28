@@ -103,7 +103,7 @@ Inherits all `find` body parameters, plus:
 | Parameter | In | Type | Required | Default | Description |
 |---|---|---|---|---|---|
 | `mode` | Body | `string` | No | `"list"` | `"list"` for ranked hits; set `"context"` for [Search (Context Mode)](#search-context-mode) |
-| `search_type` | Body | `string` | No | `"semantic"` | `"semantic"` (vector recall), `"keywords"` (BM25 full-text on remote VikingDB or Elasticsearch), or `"hybrid"` (both, fused by rank). `"keywords"` and `"hybrid"` require a non-empty `query` and reject `image_url`; `"hybrid"` also rejects `args` and `search_as_item` |
+| `search_type` | Body | `string` | No | auto | When omitted: `"hybrid"` if the backend is Elasticsearch with indexed content and the request sets no `score_threshold`, `image_url`, `args`, or `search_as_item`; otherwise `"semantic"`. Values: `"semantic"` (vector recall), `"keywords"` (BM25 full-text on remote VikingDB or Elasticsearch), or `"hybrid"` (both, fused by rank). `"keywords"` and `"hybrid"` require a non-empty `query` and reject `image_url`; `"hybrid"` also rejects `args` and `search_as_item` |
 | `session_id` | Body | `string` | No | `null` | Session ID for intent analysis and query expansion (ignored in Item mode) |
 | `args` | Body | `object` | No | `null` | For `search_type="keywords"`: `bm25_k1` (`> 0`), `bm25_b` (`[0, 1]`), `post_process_input_limit` (`limit`–`2000000`); or Item `aggregation` (`"max"`/`"sum"`). Unknown keys rejected |
 

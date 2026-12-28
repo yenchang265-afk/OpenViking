@@ -46,8 +46,13 @@ class _SearchCalled(Exception):
 @pytest.fixture(autouse=True)
 def _identity_and_stub_service():
     class _Search:
+        default_type = "semantic"
+
         def is_intent_enabled(self) -> bool:
             return False
+
+        async def resolve_search_type(self, search_type, _ctx, **kwargs):
+            return search_type or self.default_type
 
         async def search(self, **kwargs):
             raise _SearchCalled(kwargs)
@@ -199,3 +204,17 @@ async def test_default_similarity_floor_does_not_apply_to_hybrid_ranks(search_ty
         await mcp_endpoint.search(query="anything", search_type=search_type)
 
     assert called.value.kwargs["score_threshold"] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("default,floor", [("semantic", 0.35), ("hybrid", None)])
+async def test_similarity_floor_follows_the_search_type_the_server_picks(
+    monkeypatch, default, floor
+):
+    monkeypatch.setattr(mcp_endpoint.get_service().search, "default_type", default, raising=False)
+
+    with pytest.raises(_SearchCalled) as called:
+        await mcp_endpoint.search(query="anything")
+
+    assert called.value.kwargs["search_type"] == default
+    assert called.value.kwargs["score_threshold"] == floor

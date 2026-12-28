@@ -10,9 +10,9 @@ cross-turn dedup from one implementation.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
-from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES
+from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES, SearchType
 from openviking.observability.log_safety import short_hash
 from openviking.retrieve.context_assembler.budget import (
     oversized_abstract_needs_body,
@@ -154,6 +154,28 @@ def _apply_request_quota_overrides(
     return tuple(merged)
 
 
+async def _resolve_search_type(
+    service: Any,
+    ctx: RequestContext,
+    params: AssembleParams,
+    buckets: Optional[Sequence[QuotaBucket]],
+) -> SearchType:
+    """The request's search type, or the server's choice when it names none."""
+    if params.search_type is not None:
+        return params.search_type
+    resolve = getattr(service.search, "resolve_search_type", None)
+    # A bucket's min_score is a similarity floor, which hybrid scores cannot meet.
+    if not callable(resolve) or any(b.min_score is not None for b in buckets or ()):
+        return "semantic"
+    return await resolve(
+        None,
+        ctx,
+        query=params.query,
+        image_url=params.image_url,
+        score_threshold=params.score_threshold,
+    )
+
+
 async def assemble_context(
     *,
     service: Any,
@@ -176,6 +198,7 @@ async def assemble_context(
         _validate_request_quota_keys(params.quotas, configured_buckets)
     if configured_buckets is not None and params.quotas is not None:
         configured_buckets = _apply_request_quota_overrides(configured_buckets, params.quotas, ctx)
+    search_type = await _resolve_search_type(service, ctx, params, configured_buckets)
     quotas = (
         None if configured_buckets is not None else normalize_quotas(params.quotas, params.purpose)
     )
@@ -241,7 +264,7 @@ async def assemble_context(
         filter=params.filter,
         image_url=params.image_url,
         events_time_decay_protection=params.events_time_decay_protection,
-        search_type=params.search_type,
+        search_type=search_type,
         peer_scope=params.peer_scope,
         penalties=penalties,
         excluded=excluded,

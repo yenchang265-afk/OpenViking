@@ -114,7 +114,7 @@ Install `pip install 'openviking[elasticsearch]'` and point `hosts` at an Elasti
 }
 ```
 
-- `index_content` (default `true`) stores up to 1M characters of each file's text for BM25 keyword search (`search_type="keywords"`). This enlarges the index.
+- `index_content` (default `true`) stores up to 1M characters of each file's text for BM25 keyword search. It also makes [hybrid search](../../features/keyword-and-pattern-search.md#hybrid-search) the default for `search`. This enlarges the index.
 - `content_analyzer` (default `"standard"`): `standard` splits Chinese, Japanese and Korean text into single characters, which gives noisy matches. `"cjk"` indexes two-character terms instead; a one-character query then matches only where that character stands alone. The analyzer is fixed when the index is created. Setting a different value for an existing index is an error, so use a new collection name and reindex.
 - `bm25_k1` (default `1.2`, `> 0`) and `bm25_b` (default `0.75`, `[0, 1]`) tune BM25 and are applied when the index is created. For an existing index, a differing value only logs a warning; to apply it, close the index, update `index.similarity.default`, and reopen it. Searches fail while the index is closed.
 - **Security**: file encryption does not cover text stored in Elasticsearch. Set `index_content: false` to stop writing file text there; this disables keyword search. Text that is already indexed stays until its records are deleted.
