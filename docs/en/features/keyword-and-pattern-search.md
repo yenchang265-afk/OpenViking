@@ -8,7 +8,7 @@ Semantic embeddings excel at conceptual recall, while **exact function names, er
 
 | Tool | Matching Strategy | Best For | Requirements |
 | --- | --- | --- | --- |
-| **`search --search-type keywords`** | BM25 full-text ranking | Domain terms, error codes, identifiers ranked across long documents | Remote VikingDB backend |
+| **`search --search-type keywords`** | BM25 full-text ranking | Domain terms, error codes, identifiers ranked across long documents | Remote VikingDB or Elasticsearch backend |
 | **`grep`** | Rust `regex` line matching | Exact code symbols, config keys, line-level matches with surrounding context | All deployments (index-accelerated when available; supports `strict` FS scan) |
 | **`glob`** | Shell path wildcards (`*`, `**`, `?`, `[]`) | Locating files and directories by name or tree pattern | All deployments |
 
@@ -32,8 +32,26 @@ ov search "SessionCompressorV3" --search-type keywords \
 
 Key boundaries:
 - Requires a non-empty `query` and rejects `--image` (multimodal queries require semantic search).
-- `--args` accepts `bm25_k1` (term-frequency saturation, `> 0`), `bm25_b` (length normalization, `[0, 1]`), and `post_process_input_limit` (`limit`–`2000000`); unknown keys return `400 INVALID_ARGUMENT`.
+- `--args` accepts `bm25_k1` (term-frequency saturation, `> 0`), `bm25_b` (length normalization, `[0, 1]`), and `post_process_input_limit` (`limit`–`2000000`); unknown keys return `400 INVALID_ARGUMENT`. Elasticsearch sets BM25 parameters [per index](../operate/storage/vector-backends.md#elasticsearch), so it rejects `bm25_k1` / `bm25_b` here and ignores `post_process_input_limit`.
+- On Elasticsearch, records written before content indexing was available must be [reindexed](../operate/storage/vector-backends.md#elasticsearch) first.
 - Pair with [Semantic Retrieval and Filtering](retrieval.md): use `keywords` for exact identifiers/codes and `semantic` for conceptual questions.
+
+## Hybrid Search
+
+Hybrid search runs semantic and keyword search together, for queries that mix a concept with an exact term. It is the default for `search` (not `find`) on Elasticsearch once the account has indexed content. Pass `--search-type semantic` to opt out.
+
+A request that sets `--threshold` or `--image` without a search type stays semantic, and so does context assembly when a quota bucket sets `min_score`. To combine a threshold with hybrid search, request hybrid explicitly:
+
+```bash
+ov search "why do sessions fail with ERR_PATH_LOCK_TIMEOUT" --search-type hybrid --threshold 0.4 \
+  --uri viking://resources/docs
+```
+
+- The two result lists are merged with reciprocal rank fusion, so a document that both searches find ranks above one that only a single search finds.
+- Scores run from 0 to 1 and describe **rank, not similarity**: `1.0` is first in both searches, and a document found by only one scores at most `0.5`. Do not reuse a `--threshold` tuned for semantic search. With reranking enabled, results carry the rerank model's scores instead.
+- It has the same backend and query requirements as keyword search, also needs an embedding model, and does not accept `--args`. `events_time_decay_protection` affects only the semantic side.
+
+Automatic recall in the memory plugins (Claude Code, Codex, OpenClaw, and others) also uses hybrid search on Elasticsearch and semantic search on other backends. On hybrid, the plugins' `scoreThreshold` filters by rank: the default `0.35` keeps roughly the top 25 hits of either search, and a value above `0.5` keeps only what both searches found.
 
 ## Regex Content Search (`grep`)
 

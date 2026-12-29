@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openviking.core.item_search import validate_item_search_options
 from openviking.core.path_variables import resolve_path_variables
-from openviking.core.retrieval_types import SearchType
+from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES, RequestedSearchType, SearchType
 from openviking.core.search_args import validate_search_args
 from openviking.core.uri_validation import validate_request_viking_uri
 from openviking.retrieve.context_assembler import (
@@ -153,11 +153,11 @@ class _RetrievalRequestBase(BaseModel):
                 include_provenance=self.include_provenance,
                 events_time_decay_protection=self.events_time_decay_protection,
             )
-        if search_type == "keywords":
+        if search_type in KEYWORD_SEARCH_TYPES:
             if not self.query.strip():
-                raise ValueError("query must not be empty when search_type='keywords'")
+                raise ValueError(f"query must not be empty when search_type='{search_type}'")
             if self.image_url:
-                raise ValueError("image_url is not supported when search_type='keywords'")
+                raise ValueError(f"image_url is not supported when search_type='{search_type}'")
         if self.args is not None and mode != "list":
             raise ValueError("args are only supported in mode='list'")
         self.args = validate_search_args(
@@ -248,7 +248,8 @@ class SearchRequest(_RetrievalRequestBase):
     cross-turn dedup and the optional digest all live behind it.
     """
 
-    search_type: SearchType = "semantic"
+    # None and "auto" let the server choose; see SearchService.resolve_search_type.
+    search_type: Optional[RequestedSearchType] = None
     session_id: Optional[str] = None
     mode: Literal["list", "context"] = "list"
 
@@ -266,7 +267,8 @@ class SearchRequest(_RetrievalRequestBase):
 
     @model_validator(mode="after")
     def _validate_request(self) -> "SearchRequest":
-        self._validate_common(search_type=self.search_type, mode=self.mode)
+        named_type = "semantic" if self.search_type in (None, "auto") else self.search_type
+        self._validate_common(search_type=named_type, mode=self.mode)
         if self.mode == "list":
             error = context_only_fields_error(self.model_fields_set)
             if error:
@@ -464,7 +466,7 @@ async def search(
     http_request: Request,
     _ctx: RequestContext = Depends(get_request_context),
 ):
-    """Semantic search with optional session context."""
+    """Hybrid, semantic or keyword search with optional session context."""
     service = get_service()
     actual_limit = _resolve_search_limit(request.limit, request.node_limit)
     effective_filter = resolve_search_filter(

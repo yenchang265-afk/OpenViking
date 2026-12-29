@@ -96,3 +96,12 @@ def test_es_index_name_combines_prefix_and_collection():
 def test_es_index_name_rejects_invalid_collection_names(collection):
     with pytest.raises(ValueError, match="Invalid Elasticsearch index name"):
         es_index_name("openviking_", collection)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"bm25_k1": 0}, {"bm25_k1": float("inf")}, {"bm25_b": 1.1}, {"content_analyzer": "ik_smart"}],
+)
+def test_invalid_text_settings_are_rejected(options):
+    with pytest.raises(ValueError):
+        ElasticsearchConfig(**options)

@@ -27,6 +27,7 @@ from openviking_cli.utils import get_logger
 from .client import is_not_found
 from .index_handle import ElasticsearchIndexHandle
 from .query import (
+    DEFAULT_ANALYZER,
     INTERNAL_FIELD,
     build_properties,
     build_query,
@@ -44,6 +45,7 @@ from .query import (
     sparse_dot,
     sparse_vector_field,
     split_batches,
+    split_bulk_operations,
     text_search_fields,
     validate_vector,
     vector_dimension,
@@ -65,6 +67,12 @@ _SOURCE_EXCLUDES = [INTERNAL_FIELD]
 _RESULT_WINDOW = 10000
 # Elasticsearch rejects kNN k (and num_candidates) above 10000.
 _MAX_KNN_K = 10000
+# Elasticsearch's own BM25 defaults, used by indexes without an explicit similarity.
+DEFAULT_BM25_K1 = 1.2
+DEFAULT_BM25_B = 0.75
+# Elasticsearch rejects request bodies over http.max_content_length (100 MB by
+# default). Records can carry megabytes of content, so bulk bodies stay well below.
+_MAX_BULK_BYTES = 10 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -73,6 +81,7 @@ class ElasticsearchSettings:
     bulk_batch_size: int = 500
     num_candidates: int = 100
     rescore_oversample: Optional[float] = None
+    content_analyzer: str = DEFAULT_ANALYZER
 
 
 def _check_result_window(limit: int, offset: int, operation: str) -> None:
@@ -146,9 +155,14 @@ class ElasticsearchCollection(ICollection):
         number_of_shards: int,
         number_of_replicas: Optional[int],
         sparse: bool = False,
+        content_analyzer: str = DEFAULT_ANALYZER,
+        bm25_k1: float = DEFAULT_BM25_K1,
+        bm25_b: float = DEFAULT_BM25_B,
     ) -> Optional[str]:
         """Create the index; return the searchable sparse field, if any."""
         settings: Dict[str, Any] = {"number_of_shards": number_of_shards}
+        if (bm25_k1, bm25_b) != (DEFAULT_BM25_K1, DEFAULT_BM25_B):
+            settings["similarity"] = {"default": {"type": "BM25", "k1": bm25_k1, "b": bm25_b}}
         if number_of_replicas is not None:
             settings["number_of_replicas"] = number_of_replicas
         fields = meta.get("Fields", [])
@@ -163,6 +177,7 @@ class ElasticsearchCollection(ICollection):
                 distance=distance,
                 index_options=index_options,
                 sparse_features=sparse_field is not None,
+                content_analyzer=content_analyzer,
             ),
             "_meta": stored,
         }
@@ -179,6 +194,25 @@ class ElasticsearchCollection(ICollection):
         if META_KEY not in stored:
             return None
         return stored
+
+    @staticmethod
+    def read_content_analyzer(client: Any, index: str) -> Optional[str]:
+        """Analyzer of the existing ``content`` field, or None when it has none."""
+        body = dict(client.indices.get_mapping(index=index))
+        mapping = (body.get(index) or next(iter(body.values()), {})).get("mappings", {})
+        content = (mapping.get("properties") or {}).get("content")
+        return content.get("analyzer", DEFAULT_ANALYZER) if content else None
+
+    @staticmethod
+    def read_bm25_parameters(client: Any, index: str) -> tuple[float, float]:
+        """``(k1, b)`` the existing index scores with."""
+        body = dict(client.indices.get_settings(index=index))
+        settings = (body.get(index) or next(iter(body.values()), {})).get("settings", {})
+        similarity = (settings.get("index", {}).get("similarity") or {}).get("default") or {}
+        return (
+            float(similarity.get("k1", DEFAULT_BM25_K1)),
+            float(similarity.get("b", DEFAULT_BM25_B)),
+        )
 
     def _refresh_fields(self) -> None:
         fields = self._meta.get("Fields", [])
@@ -232,7 +266,10 @@ class ElasticsearchCollection(ICollection):
                     self._client.indices.put_mapping(
                         index=self._index,
                         properties=build_properties(
-                            new_fields, distance=self._distance, index_options={}
+                            new_fields,
+                            distance=self._distance,
+                            index_options={},
+                            content_analyzer=self._settings.content_analyzer,
                         ),
                     )
                 self._persist_meta()
@@ -707,6 +744,22 @@ class ElasticsearchCollection(ICollection):
             ]
         )
 
+    def has_records(
+        self, filters: Optional[Dict[str, Any]] = None, *, with_field: Optional[str] = None
+    ) -> bool:
+        """Whether any document matches *filters* and, optionally, has *with_field* indexed."""
+        clauses = [clause for clause in (self._query(filters),) if clause is not None]
+        if with_field:
+            clauses.append({"exists": {"field": with_field}})
+        return bool(
+            self._search(
+                query={"bool": {"filter": clauses}} if clauses else {"match_all": {}},
+                size=1,
+                source=False,
+                terminate_after=1,
+            )
+        )
+
     def _paged_search(
         self,
         *,
@@ -803,7 +856,8 @@ class ElasticsearchCollection(ICollection):
         if bm25_k1 is not None or bm25_b is not None:
             # BM25 similarity is fixed in the index settings, not per query.
             raise InvalidArgumentError(
-                "Elasticsearch keyword search does not support args.bm25_k1 or args.bm25_b"
+                "Elasticsearch keyword search does not support args.bm25_k1 or args.bm25_b; "
+                "they are set per index by storage.vectordb.elasticsearch.bm25_k1 and bm25_b"
             )
         # advance only carries engine post-processing budgets; multi_match has none.
         del advance
@@ -925,6 +979,10 @@ class ElasticsearchCollection(ICollection):
         if derived:
             document[INTERNAL_FIELD] = derived
         document["id"] = record_id
+        # An update must still clear old text, but ``exists`` counts an empty string as
+        # indexed content, so store null instead.
+        if document.get("content") == "":
+            document["content"] = None
         return record_id, document
 
     def _bulk(
@@ -932,7 +990,9 @@ class ElasticsearchCollection(ICollection):
     ) -> List[str]:
         """Run bulk operations; return IDs that were missing when not ignored."""
         missing: List[str] = []
-        for batch in split_batches(operations, self._settings.bulk_batch_size * 2):
+        for batch in split_bulk_operations(
+            operations, self._settings.bulk_batch_size, _MAX_BULK_BYTES
+        ):
             response = dict(
                 self._client.bulk(
                     index=self._index, operations=batch, refresh=self._write_refresh()
@@ -979,9 +1039,9 @@ class ElasticsearchCollection(ICollection):
             for record_index, record in enumerate(data_list)
         ]
         ids = [record_id for record_id, _ in prepared]
-        existing = self.fetch_data(ids)
-        if existing.ids_not_exist:
-            raise ValueError(f"record not found for primary key(s): {existing.ids_not_exist}")
+        not_found = self._missing_ids(ids)
+        if not_found:
+            raise ValueError(f"record not found for primary key(s): {not_found}")
         operations: List[Dict[str, Any]] = []
         for record_id, document in prepared:
             operations.append({"update": {"_id": record_id, "retry_on_conflict": 3}})
@@ -991,18 +1051,26 @@ class ElasticsearchCollection(ICollection):
             raise ValueError(f"record not found for primary key(s): {missing}")
         return ids
 
-    def fetch_data(self, primary_keys: List[Any]) -> FetchDataInCollectionResult:
+    def _missing_ids(self, ids: List[str]) -> List[str]:
+        """IDs with no document, checked without loading any stored field."""
+        found: set[str] = set()
+        for batch in split_batches(ids, self._settings.bulk_batch_size):
+            response = dict(self._client.mget(index=self._index, ids=batch, source=False))
+            found.update(str(doc["_id"]) for doc in response.get("docs", []) if doc.get("found"))
+        return [record_id for record_id in ids if record_id not in found]
+
+    def fetch_data(
+        self, primary_keys: List[Any], output_fields: Optional[List[str]] = None
+    ) -> FetchDataInCollectionResult:
         if not primary_keys:
             return FetchDataInCollectionResult(items=[], ids_not_exist=[])
         str_keys = [str(key) for key in primary_keys]
         items: List[DataItem] = []
         found: set[str] = set()
+        source = self._source(output_fields)
+        projection = {f"source_{key}": value for key, value in source.items()}
         for batch in split_batches(str_keys, self._settings.bulk_batch_size):
-            response = dict(
-                self._client.mget(
-                    index=self._index, ids=batch, source_excludes=list(_SOURCE_EXCLUDES)
-                )
-            )
+            response = dict(self._client.mget(index=self._index, ids=batch, **projection))
             for document in response.get("docs", []):
                 if not document.get("found"):
                     continue

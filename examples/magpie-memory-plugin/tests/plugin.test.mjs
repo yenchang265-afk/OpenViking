@@ -235,7 +235,7 @@ test("recall calls the context API with one consistent identity and leaves input
   assert.equal(output.model, original.model);
   assert.equal(output.stream, original.stream);
   assert.match(output.messages.at(-1).content, /Use TypeScript/);
-  assert.deepEqual(f.calls[0].body, { query: ctx.query, mode: "context", purpose: "coding", score_threshold: 0.35, dedup_turns: 5, session_id: `magpie-${connectionScope(loadConfig(f.env), ctx)}` });
+  assert.deepEqual(f.calls[0].body, { query: ctx.query, mode: "context", purpose: "coding", search_type: "auto", score_threshold: 0.35, dedup_turns: 5, session_id: `magpie-${connectionScope(loadConfig(f.env), ctx)}` });
   assert.equal(ctx.reports[0][0], "ready");
 });
 

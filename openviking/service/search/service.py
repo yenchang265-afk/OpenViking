@@ -17,7 +17,12 @@ from openviking.core.item_search import validate_item_search_options
 from openviking.core.namespace import context_type_for_uri
 from openviking.core.namespace_policy import is_file_only_namespace
 from openviking.core.retrieval_targets import resolve_retrieval_targets
-from openviking.core.retrieval_types import SearchType
+from openviking.core.retrieval_types import (
+    KEYWORD_SEARCH_TYPES,
+    VECTOR_SEARCH_TYPES,
+    RequestedSearchType,
+    SearchType,
+)
 from openviking.core.search_args import validate_search_args
 from openviking.models.embedder.base import EmbedResult, embed_compat
 from openviking.models.rerank import RerankClient
@@ -56,7 +61,8 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# Vector backends that always index the ``content`` field for BM25 keyword search.
+# Vector backends that index the ``content`` field for BM25 keyword search
+# unless their configuration turns it off.
 _KEYWORD_SEARCH_MODES = ("elasticsearch",)
 # Vector backends whose collections support keyword search only when their
 # metadata declares a full-text ``content`` index (openGauss native BM25).
@@ -160,7 +166,8 @@ class SearchService:
         """Validate keyword-search support at the top-level request boundary.
 
         Keyword search needs a backend with a full-text ``content`` index: the
-        Elasticsearch backend always provides one, and openGauss does when its
+        Elasticsearch backend provides one unless ``index_content`` is off or the
+        account's records predate it, and openGauss does when its
         collection metadata declares it. An Account with its own VectorDB is
         checked against that backend, not the cluster default.
         """
@@ -169,6 +176,16 @@ class SearchService:
         backend = await vector_store.get_account_backend(ctx.account_id) if vector_store else None
         mode = getattr(backend, "_mode", None)
         if mode in _KEYWORD_SEARCH_MODES:
+            if not await backend.fulltext_available():
+                raise InvalidArgumentError(
+                    "Keyword search is disabled: storage.vectordb.elasticsearch.index_content "
+                    "is false."
+                )
+            if not await backend.keyword_content_ready():
+                raise FailedPreconditionError(
+                    "Keyword search has no indexed content for this account. Records written "
+                    "before content indexing was enabled must be reindexed (vectors_only)."
+                )
             return
         if mode not in _FULLTEXT_PROBE_MODES or not await viking_fs._collection_has_fulltext(
             vector_store,
@@ -180,6 +197,50 @@ class SearchService:
                 "Keyword search is not supported by the configured vector backend, or full-text "
                 "indexing is not enabled for the content field."
             )
+
+    async def resolve_search_type(
+        self,
+        search_type: Optional[RequestedSearchType],
+        ctx: RequestContext,
+        *,
+        query: str,
+        image_url: str | list[str] | None = None,
+        score_threshold: Optional[float] = None,
+        args: Optional[Dict[str, Any]] = None,
+        search_as_item: bool = False,
+    ) -> SearchType:
+        """Pick the search type for a request that names none, or asks for "auto".
+
+        Hybrid is the default wherever it can run; anything else stays semantic.
+        A score threshold also keeps an unnamed request semantic: it was written for
+        similarity scores, and fused scores are ranks. "auto" accepts that change.
+        """
+        if search_type is not None and search_type != "auto":
+            return search_type
+        if (
+            not query.strip()
+            or image_url
+            or (score_threshold is not None and search_type != "auto")
+            or args
+            or search_as_item
+            or not self._viking_fs
+        ):
+            return "semantic"
+        try:
+            vector_store = self._viking_fs._get_vector_store()
+            if not vector_store or self._viking_fs._get_embedder(ctx) is None:
+                return "semantic"
+            backend = await vector_store.get_account_backend(ctx.account_id)
+            if (
+                getattr(backend, "_mode", None) in _KEYWORD_SEARCH_MODES
+                and await backend.fulltext_available()
+                and await backend.keyword_content_ready()
+            ):
+                return "hybrid"
+        except Exception as exc:
+            # Choosing a default must not fail a request semantic search can serve.
+            logger.warning("Hybrid search check failed (%s); using semantic", type(exc).__name__)
+        return "semantic"
 
     async def _resolve_image_url(
         self,
@@ -231,8 +292,12 @@ class SearchService:
         search_as_item: bool,
         events_time_decay_protection: Optional[str],
     ) -> Optional[Dict[str, Any]]:
-        if search_type == "keywords" and image_url:
-            raise InvalidArgumentError("image_url is not supported when search_type='keywords'")
+        if search_type in KEYWORD_SEARCH_TYPES and image_url:
+            raise InvalidArgumentError(
+                f"image_url is not supported when search_type='{search_type}'"
+            )
+        if search_type == "hybrid" and search_as_item:
+            raise InvalidArgumentError("search_as_item is not supported when search_type='hybrid'")
         try:
             normalized_args = validate_search_args(
                 args, search_type=search_type, limit=limit, search_as_item=search_as_item
@@ -478,12 +543,24 @@ class SearchService:
         level: Optional[List[int]] = None,
         image_url: str | list[str] | None = None,
         events_time_decay_protection: Optional[str] = None,
-        search_type: SearchType = "semantic",
+        search_type: Optional[RequestedSearchType] = None,
         context_types: Optional[List[ContextType]] = None,
         args: Optional[Dict[str, Any]] = None,
         search_as_item: bool = False,
     ) -> Any:
-        """Search with session context."""
+        """Search with session context.
+
+        Without a ``search_type``, ``resolve_search_type`` picks one.
+        """
+        search_type = await self.resolve_search_type(
+            search_type,
+            ctx,
+            query=query,
+            image_url=image_url,
+            score_threshold=score_threshold,
+            args=args,
+            search_as_item=search_as_item,
+        )
         args = self._validate_options(
             query=query,
             search_type=search_type,
@@ -503,7 +580,7 @@ class SearchService:
         request_now = (
             datetime.now(timezone.utc) if events_time_decay_protection is not None else None
         )
-        if search_type == "keywords" and not search_as_item:
+        if search_type in KEYWORD_SEARCH_TYPES and not search_as_item:
             await self.ensure_keywords_search_supported(ctx)
         fs = self._ensure_initialized()
         from openviking.retrieve.hierarchical_retriever import HierarchicalRetriever
@@ -612,6 +689,8 @@ class SearchService:
 
         storage = fs._get_vector_store()
         embedder = fs._get_embedder(real_ctx)
+        if search_type == "hybrid" and embedder is None:
+            raise FailedPreconditionError("Hybrid search requires an embedder")
         retriever = HierarchicalRetriever(storage=storage, rerank_config=fs.rerank_config)
 
         def _embed_key(tq: TypedQuery):
@@ -619,7 +698,7 @@ class SearchService:
             return raw if isinstance(raw, str) else repr(raw)
 
         embeddings: Dict[Any, Any] = {}
-        if search_type == "semantic" and embedder:
+        if search_type in VECTOR_SEARCH_TYPES and embedder:
             unique_inputs = {
                 _embed_key(tq): (getattr(tq, "embedding_input", None) or tq.query)
                 for tq in typed_queries
@@ -734,7 +813,7 @@ class SearchService:
             raise RuntimeError("Vector store not initialized. Call OpenViking.initialize() first.")
 
         query_vector, sparse_query_vector = None, None
-        if search_type == "semantic":
+        if search_type in VECTOR_SEARCH_TYPES:
             embedder = fs._get_embedder(real_ctx)
             if not embedder:
                 raise RuntimeError("Embedder not configured.")
@@ -787,7 +866,7 @@ class SearchService:
         filter_only = is_filter_only_query(query, resolved_image)
 
         find_emb = skill_emb = EmbedResult()
-        if search_type == "semantic" and not filter_only:
+        if search_type in VECTOR_SEARCH_TYPES and not filter_only:
             embedder = fs._get_embedder(ctx)
             if not embedder:
                 raise RuntimeError("Embedder not configured.")
@@ -875,7 +954,7 @@ class SearchService:
         if not storage:
             raise RuntimeError("Vector store not initialized. Call OpenViking.initialize() first.")
         query_vector, sparse_vector = None, None
-        if search_type == "semantic":
+        if search_type in VECTOR_SEARCH_TYPES:
             embedder = fs._get_embedder(ctx)
             if not embedder:
                 raise RuntimeError("Embedder not configured.")
@@ -913,7 +992,7 @@ class SearchService:
         filter: Optional[Dict] = None,
         search_type: SearchType = "semantic",
     ) -> Any:
-        """Vector-only skill package search (or keywords) without calling the embedder."""
+        """Skill package search without calling the embedder."""
         from openviking.retrieve.skill_package_retriever import SkillPackageRetriever
 
         retriever = SkillPackageRetriever(storage=storage)

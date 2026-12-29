@@ -87,7 +87,10 @@ export const CORE_COMMANDS: readonly CommandConsoleCommandEntry[] = [
         token: '--mode <list|context>',
         description: 'Ranked hits or assembled context',
       },
-      { token: '--search-type <type>', description: 'semantic or keywords' },
+      {
+        token: '--search-type <type>',
+        description: 'semantic, keywords, or hybrid',
+      },
       { token: '--session-id <id>', description: 'Session for context search' },
       LIMIT_OPTION,
     ],

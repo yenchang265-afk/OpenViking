@@ -25,7 +25,8 @@ export const COMMAND_COPY_ZH: Readonly<Record<string, string>> = {
   'Only include these levels': '仅包含指定的内容层级',
   'Run context-aware retrieval': '结合会话上下文检索',
   'Ranked hits or assembled context': '返回排序结果或组装后的上下文',
-  'semantic or keywords': 'semantic 为语义检索，keywords 为关键词检索',
+  'semantic, keywords, or hybrid':
+    'semantic 为语义检索，keywords 为关键词检索，hybrid 为混合检索',
   'Session for context search': '用于上下文检索的会话 ID',
   'Run content pattern search': '按内容模式检索',
   'Search pattern': '检索模式',

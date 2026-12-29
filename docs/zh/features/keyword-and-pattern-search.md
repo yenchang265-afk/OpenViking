@@ -8,7 +8,7 @@ description: 使用 OpenViking 的 BM25 全文關鍵詞檢索、Rust 正則 grep
 
 | 工具 | 匹配方式 | 適用場景 | 依賴條件 |
 | --- | --- | --- | --- |
-| **`search --search-type keywords`** | BM25 全文相關性打分 | 術語、錯誤碼、識別符號、長文件詞面相關性排序 | 遠端 VikingDB 後端 |
+| **`search --search-type keywords`** | BM25 全文相關性打分 | 術語、錯誤碼、識別符號、長文件詞面相關性排序 | 遠端 VikingDB 或 Elasticsearch 後端 |
 | **`grep`** | Rust `regex` 逐行正則匹配 | 精確程式碼符號、配置項、帶上下文行的全文查詢 | 所有部署模式（有全文索引時自動加速，支援 `strict` 直掃） |
 | **`glob`** | Shell 路徑通配（`*`、`**`、`?`、`[]`） | 按檔名或目錄層級定位檔案與目錄 | 所有部署模式 |
 
@@ -32,8 +32,26 @@ ov search "SessionCompressorV3" --search-type keywords \
 
 使用邊界：
 - 須提供非空 `query`，不接受 `--image`（多模態圖片僅用於語義檢索）。
-- `--args` 支援 `bm25_k1`（詞頻飽和度，`> 0`）、`bm25_b`（文件長度歸一化，`[0, 1]`）與 `post_process_input_limit`（`limit`–`2000000`）；傳入未知鍵會直接報錯。
+- `--args` 支援 `bm25_k1`（詞頻飽和度，`> 0`）、`bm25_b`（文件長度歸一化，`[0, 1]`）與 `post_process_input_limit`（`limit`–`2000000`）；傳入未知鍵會直接報錯。Elasticsearch 的 BM25 引數[按索引配置](../operate/storage/vector-backends.md#elasticsearch)，因此會在此拒絕 `bm25_k1` / `bm25_b`，並忽略 `post_process_input_limit`。
+- 在 Elasticsearch 上，支援全文索引之前寫入的記錄須先[重建索引](../operate/storage/vector-backends.md#elasticsearch)。
 - 適合與[語義檢索與多維過濾](retrieval.md)搭配：先用 `keywords` 查專有名詞/錯誤碼，再用 `semantic` 查概念與設計方案。
+
+## 混合檢索
+
+混合檢索並行語義檢索與關鍵詞檢索，適合同時包含概念與精確術語的查詢。在 Elasticsearch 上，帳戶已有索引內容時，`search`（不含 `find`）預設使用混合檢索。如需停用，請傳入 `--search-type semantic`。
+
+未指定檢索類型但設定了 `--threshold` 或 `--image` 的請求仍使用語義檢索；配額桶設定了 `min_score` 時，上下文組裝亦同。若要在混合檢索中使用門檻，請明確指定：
+
+```bash
+ov search "會話為何出現 ERR_PATH_LOCK_TIMEOUT" --search-type hybrid --threshold 0.4 \
+  --uri viking://resources/docs
+```
+
+- 兩份結果以倒數排名融合（RRF）合併，兩種檢索都命中的文件會排在只被其中一種命中的文件之前。
+- 分數介於 0 到 1，代表**排名而非相似度**：`1.0` 表示在兩種檢索中都排第一，只被一種命中的文件最高為 `0.5`。請勿沿用為語義檢索調整的 `--threshold`。啟用重排時，結果改用重排模型的分數。
+- 後端與查詢要求與關鍵詞檢索相同，另需 embedding 模型，且不接受 `--args`。`events_time_decay_protection` 只影響語義檢索部分。
+
+記憶外掛（Claude Code、Codex、OpenClaw 等）的自動召回在 Elasticsearch 上同樣使用混合檢索，在其他後端使用語義檢索。使用混合檢索時，外掛的 `scoreThreshold` 按排名過濾：預設 `0.35` 約保留任一檢索的前 25 筆，高於 `0.5` 則只保留兩種檢索都命中的結果。
 
 ## 正則內容搜尋（`grep`）
 

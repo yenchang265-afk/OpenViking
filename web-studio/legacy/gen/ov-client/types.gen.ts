@@ -1763,7 +1763,7 @@ export type SearchRequest = {
     /**
      * Search Type
      */
-    search_type?: 'semantic' | 'keywords';
+    search_type?: 'semantic' | 'keywords' | 'hybrid' | 'auto' | null;
     /**
      * Image Url
      */

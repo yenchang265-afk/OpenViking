@@ -44,9 +44,6 @@ fn compact_request_body(body: &mut Value) {
         if key == "processing_mode" {
             return value != "semantic_and_vectors";
         }
-        if key == "search_type" {
-            return value != "semantic";
-        }
         true
     });
 }
@@ -1003,7 +1000,7 @@ impl HttpClient {
         query: String,
         uri: String,
         image: Option<String>,
-        search_type: String,
+        search_type: Option<String>,
         mode: String,
         session_id: Option<String>,
         node_limit: i32,
@@ -3317,7 +3314,7 @@ mod tests {
                 "OAuth token".to_string(),
                 String::new(),
                 None,
-                "semantic".to_string(),
+                None,
                 "list".to_string(),
                 None,
                 10,
@@ -3347,6 +3344,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn search_request_sends_an_explicit_semantic_type() {
+        let (base_url, request_rx) = spawn_request_capture_server().await;
+        let client = HttpClient::new(base_url, None, None, None, None, 5.0, false, None);
+        client
+            .search(
+                "OAuth token".to_string(),
+                String::new(),
+                None,
+                Some("semantic".to_string()),
+                "list".to_string(),
+                None,
+                10,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await
+            .expect("list search should succeed");
+
+        let request = request_rx.await.expect("request should be captured");
+        assert!(request.starts_with("POST /api/v1/search/search "));
+        let (_, body) = request.split_once("\r\n\r\n").expect("request body");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(body).unwrap(),
+            json!({"query": "OAuth token", "target_uri": "", "limit": 10, "search_type": "semantic"})
+        );
+    }
+
+    #[tokio::test]
     async fn search_context_request_preserves_keywords_and_session_options() {
         let (base_url, request_rx) = spawn_request_capture_server().await;
         let client = HttpClient::new(base_url, None, None, None, None, 5.0, false, None);
@@ -3355,7 +3390,7 @@ mod tests {
                 "OAuth token".to_string(),
                 String::new(),
                 None,
-                "keywords".to_string(),
+                Some("keywords".to_string()),
                 "context".to_string(),
                 Some("session-1".to_string()),
                 3,

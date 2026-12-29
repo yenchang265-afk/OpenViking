@@ -21,6 +21,7 @@ from openviking.storage.vectordb_adapters.elasticsearch.query import (
     similarity_from_score,
     sort_score,
     sparse_dot,
+    split_bulk_operations,
     text_search_fields,
     validate_vector,
 )
@@ -331,3 +332,20 @@ def test_bulk_errors_reports_failed_items_only():
         ("c", 400, {"type": "mapper_parsing"}),
     ]
     assert bulk_errors({"errors": False, "items": []}) == []
+
+
+def test_split_bulk_operations_bounds_size_and_keeps_pairs_together():
+    def pair(record_id, size):
+        return [{"update": {"_id": record_id}}, {"doc": {"content": "x" * size}}]
+
+    small, big = pair("a", 10) + pair("b", 10), pair("c", 5000)
+    batches = list(split_bulk_operations(small + big + pair("d", 10), 500, 1000))
+
+    assert batches == [small, big, pair("d", 10)]
+
+
+def test_split_bulk_operations_bounds_document_count_and_handles_deletes():
+    deletes = [{"delete": {"_id": str(i)}} for i in range(5)]
+
+    assert [len(b) for b in split_bulk_operations(deletes, 2, 10_000)] == [2, 2, 1]
+    assert list(split_bulk_operations([], 2, 10_000)) == []

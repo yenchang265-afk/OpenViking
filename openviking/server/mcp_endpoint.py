@@ -57,7 +57,7 @@ from openviking.core.namespace import classify_uri
 from openviking.core.namespace_policy import NamespaceProcessingMode, namespace_policy_for_uri
 from openviking.core.path_variables import resolve_path_variables
 from openviking.core.retrieval_targets import default_target_directories
-from openviking.core.retrieval_types import SearchType
+from openviking.core.retrieval_types import KEYWORD_SEARCH_TYPES, SearchType
 from openviking.core.search_args import validate_search_args
 from openviking.core.uri_validation import (
     validate_content_target_uri,
@@ -721,7 +721,7 @@ _MCP_CONTEXT_ONLY_ALIASES = {
 @mcp.tool(annotations=_DESTRUCTIVE_TOOL_ANNOTATIONS)
 async def search(
     query: str,
-    search_type: SearchType = "semantic",
+    search_type: Optional[SearchType] = None,
     target_uri: Annotated[
         str,
         Field(description="Only in mode='list'. Limit hits to this URI."),
@@ -817,6 +817,10 @@ async def search(
     - mode="list" (default) returns ranked results. Omit detail and detail_by_category.
     - mode="context" returns assembled context. Omit read_content and target_uri.
 
+    search_type: "semantic" matches meaning, "keywords" matches exact terms, "hybrid"
+    combines both. Omit it to use hybrid when available and semantic otherwise. Hybrid
+    scores are ranks, so setting min_score without a search_type selects semantic.
+
     For Live Context, use mode="list", tags=["node_type=live_context"], and level=[2].
     Call read(uri=...) to execute the node. read_content does not execute it.
     """
@@ -829,12 +833,15 @@ async def search(
                 read_content=read_content,
                 events_time_decay_protection=events_time_decay_protection,
             )
-        if search_type == "keywords" and not query.strip():
-            raise ValueError("query must not be empty when search_type='keywords'")
+        if search_type in KEYWORD_SEARCH_TYPES and not query.strip():
+            raise ValueError(f"query must not be empty when search_type='{search_type}'")
         if args is not None and mode != "list":
             raise ValueError("args are only supported in mode='list'")
         args = validate_search_args(
-            args, search_type=search_type, limit=limit, search_as_item=search_as_item
+            args,
+            search_type=search_type or "semantic",
+            limit=limit,
+            search_as_item=search_as_item,
         )
     except ValueError as exc:
         raise InvalidArgumentError(str(exc)) from exc
@@ -941,7 +948,17 @@ async def search(
     if not search_as_item and session_id and service.search.is_intent_enabled():
         session = service.sessions.session(ctx, session_id)
         await session.load()
-    if not search_as_item and min_score is None:
+    search_type = await service.search.resolve_search_type(
+        search_type,
+        ctx,
+        query=query,
+        score_threshold=min_score,
+        args=args,
+        search_as_item=search_as_item,
+    )
+    # Hybrid scores rank results rather than measure similarity, so the default
+    # similarity floor would only cut the tail of the requested limit.
+    if not search_as_item and min_score is None and search_type != "hybrid":
         min_score = 0.35
     result = await service.search.search(
         query=query,

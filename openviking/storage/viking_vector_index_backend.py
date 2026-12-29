@@ -793,6 +793,14 @@ class _SingleAccountBackend:
         return await self._async_adapter.run(probe) if callable(probe) else None
 
     @_backend_operation
+    async def keyword_content_ready(self) -> bool:
+        """Whether this account's records have indexed content for keyword search."""
+        probe = getattr(self._adapter, "keyword_content_ready", None)
+        if not callable(probe):
+            return True
+        return await self._async_adapter.run(probe, self._bound_account_id)
+
+    @_backend_operation
     async def get_collection_meta(
         self, *, raise_on_error: bool = False
     ) -> Optional[Dict[str, Any]]:

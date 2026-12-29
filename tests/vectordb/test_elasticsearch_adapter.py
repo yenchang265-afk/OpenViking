@@ -10,6 +10,7 @@ import pytest
 
 from openviking.storage.collection_schemas import CollectionSchemas
 from openviking.storage.expr import Eq, Or
+from openviking.storage.vectordb_adapters import elasticsearch_adapter
 from openviking.storage.vectordb_adapters.elasticsearch.collection import (
     DISTANCE_KEY,
     INDEXES_KEY,
@@ -44,6 +45,10 @@ class _FakeIndices:
             raise _ApiError(400, "resource_already_exists_exception")
         self._client.calls.append(("create", {"settings": settings, "mappings": mappings}))
         self._client.mappings[index] = mappings
+        self._client.settings[index] = settings
+
+    def get_settings(self, index):
+        return {index: {"settings": {"index": self._client.settings[index]}}}
 
     def get_mapping(self, index):
         return {index: {"mappings": self._client.mappings[index]}}
@@ -70,6 +75,7 @@ class _FakeClient:
 
     def __init__(self):
         self.mappings: Dict[str, Dict[str, Any]] = {}
+        self.settings: Dict[str, Dict[str, Any]] = {}
         self.calls: List[tuple] = []
         self.responses: Dict[str, List[Any]] = {}
         self.indices = _FakeIndices(self)
@@ -86,8 +92,8 @@ class _FakeClient:
         self.calls.append(("bulk", {"operations": operations, "refresh": refresh}))
         return self._respond("bulk", {"errors": False, "items": []})
 
-    def mget(self, index, ids, source_excludes):
-        self.calls.append(("mget", {"ids": ids, "source_excludes": source_excludes}))
+    def mget(self, index, ids, **source):
+        self.calls.append(("mget", {"ids": ids, **source}))
         return self._respond(
             "mget", {"docs": [{"_id": i, "found": True, "_source": {"id": i}} for i in ids]}
         )
@@ -748,6 +754,110 @@ def test_keyword_search_restricts_fields_and_accepts_bm25_mode():
     assert not client.calls
     with pytest.raises(NotImplementedError, match="mode"):
         adapter.search_by_keywords(query="apple", mode="phrase")
+
+
+def test_content_is_stored_unless_disabled():
+    assert _adapter(_FakeClient()).USE_CONTENT_FIELD is True
+    assert _adapter(_FakeClient()).fulltext_available() is True
+    disabled = _adapter(_FakeClient(), index_content=False)
+    assert disabled.USE_CONTENT_FIELD is False
+    assert disabled.fulltext_available() is False
+
+
+def test_text_settings_are_applied_at_creation():
+    client = _FakeClient()
+    _created(client, content_analyzer="cjk", bm25_k1=1.6, bm25_b=0.4)
+
+    created = client.last("create")
+    assert created["mappings"]["properties"]["content"] == {"type": "text", "analyzer": "cjk"}
+    assert created["settings"]["similarity"] == {"default": {"type": "BM25", "k1": 1.6, "b": 0.4}}
+
+
+def test_changing_the_analyzer_of_an_existing_index_is_rejected():
+    client = _FakeClient()
+    _created(client)
+
+    with pytest.raises(ValueError, match="content_analyzer"):
+        _adapter(client, content_analyzer="cjk").collection_exists()
+    assert _adapter(client, content_analyzer="standard").collection_exists()
+
+
+def test_unset_text_settings_follow_the_existing_index(monkeypatch):
+    client = _FakeClient()
+    _created(client, content_analyzer="cjk", bm25_k1=1.6)
+    warnings = []
+    monkeypatch.setattr(elasticsearch_adapter.logger, "warning", lambda *a: warnings.append(a))
+
+    assert _adapter(client).collection_exists()
+    assert not warnings
+
+
+def test_bm25_parameters_that_differ_from_the_index_warn(monkeypatch):
+    client = _FakeClient()
+    _created(client)
+    # An index without an explicit similarity scores with the Elasticsearch defaults.
+    assert "similarity" not in client.settings[INDEX]
+    warnings = []
+    monkeypatch.setattr(elasticsearch_adapter.logger, "warning", lambda *a: warnings.append(a))
+
+    assert _adapter(client, bm25_k1=1.2).collection_exists()
+    assert not warnings
+    assert _adapter(client, bm25_k1=1.6).collection_exists()
+    assert len(warnings) == 1
+
+
+def test_get_projects_output_fields():
+    client = _FakeClient()
+    adapter = _created(client)
+
+    adapter.get(["a"], output_fields=["uri", "level"])
+
+    call = client.last("mget")
+    assert call["source_includes"] == ["uri", "level"]
+    assert call["source_excludes"] == [INTERNAL_FIELD]
+
+
+def test_update_existence_check_does_not_load_documents():
+    client = _FakeClient()
+    adapter = _created(client)
+
+    adapter.update_data([{"id": "a", "level": 2}])
+
+    assert client.last("mget") == {"ids": ["a"], "source": False}
+
+
+_HIT = {"hits": {"hits": [{"_id": "a"}]}}
+_NO_HIT = {"hits": {"hits": []}}
+
+
+def test_keyword_content_ready_probes_the_account_and_caches_success():
+    client = _FakeClient()
+    adapter = _created(client)
+    client.queue("search", _HIT)
+
+    assert adapter.keyword_content_ready("acc") is True
+    assert client.last("search")["query"]["bool"]["filter"] == [
+        {"terms": {"account_id": ["acc"]}},
+        {"exists": {"field": "content"}},
+    ]
+    client.calls.clear()
+    assert adapter.keyword_content_ready("acc") is True
+    assert not client.calls
+
+
+def test_keyword_content_not_ready_when_only_legacy_records_exist():
+    client = _FakeClient()
+    adapter = _created(client)
+    client.queue("search", _NO_HIT, _HIT, _NO_HIT, _NO_HIT, _HIT)
+
+    assert adapter.keyword_content_ready("legacy") is False
+    assert adapter.keyword_content_ready("empty") is True
+    # A failed probe is not cached: reindexing makes the account ready.
+    assert adapter.keyword_content_ready("legacy") is True
+
+
+def test_keyword_content_ready_without_a_collection():
+    assert _adapter(_FakeClient()).keyword_content_ready("acc") is True
 
 
 def test_strict_metadata_read_is_served_locally():

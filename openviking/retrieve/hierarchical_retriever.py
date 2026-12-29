@@ -4,6 +4,7 @@
 Global vector retrieval with optional reranking of the recalled candidates.
 """
 
+import asyncio
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -11,9 +12,14 @@ from typing import Any, Dict, List, Optional
 from openviking.core.context import ContextLevel
 from openviking.core.index_metadata import file_size_from_metadata
 from openviking.core.retrieval_targets import default_target_directories
-from openviking.core.retrieval_types import SearchType
+from openviking.core.retrieval_types import (
+    KEYWORD_SEARCH_TYPES,
+    VECTOR_SEARCH_TYPES,
+    SearchType,
+)
 from openviking.models.rerank import RerankClient
 from openviking.observability.log_safety import safe_uri_for_log, short_hash
+from openviking.retrieve.rank_fusion import HYBRID_RECALL_LIMIT, fuse_rankings
 from openviking.retrieve.rerank_scoring import RerankScores, finite_score, rerank_scores
 from openviking.retrieve.retrieval_stats import get_stats_collector
 from openviking.server.identity import RequestContext
@@ -115,6 +121,8 @@ class HierarchicalRetriever:
             scope_dsl: Additional scope constraints passed from public find/search filter
             level: Optional result level filter (0=L0, 1=L1, 2=L2)
             has_explicit_target: Whether target_uri was supplied before default expansion
+            search_type: "semantic" (vector), "keywords" (BM25), or "hybrid", which runs
+                both and fuses them by rank. Event decay only affects the vector side.
             keywords_args: Advanced keyword-search options forwarded to the engine
         """
         t0 = time.monotonic()
@@ -172,46 +180,46 @@ class HierarchicalRetriever:
             context_type = ContextType.RESOURCE.value
 
         search_limit = limit * self.RERANK_CANDIDATE_MULTIPLIER if use_rerank else limit
-        with telemetry.measure("search.vector_retrieval"):
-            if search_type == "keywords":
-                vector_results = await vector_proxy.search_by_keywords_in_tenant(
-                    query=query.query,
-                    context_type=context_type,
-                    target_directories=target_dirs,
-                    extra_filter=scope_dsl,
-                    level=level,
-                    limit=search_limit,
-                    keywords_args=keywords_args,
-                )
-            else:
-                vector_results = await vector_proxy.search_in_tenant(
+        recall_limit = (
+            max(search_limit, HYBRID_RECALL_LIMIT) if search_type == "hybrid" else search_limit
+        )
+        scope_kwargs: Dict[str, Any] = {
+            "context_type": context_type,
+            "target_directories": target_dirs,
+            "extra_filter": scope_dsl,
+            "level": level,
+            "limit": recall_limit,
+        }
+        searches = []
+        if search_type in VECTOR_SEARCH_TYPES:
+            searches.append(
+                vector_proxy.search_in_tenant(
                     query_vector=query_vector,
                     sparse_query_vector=sparse_query_vector,
-                    context_type=context_type,
-                    target_directories=target_dirs,
-                    extra_filter=scope_dsl,
-                    level=level,
-                    limit=search_limit,
+                    **scope_kwargs,
                     **decay_kwargs,
                 )
-        telemetry.count("vector.searches", 1)
+            )
+        if search_type in KEYWORD_SEARCH_TYPES:
+            searches.append(
+                vector_proxy.search_by_keywords_in_tenant(
+                    query=query.query, keywords_args=keywords_args, **scope_kwargs
+                )
+            )
+        with telemetry.measure("search.vector_retrieval"):
+            result_sets = await asyncio.gather(*searches)
+        vector_results = [result for results in result_sets for result in results]
+        telemetry.count("vector.searches", len(searches))
         telemetry.count("vector.scored", len(vector_results))
         telemetry.count("vector.scanned", len(vector_results))
 
         # Recall scores already include event decay from the vector engine.
         # Keep the highest-scored hit for each URI before model reranking.
-        collected_by_uri: Dict[str, Dict[str, Any]] = {}
-        for result in vector_results:
-            uri = result.get("uri", "")
-            if not uri:
-                continue
-            score = self._finite_score(result.get("_score", 0.0))
-            previous = collected_by_uri.get(uri)
-            if previous is None or score > previous["_score"]:
-                collected_by_uri[uri] = {**result, "_score": score}
-
-        candidates = sorted(
-            collected_by_uri.values(), key=lambda candidate: candidate["_score"], reverse=True
+        ranked_sets = [self._rank_by_uri(results) for results in result_sets]
+        candidates = (
+            self._fuse_candidates(ranked_sets)[:search_limit]
+            if search_type == "hybrid"
+            else ranked_sets[0]
         )
         scores = [candidate["_score"] for candidate in candidates]
         reranked = [False] * len(candidates)
@@ -251,6 +259,36 @@ class HierarchicalRetriever:
             matched_contexts=final,
             searched_directories=root_uris,
         )
+
+    def _rank_by_uri(self, results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Best-scored hit of each URI, best first."""
+        best: Dict[str, Dict[str, Any]] = {}
+        for result in results:
+            uri = result.get("uri", "")
+            if not uri:
+                continue
+            score = self._finite_score(result.get("_score", 0.0))
+            previous = best.get(uri)
+            if previous is None or score > previous["_score"]:
+                best[uri] = {**result, "_score": score}
+        return sorted(best.values(), key=lambda candidate: candidate["_score"], reverse=True)
+
+    @staticmethod
+    def _fuse_candidates(ranked_sets: List[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+        """Merge ranked result sets by rank, keeping each URI's best-ranked hit.
+
+        Ranks hide how weak a hit was, so hits that would fail the default score
+        threshold of a single search are dropped before fusing.
+        """
+        ranked_sets = [[c for c in ranked if c["_score"] > 0] for ranked in ranked_sets]
+        best: Dict[str, tuple[int, Dict[str, Any]]] = {}
+        for ranked in ranked_sets:
+            for rank, candidate in enumerate(ranked):
+                previous = best.get(candidate["uri"])
+                if previous is None or rank < previous[0]:
+                    best[candidate["uri"]] = (rank, candidate)
+        scores = fuse_rankings([[c["uri"] for c in ranked] for ranked in ranked_sets])
+        return [{**best[uri][1], "_score": score} for uri, score in scores.items()]
 
     def _resolve_threshold(self, threshold: Optional[float], reranked: bool = False) -> float:
         """An explicit threshold applies to any score; the rerank one only to model scores."""

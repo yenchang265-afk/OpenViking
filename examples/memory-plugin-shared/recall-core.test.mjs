@@ -82,6 +82,32 @@ test("context search reports an unknown parameter without retrying", async () =>
   assert.deepEqual(events, [{ event: "recall_context_request_rejected", data: { status: 400, message } }]);
 });
 
+test("recall asks for hybrid where available and drops the field for older servers", async () => {
+  const reply = { ok: true, result: { rendered: "<memory>body</memory>", entries: [], stats: {} } };
+  const rejected = (message) => ({ ok: false, status: 400, error: { message } });
+  const run = async (replies) => {
+    const bodies = [];
+    const result = await buildRecallBlockDetailed(async (path, init) => {
+      bodies.push(JSON.parse(init.body));
+      return replies[bodies.length - 1];
+    }, resolveKnobs().settings, "deploy failure");
+    return { bodies, result };
+  };
+
+  const current = await run([reply]);
+  assert.deepEqual(current.bodies.map((body) => body.search_type), ["auto"]);
+
+  const old = await run([rejected("Invalid request parameters: search_type: Input should be 'semantic' or 'keywords'"), reply]);
+  assert.deepEqual(old.bodies.map((body) => body.search_type), ["auto", undefined]);
+  const { search_type, ...withoutType } = old.bodies[0];
+  assert.deepEqual(old.bodies[1], withoutType);
+  assert.equal(old.result.stage, "server_assembled");
+
+  const broken = await run([rejected("search_type: bad"), rejected("quotas: bad")]);
+  assert.equal(broken.bodies.length, 2);
+  assert.equal(broken.result.stage, "request_rejected");
+});
+
 test("context requests omit defaults owned by the server", () => {
   const body = buildContextSearchBody({
     recallLimit: 10,

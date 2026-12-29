@@ -112,6 +112,8 @@ export function buildContextSearchBody(cfg = {}, options = {}) {
     query: "",
     mode: "context",
     purpose: "coding",
+    // Hybrid search where the server's backend has it, semantic elsewhere.
+    search_type: "auto",
     score_threshold: Number.isFinite(Number(cfg.scoreThreshold)) ? Number(cfg.scoreThreshold) : 0.35,
   };
   const limitConfigured = cfg.recallLimitConfigured === true;
@@ -505,10 +507,17 @@ export async function fetchAssembledContext(fetchJSON, cfg, query, options = {})
 
   const body = buildContextSearchBody(cfg, options);
   body.query = query;
-  const res = await fetchJSON("/api/v1/search/search", {
+  const send = (payload) => fetchJSON("/api/v1/search/search", {
     method: "POST",
-    body: JSON.stringify(body),
-  }, { actorPeerId, timeoutMs: contextRequestTimeoutMs(cfg, body) });
+    body: JSON.stringify(payload),
+  }, { actorPeerId, timeoutMs: contextRequestTimeoutMs(cfg, payload) });
+  let res = await send(body);
+  if (!res.ok && (res.status === 400 || res.status === 422)
+    && JSON.stringify(res.error ?? "").includes("search_type")) {
+    // Servers from before "auto" reject it; their default is semantic search.
+    const { search_type, ...legacyBody } = body;
+    res = await send(legacyBody);
+  }
 
   if (!res.ok) {
     const status = res.status || 0;

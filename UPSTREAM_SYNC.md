@@ -73,7 +73,12 @@ Confirm ancestry with Git; update this note after each accepted sync.
   shape and the `redis-mysql` extra are gone (the `mysql` extra covers it).
 - Keyword search `args` (`bm25_k1`, `bm25_b`, `post_process_input_limit`) are validated
   upstream-style; the Elasticsearch adapter rejects BM25 tuning (similarity is per index)
-  and ignores `advance`.
+  and ignores `advance`. The adapter stores `content` unless `elasticsearch.index_content`
+  is false.
+- Hybrid search is fork-only: `search_type` accepts `hybrid` and `auto`, fused in
+  `openviking/retrieve/rank_fusion.py`. On Elasticsearch, `search` without a `search_type`
+  resolves to hybrid (`SearchService.resolve_search_type`), and plugin recall sends `auto`
+  (`examples/agent-hook-plugin/lib/recall-core.mjs`). Upstream's default is `semantic`.
 - In-server Compile ports upstream's recovery proof (`completion_status`,
   `recovery_proof`, `verify_recovery_sources`; `OVClient.git_show_bytes` reads snapshot
   blobs) and Compile image normalization (`media.read_image(for_compile=True)`).

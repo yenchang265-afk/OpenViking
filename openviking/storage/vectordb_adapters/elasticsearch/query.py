@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -17,6 +18,9 @@ INTERNAL_FIELD = "ov_internal"
 KEYWORD_IGNORE_ABOVE = 8191
 
 DATE_FORMAT = "strict_date_optional_time||epoch_millis"
+
+# What Elasticsearch uses for text fields that do not name an analyzer.
+DEFAULT_ANALYZER = "standard"
 
 _SIMILARITY_BY_DISTANCE = {
     "cosine": "cosine",
@@ -85,11 +89,13 @@ def build_properties(
     distance: str,
     index_options: Dict[str, Any],
     sparse_features: bool = False,
+    content_analyzer: str = DEFAULT_ANALYZER,
 ) -> Dict[str, Any]:
     """Build mapping properties for an OpenViking collection schema.
 
     With ``sparse_features`` the first ``sparse_vector`` field is mapped as
     ``rank_features`` so it can be searched; otherwise it is stored only.
+    ``content_analyzer`` applies to ``text`` fields.
     """
     properties: Dict[str, Any] = {"id": {"type": "keyword"}}
     internal: Dict[str, Any] = {}
@@ -120,6 +126,8 @@ def build_properties(
             properties[name] = _keyword({"fields": {"text": {"type": "text"}}})
         elif ftype == "text":
             properties[name] = {"type": "text"}
+            if content_analyzer != DEFAULT_ANALYZER:
+                properties[name]["analyzer"] = content_analyzer
         elif ftype == "list<string>":
             properties[name] = _keyword()
         elif ftype in {"int64", "list<int64>"}:
@@ -476,6 +484,35 @@ def count_condition_matches(count: int, cond: Optional[Dict[str, Any]]) -> bool:
 def split_batches(items: List[Any], size: int) -> Iterable[List[Any]]:
     for start in range(0, len(items), size):
         yield items[start : start + size]
+
+
+def split_bulk_operations(
+    operations: List[Dict[str, Any]], max_documents: int, max_bytes: int
+) -> Iterable[List[Dict[str, Any]]]:
+    """Split bulk operations by document count and serialized size.
+
+    An action line is never separated from its document. A single document over
+    ``max_bytes`` is sent alone.
+    """
+    batch: List[Dict[str, Any]] = []
+    documents = size = index = 0
+    while index < len(operations):
+        # Every bulk action except delete is followed by a source line.
+        width = 1 if "delete" in operations[index] else 2
+        entry = operations[index : index + width]
+        index += width
+        entry_size = sum(
+            len(json.dumps(line, ensure_ascii=False, default=str).encode("utf-8", "replace")) + 1
+            for line in entry
+        )
+        if batch and (documents >= max_documents or size + entry_size > max_bytes):
+            yield batch
+            batch, documents, size = [], 0, 0
+        batch.extend(entry)
+        documents += 1
+        size += entry_size
+    if batch:
+        yield batch
 
 
 def bulk_errors(response: Dict[str, Any]) -> List[Tuple[str, int, Any]]:

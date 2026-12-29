@@ -60,7 +60,7 @@ OpenViking 在統一的雙層儲存（RAGFS + 向量/全文索引）之上執行
 ## 過濾邊界、BM25 召回與事件時間衰減
 
 - **路徑字首與多維過濾**：每條索引記錄均繫結規範 `viking://` 路徑、租戶/ACL 歸屬、上下文型別、層級（L0/L1/L2）、`k=v` 標籤與時間戳。檢索先在索引側按 `target_uri` 字首、`tags`（AND）、`context_type`、`level`、時間窗及 `actor_peer_id` 邊界收窄候選，確保“能搜到”與“能讀到”一致。
-- **語義向量 vs BM25 關鍵詞**：`search` 預設走語義向量召回；在遠端 VikingDB 上傳入 `search_type="keywords"` 切換為 BM25 全文召回，適合精確術語、符號與錯誤碼（`grep` 同樣優先複用全文索引候選，或以 `strict=true` 直掃檔案系統）。
+- **語義向量 vs BM25 關鍵詞**：`search` 在已索引內容的 Elasticsearch 上預設為混合檢索，其他情況預設走語義向量召回；在遠端 VikingDB 或 Elasticsearch 上傳入 `search_type="keywords"` 切換為 BM25 全文召回，適合精確術語、符號與錯誤碼；`search_type="hybrid"` 則並行兩者並按排名融合（`grep` 同樣優先複用全文索引候選，或以 `strict=true` 直掃檔案系統）。
 - **事件時間衰減時機**：`events_time_decay_protection` 作用於帶 `memory_type=events` 的語義命中，在**向量召回階段、模型重排之前**按已索引 `updated_at` 施加指數衰減（保護期內維持原分），並在 `list` 響應中保留召回階段的 `origin_score` 與 `time_score`。
 
 ## 重排與分數閾值
