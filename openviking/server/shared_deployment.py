@@ -63,8 +63,8 @@ def validate_shared_deployment(server, config):
         "storage.watch_store.provider must be mysql",
     )
     require(
-        config.watch_leader_provider in {"auto", "cache"},
-        "watch_leader_provider must be auto or cache in shared mode",
+        agfs.coordination.provider == "cache",
+        "storage.agfs.coordination.provider must be cache",
     )
     require(
         not agfs.tiered.enabled or agfs.tiered.backend == "mysql",
