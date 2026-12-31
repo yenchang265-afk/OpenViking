@@ -37,7 +37,7 @@ OpenViking 負責 Compile 配置、快照、回滾恢復與任務生命週期管
 | `to` | Body | string | 是 | `—` | 可寫且與 `from` 不重疊的輸出目錄 URI |
 | `skill` | Body | string | 是 | `—` | 可讀 Skill 目錄或 `SKILL.md` URI |
 | `instruction` | Body | string \| null | 否 | `null` | 補充提示指令（`null` 使用 Skill 預設行為） |
-| `args` | Body | object | 否 | `null` | Runtime 引數；`owner_user_id` 僅 GLOBAL 可用（普通使用者報 `403`）；`auto_update` / `update_schedule`（`frequency`：`"daily"`\|`"weekly"`，`Asia/Shanghai`，可選 `weekday` 1–7、`hour` 0–23、`minute` 0–59）需開啟 `compile_api.scheduler_enabled=true` 與 Redis CacheRuntime |
+| `args` | Body | object | 否 | `null` | Runtime 引數；`owner_user_id` 僅 GLOBAL 可用（普通使用者報 `403`）；`auto_update` / `update_schedule`（`frequency`：`"daily"`\|`"weekly"`\|`"hourly"`，時間和星期均按 UTC 計算，`hourly` 必填 `interval_hours` 1–23，可選 `weekday` 1–7、`hour` 0–23、`minute` 0–59）需開啟 `compile_api.scheduler_enabled=true` 與 Redis CacheRuntime |
 
 **請求示例**
 
@@ -69,7 +69,7 @@ curl -X POST http://localhost:1933/api/v1/compile/create \
 }
 ```
 
-**返回欄位**：返回 `200 OK` 及規範化後的 `result.compile_name`。排程欄位與 Runtime `args` 分開儲存；僅傳 `frequency` 時服務端分配 `00:00`–`03:59`（`Asia/Shanghai`）內的固定時段。
+**返回欄位**：返回 `200 OK` 及規範化後的 `result.compile_name`。排程欄位與 Runtime `args` 分開儲存。`daily` / `weekly` 僅傳 `frequency` 時，服務端會在 UTC `00:00`–`03:59` 內分配一個固定的觸發時間。`hourly` 通過 `interval_hours`（1–23）指定小時間隔，省略 `minute` 時服務端隨機分配一個固定分鐘（0–59）。
 **SDK**：Python `client.create_compile_task(from_uris, to, skill, compile_name=..., options=...)` · TypeScript `client.createCompileTask(input)` · Go `client.CreateCompileTask(ctx, compileName, input)`
 
 ### 觸發 Compile 執行
@@ -170,20 +170,22 @@ curl "http://localhost:1933/api/v1/compile/config?compile_name=research-summary"
     },
     "task_first_create_time": 1770000000.0,
     "last_run_time": 1770003600.0,
+    "last_task_id": "cmp_0123456789abcdef",
+    "last_task_status": "completed",
     "last_triggered_slot": null,
-    "next_triggered_slot": "2026-08-02T10:00+08:00"
+    "next_triggered_slot": "2026-08-02T10:00:00+00:00"
   }
 }
 ```
 
-**返回欄位**：`task_first_create_time` 建立後不變；`last_run_time` 記錄最近一次受理執行時間；`last_triggered_slot` / `next_triggered_slot` 僅用於定時排程（停用時 `next_triggered_slot` 為 `null`）。配置不存在返回 `404 NOT_FOUND`。
+**返回欄位**：`task_first_create_time` 建立後不變；`last_run_time` 記錄最近一次受理執行時間；`last_task_id` 和 `last_task_status` 分別記錄最近一次受理的任務 ID 和執行狀態（取值為 `queued` / `running` / `committing` / `completed` / `failed` / `cancelled`，尚未執行或存量配置未記錄時，對應欄位返回 `null`）；`last_triggered_slot` / `next_triggered_slot` 分別表示上次和下次計劃觸發時間，均以 UTC 返回（停用時 `next_triggered_slot` 為 `null`）。配置不存在返回 `404 NOT_FOUND`。
 **SDK**：僅 HTTP。
 
 ### 更新 Compile 配置
 
 `POST /api/v1/compile/config/update` · 許可權：`配置所屬使用者或已儲存執行者`
 
-替換已有配置的可變欄位，不觸發執行也不重置 `task_first_create_time` / `last_run_time`。`from`、`to`、`skill` 均未變時不重檢目錄許可權。
+替換已有配置的可變欄位，不觸發執行，也不重置 `task_first_create_time`、`last_run_time`、`last_task_id` 和 `last_task_status`。`from`、`to`、`skill` 均未變時不重檢目錄許可權。
 
 **增量基線**
 
@@ -202,7 +204,7 @@ curl "http://localhost:1933/api/v1/compile/config?compile_name=research-summary"
 | `to` | Body | string \| null | 否 | 原 `to` | 新輸出目錄（省略或 `null` 保留原值） |
 | `instruction` | Body | string \| null | 否 | `null` | 替換已儲存指令 |
 | `args` | Body | object \| null | 否 | `null` | Runtime 引數（勿放 `auto_update`/`update_schedule`；子樹未變時保留已加密私有欄位） |
-| `update_schedule` | Body | object \| null | 否 | 原計劃 | 頂層定時計劃（`frequency`，可選 `weekday`、`hour`、`minute`） |
+| `update_schedule` | Body | object \| null | 重新開啟自動更新時必填 | 原計劃 | 頂層定時計劃，按 UTC 計算（`frequency`，`hourly` 必填 `interval_hours`，可選 `weekday`、`hour`、`minute`） |
 | `expected_revision` | Body | string \| null | 否 | `null` | 傳入配置的 `revision` 用於併發衝突校驗；若執行輸入或排程配置已變更則返回 `409` 且不修改原配置（省略則跳過校驗） |
 | `updated_by` | Body | string \| null | 否 | 呼叫方 `user_id` | 變更操作人 ID（≤ 255 Unicode 字元） |
 
@@ -240,6 +242,8 @@ curl -X POST http://localhost:1933/api/v1/compile/config/update \
     },
     "task_first_create_time": 1770000000.0,
     "last_run_time": 1770003600.0,
+    "last_task_id": "cmp_0123456789abcdef",
+    "last_task_status": "completed",
     "last_triggered_slot": null,
     "next_triggered_slot": null
   }
@@ -293,8 +297,10 @@ curl "http://localhost:1933/api/v1/compile/configs?scope=user&limit=20" \
         },
         "task_first_create_time": 1770000000.0,
         "last_run_time": 1770003600.0,
+        "last_task_id": "cmp_0123456789abcdef",
+        "last_task_status": "completed",
         "last_triggered_slot": null,
-        "next_triggered_slot": "2026-08-02T10:00+08:00",
+        "next_triggered_slot": "2026-08-02T10:00:00+00:00",
         "owner_user_id": "alice",
         "executor_user_id": "alice",
         "updated_by": "alice"
@@ -360,7 +366,14 @@ curl "http://localhost:1933/api/v1/compile/runs?compile_name=research-summary&li
           "base_snapshot": null,
           "start_snapshot": "snap_001",
           "finish_snapshot": "snap_002",
-          "skill_snapshot_id": "snap_skill_01"
+          "skill_snapshot_id": null,
+          "model_id": "deepseek-v4-1-flash-261017",
+          "token_usage": {
+            "input_tokens": 12000,
+            "output_tokens": 3000,
+            "cache_read_input_tokens": 8000,
+            "cache_creation_input_tokens": 2000
+          }
         }
       }
     ],
@@ -430,6 +443,11 @@ curl "http://localhost:1933/api/v1/compile/runs/cmp_0123456789abcdef?compile_nam
 ```
 
 **返回欄位**：`meta.trigger`（`initial` / `manual` / `scheduled`）、`meta.mode`（`full` / `incremental`）、`base_snapshot`、`start_snapshot`、`finish_snapshot`、`skill_snapshot_id`（`null`，Compile 不對 Skill 建快照，歷史執行保留原值）及可選 `noop_reason`（`empty_sources` / `no_changes`，同時 `result.completion_status` 為 `"noop"`）。失敗或取消會將 `to` 回滾至 `start_snapshot` 且不推進基線。保留策略：按 `compile_name` 保留最近 15 天或最近 15 次完整成功執行（始終保留最新增量基線與進行中執行）；每 5 分鐘清理未被引用的 Compile 自動快照（一次性任務僅回收自身建立的快照；使用者手動快照永不刪除）。不存在或已清理返回 `404 NOT_FOUND`。
+
+**模型標識** 執行結束時，核心將 Runtime 最近一次返回的非空模型 ID 或接入點 ID 儲存到 `meta.model_id`。失敗和取消的執行也可包含此欄位。未採集到標識的執行和歷史記錄省略該欄位，`params.args` 保留請求原值。
+
+**Token 用量**：執行記錄的 `meta.token_usage` 為可選欄位，記錄本次執行累計的輸入 Token（`input_tokens`）、輸出 Token（`output_tokens`）、快取讀取 Token（`cache_read_input_tokens`）和快取建立 Token（`cache_creation_input_tokens`）。失敗或取消的執行也可能包含用量。歷史記錄或未採集到用量的執行可缺少該欄位，模型未返回的單項統計可能為 `0`。
+
 **SDK**：僅 HTTP。
 
 ### 列出執行產物檔案
@@ -681,6 +699,10 @@ curl -X POST http://localhost:1933/bot/v1/compile/cmp_0123456789abcdef/cancel \
 
 由 `compile_api.base_url` 指向的外部 Agent Runtime 執行服務實現。OpenViking 呼叫下列端點時會透傳 `X-API-Key`、`X-OpenViking-Account`、`X-OpenViking-User`、可選 `X-OpenViking-Actor-Peer` / `X-Tt-Logid`，以及配置了 `compile_api.gateway_token` 時的 `X-Gateway-Token`。
 
+建立成功返回 HTTP `202` 和非空 `session_id`。查詢、取消和歸檔成功返回 HTTP `200`。查詢返回 `200` 僅說明請求成功，任務結果由響應體的 `status` 決定。
+
+建立或查詢超時、HTTP 狀態碼不符合約定、響應無效或查詢得到 `failed` 時，核心停止請求執行進度，按開始快照回滾目標目錄，不推進增量進度。Compile 任務失敗後，Task 和執行記錄在 `result.code` 中儲存錯誤碼。使用者停止任務時，核心只對已知會話嘗試一次取消，即使 Runtime 仍返回 `cancelling` 也繼續本地回滾。
+
 ### 建立 Runtime 執行任務
 
 `POST /runtime/v1/tasks` · 許可權：`透傳 X-API-Key + 可選 X-Gateway-Token`
@@ -757,7 +779,7 @@ curl -X POST "$COMPILE_API_BASE_URL/runtime/v1/tasks/status" \
 }
 ```
 
-**返回欄位**：`status`（`pending` / `running` / `cancelling` / `completed` / `failed` / `cancelled`）、`stage`（`string`）、`error`（`null`、字串或 `{"code": "...", "message": "..."}`）、`meta`（`object`）與 `result`（`object | null`）。
+**返回欄位**：`status`（`pending` / `running` / `cancelling` / `completed` / `failed` / `cancelled`）、`stage`（`string`）、`error`（`null`、字串或 `{"code": "...", "message": "..."}`）、`meta`（`object`）與 `result`（`object | null`）。可選欄位 [`meta.token_usage`](#查詢單次-compile-執行) 表示累計 Token 用量。Runtime 可在 `meta.model_id` 中返回當前會話的模型 ID 或接入點 ID。
 **SDK**：服務端到 Runtime 內部協議（僅 HTTP）。
 
 ### 取消 Runtime 任務
@@ -800,7 +822,7 @@ curl -X POST "$COMPILE_API_BASE_URL/runtime/v1/tasks/cancel" \
 
 `POST /runtime/v1/tasks/archive` · 許可權：`透傳 X-API-Key + 可選 X-Gateway-Token`
 
-當 Runtime 會話進入 `completed`、`failed` 或 `cancelled` 後由 OpenViking 盡力呼叫的冪等空操作，呼叫失敗不會改變任務終態。
+OpenViking 在本地提交或回滾前嘗試歸檔已知會話。歸檔失敗不改變任務終態。
 
 **請求引數**
 

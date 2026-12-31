@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
-"""Storage calls run on a dedicated, bounded thread pool."""
+"""Storage calls without a native async binding run on a dedicated, bounded thread pool."""
 
 import asyncio
 import contextvars
@@ -46,7 +46,7 @@ async def test_storage_calls_run_on_the_fs_pool_with_caller_context():
     client = AsyncAGFSClient(BlockingClient())
     _request_id.set("req-1")
 
-    result = await client.stat("/local/acct/file")
+    result = await client.run("stat", "/local/acct/file")
 
     assert result["thread"].startswith("openviking-fs")
     assert result["request_id"] == "req-1"
@@ -56,7 +56,7 @@ async def test_storage_calls_run_on_the_fs_pool_with_caller_context():
 async def test_saturated_fs_pool_does_not_starve_the_default_executor():
     blocking = BlockingClient()
     client = AsyncAGFSClient(blocking)
-    stalled = asyncio.create_task(client.ls("/local/acct"))
+    stalled = asyncio.create_task(client.run("ls", "/local/acct"))
     try:
         assert await asyncio.to_thread(blocking.started.wait, 5)
 
@@ -71,12 +71,12 @@ async def test_saturated_fs_pool_does_not_starve_the_default_executor():
 async def test_call_that_cannot_start_in_time_fails_fast_and_never_runs():
     blocking = BlockingClient()
     client = AsyncAGFSClient(blocking)
-    stalled = asyncio.create_task(client.ls("/local/acct/first"))
+    stalled = asyncio.create_task(client.run("ls", "/local/acct/first"))
     try:
         assert await asyncio.to_thread(blocking.started.wait, 5)
 
         with pytest.raises(AGFSTimeoutError, match="did not start within"):
-            await client.ls("/local/acct/second")
+            await client.run("ls", "/local/acct/second")
     finally:
         blocking.release.set()
         await stalled

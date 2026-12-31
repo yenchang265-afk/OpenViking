@@ -42,8 +42,8 @@ Git may reuse conflict resolutions, but they still need review and staging.
   The provider-removal commit explicitly left wizard and bot registry references
   for follow-up. Investigate relevant changes rather than deleting all matches.
 
-Last documented upstream sync: branch `claude/project-thread-a1ys9u`, through
-upstream `ee7cc82` (previous: `claude/funny-goodall-o6q97p`, through `435740b`).
+Last documented upstream sync: branch `claude/sharp-mayer-s6zejo`, through
+upstream `93bbe66` (previous: `claude/project-thread-a1ys9u`, through `ee7cc82`).
 Confirm ancestry with Git; update this note after each accepted sync.
 
 - The single-provider `cache` shape (`{"backend"|"provider": ..., "params": ...}`) keeps
@@ -170,6 +170,8 @@ Confirm ancestry with Git; update this note after each accepted sync.
 - When a synced test fails, run it in a clean `upstream/main` worktree first. At
   `ee7cc82` about 20 upstream tests failed on upstream itself (e.g. the short-page cases in
   `test_vector_transfer.py`, the VLM-less provisioning tests in `test_admin_api.py`).
+  At `93bbe66` upstream also fails about 20 cases of `test_resource_processor_mv.py`. A worktree
+  of the old fork needs its own `ragfs_python` build: native method names change between syncs.
 - `ov_cli` uses `zip` 9: upstream code written for `zip` 2 needs `ZipFile<'a, R>` and
   `set_raw_zip64_extensible_data_sector` instead of `set_zip64_comment`.
 - The OpenClaw plugin release (`clawhub-dev-release.yml`) runs on push only in the upstream
@@ -179,6 +181,19 @@ Confirm ancestry with Git; update this note after each accepted sync.
   validated SQL with `nosemgrep: <rule id> -- <reason>`. `superagent/package.json`
   overrides `basic-ftp` (6.x) and `js-yaml` for HIGH advisories; drop the overrides once
   `get-uri` and `pm2` ship fixed versions.
+- Upstream's native async RAGFS calls run behind the fork's storage breaker through
+  `_native_call` in `openviking/pyagfs/async_client.py`. Route new native calls the same way.
+- `ragfs` write paths take `bytes::Bytes` (fork), and `ragfs-python` builds on pyo3 0.29, where
+  upstream's `GILOnceCell` is `PyOnceLock`.
+- Resource `metadata`/`metadata_mode` (upstream) also travel through Approval Center holds,
+  and `staging.py` freezes the provenance keys `_semantic_source_metadata` reads from parse
+  metadata. When upstream reads a new `parse_result` field after parsing, freeze it there too.
+  Elasticsearch stores the `metadata` field as a JSON string in a non-indexed object mapping,
+  so a replace drops old keys instead of merging them.
+- `examples/skills` is bilingual upstream (`en/`, `zh/`); the `zh/` side is converted to zh-TW.
+  `GLOBAL_POLICY.md` became the bilingual template `GLOBAL_POLICY.md.j2`, also zh-TW.
+- Upstream removed the example FUSE mount (`openviking_mount`) and collection `update_data`;
+  the Elasticsearch adapter dropped its `update_data` with it.
 - `langchain_openviking` also reads the session id from `runtime.execution_info.thread_id`,
   because `get_config()` fails in async nodes before Python 3.11.
 

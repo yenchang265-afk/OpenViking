@@ -145,6 +145,9 @@ def build_properties(
         elif ftype == "sparse_vector":
             # Stored for round-trips only; not searchable.
             properties[name] = {"type": "object", "enabled": False}
+        elif ftype == "json":
+            # Stored for round-trips only (as serialized JSON, see json_fields).
+            properties[name] = {"type": "object", "enabled": False}
         else:
             properties[name] = _keyword()
     if internal:
@@ -160,6 +163,15 @@ def sparse_vector_field(fields: Iterable[Dict[str, Any]]) -> Optional[str]:
 
 def path_fields(fields: Iterable[Dict[str, Any]]) -> set[str]:
     return {field_name(field) for field in fields if field_type(field) == "path"}
+
+
+def json_fields(fields: Iterable[Dict[str, Any]]) -> set[str]:
+    """Fields written as serialized JSON.
+
+    Upserts are partial updates, which merge objects recursively; a JSON string
+    is replaced as a whole, so removed keys do not survive.
+    """
+    return {field_name(field) for field in fields if field_type(field) == "json"}
 
 
 def text_search_fields(fields: Iterable[Dict[str, Any]]) -> List[str]:

@@ -25,10 +25,8 @@ description: 瀏覽、檢視、打標、建立、複製、移動、刪除 viking
 | `uri` | Query | `string` | 是 | — | 檔案或目錄的 `viking://` URI |
 | `simple` | Query | `boolean` | 否 | `false` | 僅返回 URI/相對路徑字串列表（省略 `access` 與後設資料） |
 | `recursive` | Query | `boolean` | 否 | `false` | 遞迴列出子目錄（附帶 `rel_path`） |
-| `output` | Query | `string` | 否 | HTTP：`"agent"`；SDK：`"original"` | 輸出格式：`agent` 或 `original` |
-| `include_abstract` | Query | `boolean` | 否 | 未設定 | 返回目錄 `.abstract.md` 與檔案 L2 摘要（未設定時 `agent`=`true`、`original`=`false`） |
+| `output` | Query | `string` | 否 | HTTP：`"agent"`；SDK：`"original"` | 輸出格式：`agent` 或 `original`（`agent` 預設包含 `abstract`） |
 | `abs_limit` | Query | `integer` | 否 | `256` | 返回摘要的最大長度 |
-| `include_overview` | Query | `boolean` | 否 | 未設定 | 返回目錄 L1 `.overview.md`（檔案恆為空；未設定則省略） |
 | `overview_limit` | Query | `integer` | 否 | `4000` | 返回概覽的最大長度（`>= 1`） |
 | `show_all_hidden` | Query | `boolean` | 否 | `false` | 包含以 `.` 開頭的隱藏檔案（儲存內部檔案仍隱藏） |
 | `node_limit` | Query | `integer` | 否 | `1000` | 每頁最大返回條數 |
@@ -36,9 +34,8 @@ description: 瀏覽、檢視、打標、建立、複製、移動、刪除 viking
 | `offset` | Query | `integer` | 否 | `0` | 跳過的可見條目數（`>= 0`） |
 | `sort_by` | Query | `string` | 否 | `null` | 分頁前分別按 `name` 或 `mtime` 排序目錄組與檔案組（目錄優先） |
 | `sort_order` | Query | `string` | 否 | `"asc"` | 排序方向：`asc` 或 `desc` |
-| `extra_fields` | Query | `string[]` | 否 | `null` | 重複傳入以按需附加 `locked`、`id`、`count` |
+| `extra_fields` | Query | `string[]` | 否 | `null` | 重複傳入以按需附加 `locked`、`id`、`count`、`abstract`、`overview`、`tags`、`metadata` |
 | `tags` | Query | `string[]` | 否 | `null` | 分頁前按重複 `k=v` 標籤 AND 過濾（響應同時包含 `tags`） |
-| `include_tags` | Query | `boolean` | 否 | `false` | 不過濾時也在條目中返回 `tags` |
 
 **請求示例**
 
@@ -47,7 +44,8 @@ curl -G "http://localhost:1933/api/v1/fs/ls" \
   --data-urlencode "uri=viking://resources/" \
   --data-urlencode "output=original" \
   --data-urlencode "limit=100" \
-  --data-urlencode "include_tags=true" \
+  --data-urlencode "extra_fields=tags" \
+  --data-urlencode "extra_fields=metadata" \
   -H "X-API-Key: your-key"
 ```
 
@@ -65,16 +63,19 @@ curl -G "http://localhost:1933/api/v1/fs/ls" \
       "isDir": true,
       "uri": "viking://resources/docs/",
       "access": "read",
-      "tags": ["team=search"]
+      "tags": ["team=search"],
+      "metadata": {
+        "__file_info": {"size": 128, "created_by": "u_alice", "updated_by": "u_alice"}
+      }
     }
   ],
   "has_more": true
 }
 ```
 
-**返回欄位**：`result[]` 條目包含 `name`、`size`、`mode`、`modTime`、`isDir`、`uri`、`access`，按引數可選附帶 `rel_path`（`recursive=true`）、`tags`、`abstract`/`overview`、`expires_at`（設定 TTL 時）及 `extra_fields` 請求的 `isLocked`/`id`/`count`。頂層 `has_more` 表示是否受 `limit`/`node_limit` 截斷。常見錯誤：`403 PERMISSION_DENIED`、`404 NOT_FOUND`。
+**返回欄位**：`result[]` 條目包含 `name`、`size`、`mode`、`modTime`、`isDir`、`uri`、`access`，按引數可選附帶 `rel_path`（`recursive=true`）、`expires_at`（設定 TTL 時）及 `extra_fields` 請求的 `isLocked`/`id`/`count`/`abstract`/`overview`/`tags`/`metadata`。頂層 `has_more` 表示是否受 `limit`/`node_limit` 截斷。常見錯誤：`403 PERMISSION_DENIED`、`404 NOT_FOUND`。
 
-**SDK**：Python `client.ls(uri, simple=..., recursive=..., output=..., offset=..., limit=...)` / `client.ls_page(uri, offset=..., limit=...)` · TypeScript `client.list(uri, options)` / `client.listPage(uri, options)` · Go `client.List(ctx, uri, opts)` / `client.ListPage(ctx, uri, opts)`
+**SDK**：Python `client.ls(uri, simple=..., recursive=..., output=..., offset=..., limit=..., extra_fields=...)` / `client.ls_page(uri, offset=..., limit=..., extra_fields=...)` · TypeScript `client.list(uri, options)` / `client.listPage(uri, options)` · Go `client.List(ctx, uri, opts)` / `client.ListPage(ctx, uri, opts)`
 
 ### 獲取目錄樹
 
@@ -89,18 +90,15 @@ curl -G "http://localhost:1933/api/v1/fs/ls" \
 | `uri` | Query | `string` | 是 | — | 檔案或目錄的 `viking://` URI |
 | `directories_only` | Query | `boolean` | 否 | `false` | 僅返回目錄節點（分頁前過濾） |
 | `level_limit` | Query | `integer` | 否 | `3` | 最大目錄遍歷深度 |
-| `output` | Query | `string` | 否 | HTTP：`"agent"`；SDK：`"original"` | 輸出格式：`agent` 或 `original` |
-| `include_abstract` | Query | `boolean` | 否 | 未設定 | 返回目錄 `.abstract.md` 與檔案 L2 摘要（未設定時 `agent`=`true`、`original`=`false`） |
+| `output` | Query | `string` | 否 | HTTP：`"agent"`；SDK：`"original"` | 輸出格式：`agent` 或 `original`（`agent` 預設包含 `abstract`） |
 | `abs_limit` | Query | `integer` | 否 | HTTP：`256`；SDK：`128` | 返回摘要的最大長度 |
-| `include_overview` | Query | `boolean` | 否 | 未設定 | 返回目錄 L1 `.overview.md`（未設定則省略） |
 | `overview_limit` | Query | `integer` | 否 | `4000` | 返回概覽的最大長度（`>= 1`） |
 | `show_all_hidden` | Query | `boolean` | 否 | `false` | 包含以 `.` 開頭的隱藏檔案（儲存內部檔案仍隱藏） |
 | `node_limit` | Query | `integer` | 否 | `1000` | 每頁最大返回條數 |
 | `limit` | Query | `integer` | 否 | `null` | `node_limit` 別名（`>= 1`，傳入時覆蓋 `node_limit`） |
 | `offset` | Query | `integer` | 否 | `0` | 跳過的可見條目數（`>= 0`） |
-| `extra_fields` | Query | `string[]` | 否 | `null` | 重複傳入以按需附加 `locked`、`id`、`count` |
+| `extra_fields` | Query | `string[]` | 否 | `null` | 重複傳入以按需附加 `locked`、`id`、`count`、`abstract`、`overview`、`tags`、`metadata` |
 | `tags` | Query | `string[]` | 否 | `null` | 分頁前按重複 `k=v` 標籤 AND 過濾 |
-| `include_tags` | Query | `boolean` | 否 | `false` | 不過濾時也在條目中返回 `tags` |
 
 **請求示例**
 
@@ -212,13 +210,17 @@ curl -G "http://localhost:1933/api/v1/fs/attrs" \
     "uri": "viking://resources/docs/api.md",
     "context_type": "resource",
     "attrs": {
-      "tags": ["team=search", "env=prod"]
+      "tags": ["team=search", "env=prod"],
+      "metadata": {
+        "__file_info": {"size": 1024, "created_by": "u_alice", "updated_by": "u_alice"},
+        "doc_id": "biz-1"
+      }
     }
   }
 }
 ```
 
-**返回欄位**：`uri`（規範 URI）、`context_type`（`resource`、`memory`、`skill` 等）、`attrs.tags`（顯式 `k=v` 檢索標籤）以及 `attrs.memory`（僅記憶檔案：去除正文後的 `MEMORY_FIELDS` 後設資料）。常見錯誤：`403 PERMISSION_DENIED`、`404 NOT_FOUND`。
+**返回欄位**：`uri`（規範 URI）、`context_type`（`resource`、`memory`、`skill` 等）、`attrs.tags`（顯式 `k=v` 檢索標籤）、`attrs.metadata`（向量索引結構化後設資料，包含內部 `__*` 鍵與外部鍵）以及 `attrs.memory`（僅記憶檔案：去除正文後的 `MEMORY_FIELDS` 後設資料）。常見錯誤：`403 PERMISSION_DENIED`、`404 NOT_FOUND`。
 
 **SDK**：Python `client.attrs(uri)` · TypeScript `client.attrs(uri)` · Go `client.Attrs(ctx, uri)`
 
@@ -270,6 +272,53 @@ curl -X POST http://localhost:1933/api/v1/fs/attrs/set_tags \
 **返回欄位**：`updated_uris` 列出已更新的語義記錄 URI；目標尚無語義記錄時 `tags_updated` 為 `false`；`success_count`/`skipped_count`/`failed_count` 彙總處理結果。常見錯誤：`400 INVALID_ARGUMENT`（不支援的 `mode`、不支援打標的名稱空間或未知欄位）、`403 PERMISSION_DENIED`、`404 NOT_FOUND`。
 
 **SDK**：Python `client.set_tags(uri, tags=..., mode=..., recursive=..., options=...)` · TypeScript `client.setTags(uri, tags, options)` · Go `client.SetTags(ctx, uri, tags, opts)`
+
+### 更新外部後設資料
+
+`PATCH /api/v1/fs/attrs/metadata` · 許可權：`USER / ADMIN / ROOT`（需 `uri` 的 `write` 許可權；批次模式按 URI 逐個校驗）
+
+更新單條 URI 或 1–50 條 URI 的非索引外部後設資料。後設資料儲存於向量索引的 `metadata` JSON 列，不參與嵌入與檢索過濾；需要可過濾屬性時請使用檢索標籤。頂層 `__*` 鍵為內部只讀保留欄位，傳入會被拒絕。單條 URI 直接返回條目結果；批次請求返回 `items` 與逐 URI 的 `failed` 條目，單個目標失敗不影響其餘目標。
+
+**請求引數**
+
+| 引數 | 位置 | 型別 | 必填 | 預設值 | 說明 |
+|---|---|---|---|---|---|
+| `uri` | Body | `string \| string[]` | 是 | — | 目標 `viking://` URI，或 1–50 條 URI 的批次列表 |
+| `metadata` | Body | `object` | 否 | `null` | 外部後設資料（序列化後最大 32KB；不參與過濾；頂層 `__*` 鍵為保留欄位）。`merge` 模式下值為 `null` 表示刪除該鍵（RFC 7396 JSON Merge Patch） |
+| `mode` | Body | `string` | 否 | `"merge"` | `merge`、`replace`（替換全部外部鍵，保留內部鍵）或 `clear`（清空全部外部後設資料，保留內部鍵） |
+| `recursive` | Body | `boolean` | 否 | `false` | 遞迴應用到目錄下的所有後代條目 |
+| `telemetry` | Body | `boolean \| object` | 否 | `false` | 是否在響應中包含操作遙測資料 |
+
+**請求示例**
+
+```bash
+curl -X PATCH http://localhost:1933/api/v1/fs/attrs/metadata \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-key" \
+  -d '{"uri":"viking://resources/docs/api.md","metadata":{"doc_id":"biz-1","extra":{"a":1}},"mode":"merge"}'
+```
+
+**返回示例**
+
+```json
+{
+  "status": "ok",
+  "result": {
+    "uri": "viking://resources/docs/api.md",
+    "updated_uris": ["viking://resources/docs/api.md"],
+    "root_uri": "viking://resources/docs/api.md",
+    "context_type": "resource",
+    "metadata": {"doc_id": "biz-1", "extra": {"a": 1}},
+    "mode": "merge",
+    "success_count": 1,
+    "skipped_count": 0,
+    "failed_count": 0,
+    "metadata_updated": true
+  }
+}
+```
+
+**返回欄位**：`updated_uris` 列出已更新的語義記錄 URI；目標尚無語義記錄時 `metadata_updated` 為 `false`；`success_count`/`skipped_count`/`failed_count` 彙總處理結果。批次請求返回 `{"items": [...], "failed": [{"uri": "...", "error": {"code": "...", "message": "..."}}]}`。常見錯誤：`400 INVALID_ARGUMENT`（保留鍵、後設資料超過 32KB、不支援的 `mode` 或名稱空間、非法 URI）、`403 PERMISSION_DENIED`、`404 NOT_FOUND`。
 
 ## 變更操作
 
@@ -355,7 +404,7 @@ curl -X DELETE "http://localhost:1933/api/v1/fs?uri=viking://resources/old-proje
 
 `POST /api/v1/fs/cp` · 許可權：`USER / ADMIN / ROOT`（需 `from_uri` 的 `read` 與目標路徑的 `write` 許可權）
 
-將檔案或目錄複製到精確目標路徑 `to_uri`（父目錄須已存在，不追加源名稱），並直接改寫複用源向量而無需重新解析或嵌入。已有檔案將被覆蓋（保留目標 ACL）；已有目錄遞迴合併並保留目標獨有條目（新條目繼承目標父目錄 ACL）。檔案加雙 Exact 鎖、目錄加雙 Tree 鎖，操作非原子——合併後失敗回滾可能刪除整個目標目錄。
+將檔案或目錄複製到精確目標路徑 `to_uri`（父目錄須已存在，不追加源名稱），並直接改寫複用源向量而無需重新解析或嵌入。已有檔案將被覆蓋（保留目標 ACL）；已有目錄遞迴合併，保留目標獨有條目與已有目錄摘要（新條目繼承目標父目錄 ACL）。同名覆蓋條目的向量記錄按目標 URI 覆蓋寫，目標獨有向量保留。檔案加雙 Exact 鎖、目錄加雙 Tree 鎖；操作非原子，向量複製失敗不會回滾或清理目標，目標可能保留已複製/已覆蓋的檔案和部分向量更新。
 
 **請求引數**
 
@@ -400,7 +449,7 @@ curl -X POST http://localhost:1933/api/v1/fs/cp \
 }
 ```
 
-**返回欄位**：`vectors` 彙報向量改寫統計；`semantic_status` 為 `"queued"`（非同步重新整理目標父目錄 L0/L1）或 `"failed"`（附 `semantic_error`，不回滾已完成的複製）。常見錯誤：`400 INVALID_ARGUMENT`（複製目錄未傳 `recursive=true`、型別衝突、源/目標重疊或託管工具/Skill 路徑）、`403 PERMISSION_DENIED`、`404 NOT_FOUND`、`409 CONFLICT`（路徑鎖繁忙）。
+**返回欄位**：`vectors` 彙報向量改寫統計；`semantic_status` 為 `"queued"`（非同步重新整理目標父目錄 L0/L1；合併到已有目錄時重新整理目標目錄本身）或 `"failed"`（附 `semantic_error`，不回滾已完成的複製）。常見錯誤：`400 INVALID_ARGUMENT`（複製目錄未傳 `recursive=true`、型別衝突、源/目標重疊或託管工具/Skill 路徑）、`403 PERMISSION_DENIED`、`404 NOT_FOUND`、`409 CONFLICT`（路徑鎖繁忙）。
 
 **SDK**：Python `—` · TypeScript `—` · Go `—`
 

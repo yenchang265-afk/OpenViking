@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List
 
 import pytest
@@ -375,6 +376,27 @@ def test_upsert_merges_documents_and_derives_path_fields():
     assert doc["id"] == "a"
 
 
+def test_json_metadata_is_replaced_as_a_whole_and_decoded_on_read():
+    client = _FakeClient()
+    adapter = _created(client)
+    properties = client.last("create")["mappings"]["properties"]
+    assert properties["metadata"] == {"type": "object", "enabled": False}
+
+    metadata = {"doc_id": "r1", "__file_info": {"size": 3}, "名稱": None}
+    adapter.upsert({"id": "a", "metadata": metadata})
+    stored = client.last("bulk")["operations"][1]["doc"]["metadata"]
+    # A partial update would merge an object into the old one and keep removed keys.
+    assert isinstance(stored, str) and json.loads(stored) == metadata
+    assert adapter.upsert_replaces_record is False
+
+    client.queue(
+        "mget", {"docs": [{"_id": "a", "found": True, "_source": {"id": "a", "metadata": stored}}]}
+    )
+    assert adapter.get(["a"])[0]["metadata"] == metadata
+    with pytest.raises(ValueError, match="must be a dict"):
+        adapter.get_collection().upsert_data([{"id": "a", "metadata": ["x"]}])
+
+
 def test_upsert_rejects_unknown_fields_and_bad_vectors():
     client = _FakeClient()
     adapter = _created(client)
@@ -405,26 +427,6 @@ def test_bulk_item_failures_raise():
     )
     with pytest.raises(RuntimeError, match="mapper_parsing_exception"):
         adapter.upsert({"id": "a", "level": 1})
-
-
-def test_update_data_requires_existing_records():
-    client = _FakeClient()
-    adapter = _created(client)
-    client.queue("mget", {"docs": [{"_id": "missing", "found": False}]})
-
-    with pytest.raises(ValueError, match="missing"):
-        adapter.update_data([{"id": "missing", "level": 2}])
-    assert not [name for name, _ in client.calls if name == "bulk"]
-
-
-def test_update_data_sends_partial_updates_without_upsert():
-    client = _FakeClient()
-    adapter = _created(client)
-
-    assert adapter.update_data([{"id": "a", "level": 2}]) == ["a"]
-    action, document = client.last("bulk")["operations"]
-    assert action == {"update": {"_id": "a", "retry_on_conflict": 3}}
-    assert document == {"doc": {"level": 2, "id": "a"}}
 
 
 def test_get_decodes_uris_and_hides_internal_fields():
@@ -815,15 +817,6 @@ def test_get_projects_output_fields():
     call = client.last("mget")
     assert call["source_includes"] == ["uri", "level"]
     assert call["source_excludes"] == [INTERNAL_FIELD]
-
-
-def test_update_existence_check_does_not_load_documents():
-    client = _FakeClient()
-    adapter = _created(client)
-
-    adapter.update_data([{"id": "a", "level": 2}])
-
-    assert client.last("mget") == {"ids": ["a"], "source": False}
 
 
 _HIT = {"hits": {"hits": [{"_id": "a"}]}}

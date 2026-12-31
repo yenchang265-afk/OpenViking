@@ -154,7 +154,7 @@ cli@X.Y.Z
 
 推送 `cli@*` tag 後，`Rust CLI Build` workflow 會為多個平臺構建 `ov` 二進位制，併發布 npm 包：
 
-- 平臺包：`@openviking/cli-linux-x64`、`@openviking/cli-linux-arm64`、`@openviking/cli-darwin-x64`、`@openviking/cli-darwin-arm64`、`@openviking/cli-win32-x64`
+- 平臺包：`@openviking/cli-linux-x64`、`@openviking/cli-linux-arm64`、`@openviking/cli-linux-riscv64`、`@openviking/cli-darwin-x64`、`@openviking/cli-darwin-arm64`、`@openviking/cli-win32-x64`
 - wrapper 包：`@openviking/cli`
 
 workflow 會把 tag 中的版本寫入平臺包和 wrapper 包。如果 npm 上已存在同版本包，workflow 會跳過已釋出版本。
@@ -202,9 +202,9 @@ workflow 會先解析 channel 和 version，再打包 `examples/openclaw-plugin`
 
 ## 外掛 npm 釋出
 
-**Plugin npm Release**（`plugin-npm-release.yml`）在相關改動合入 `main` 時或手動執行時釋出 `@openviking/dsh-memory-plugin` 和 `@openviking/opencode-plugin`，跳過已釋出的版本。
+**Plugin npm Release**（`plugin-npm-release.yml`）在相關外掛原始碼改動合入 `main` 時，或在不填 Magpie 版本的情況下手動執行時，釋出 `@openviking/dsh-memory-plugin`、`@openviking/opencode-plugin` 和 `@openviking/hermes-plugin`，跳過已釋出的版本。僅修改 workflow 不會觸發發包。
 
-有影響 Magpie 使用者的改動時，在 `examples/magpie-memory-plugin/package.json` 設定釋出版本併合入。在 `main` 上手動執行 **Plugin npm Release** 並填入一致的 `magpie_version`，例如 `gh workflow run plugin-npm-release.yml --ref main -f magpie_version=X.Y.Z`。workflow 從選中的 commit 釋出 `@openviking/magpie-plugin`，跳過已釋出的版本。待發布的版本必須高於 npm 當前的 `latest`。共享庫改動仍會跑 Magpie 測試，可以等到要發版時再升版本。
+有影響 Magpie 使用者的改動時，在 `examples/magpie-memory-plugin/package.json` 設定釋出版本併合入。在 `main` 上手動執行 **Plugin npm Release** 並填入一致的 `magpie_version`，例如 `gh workflow run plugin-npm-release.yml --ref main -f magpie_version=X.Y.Z`。workflow 僅從選中的 commit 釋出 `@openviking/magpie-plugin`，跳過已釋出的版本。待發布的版本必須高於 npm 當前的 `latest`。共享庫改動仍會跑 Magpie 測試，可以等到要發版時再升版本。
 
 ## VikingBot 釋出說明
 

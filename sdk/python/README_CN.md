@@ -356,6 +356,9 @@ print(sync_result["affected_mounts"])
 `mount_mcp_tool`、`batch_mount_mcp_tools`、`unmount_mcp_tool`、
 `batch_unmount_mcp_tools` 和 `list_mcp_mounts`。
 
+`remove_mcp("weather", unmount=True)` 先刪除全部關聯即時上下文節點，再刪除 MCP。
+未指定 `unmount=True` 時，存在掛載就拒絕刪除；解除安裝失敗時保留 MCP，錯誤詳情返回失敗節點。
+
 ### 高頻引數與 Options
 
 高頻欄位使用顯式引數。為保證可讀性，推薦使用引數名，例如 `add_resource` 的

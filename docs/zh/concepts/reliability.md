@@ -117,7 +117,7 @@ pending == 0 && processing == 0
 | 入隊後、消費前崩潰 | 持久化 QueueFS（SQLite / Redis / Postgres） | Worker 重啟後 |
 | 孤兒向量索引 | `rm` 對已缺失的檔案系統路徑仍嘗試清理相關向量記錄 | 觸發 `rm` 請求時 |
 
-關於版本快照處理缺失目標路徑時的併發規則，請參見[版本快照指南](../features/snapshots.md)。
+關於版本快照的併發與恢復加鎖規則，請參見[版本快照指南](../features/snapshots.md)。
 
 ## 相關文件
 

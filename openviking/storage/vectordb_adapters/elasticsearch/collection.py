@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
 import threading
 import uuid
@@ -39,6 +40,7 @@ from .query import (
     encode_sparse_vector,
     field_name,
     field_type,
+    json_fields,
     path_fields,
     similarity_from_score,
     sort_score,
@@ -218,6 +220,7 @@ class ElasticsearchCollection(ICollection):
         fields = self._meta.get("Fields", [])
         self._field_names = {field_name(field) for field in fields} | {"id"}
         self._path_fields = path_fields(fields)
+        self._json_fields = json_fields(fields)
         self._text_fields = text_search_fields(fields)
         self._vector_field = next(
             (field_name(field) for field in fields if field_type(field) == "vector"), None
@@ -401,6 +404,9 @@ class ElasticsearchCollection(ICollection):
         fields.pop(INTERNAL_FIELD, None)
         if self._sparse_field and self._sparse_field in fields:
             fields[self._sparse_field] = decode_sparse_vector(fields[self._sparse_field])
+        for name in self._json_fields & fields.keys():
+            if isinstance(fields[name], str):
+                fields[name] = json.loads(fields[name])
         return fields
 
     @staticmethod
@@ -975,6 +981,16 @@ class ElasticsearchCollection(ICollection):
                 document[self._sparse_field],
                 field=f"record[{record_index}].{self._sparse_field}",
             )
+        for name in self._json_fields:
+            value = document.get(name)
+            if value is None:
+                continue
+            if not isinstance(value, dict):
+                raise ValueError(
+                    f"json field record[{record_index}].{name} must be a dict, "
+                    f"got {type(value).__name__}"
+                )
+            document[name] = json.dumps(value, ensure_ascii=False, allow_nan=False)
         derived = derived_path_fields(document, self._path_fields)
         if derived:
             document[INTERNAL_FIELD] = derived
@@ -1026,38 +1042,6 @@ class ElasticsearchCollection(ICollection):
             operations.append({"update": {"_id": record_id, "retry_on_conflict": 3}})
             operations.append({"doc": document, "doc_as_upsert": True})
         self._bulk(operations)
-
-    def update_data(self, data_list: List[Dict[str, Any]]):
-        """Update existing records while preserving unspecified fields."""
-        if not data_list:
-            return []
-        for record in data_list:
-            if "id" not in record:
-                raise ValueError("primary key 'id' is required for update")
-        prepared = [
-            self._prepare_document(record, record_index)
-            for record_index, record in enumerate(data_list)
-        ]
-        ids = [record_id for record_id, _ in prepared]
-        not_found = self._missing_ids(ids)
-        if not_found:
-            raise ValueError(f"record not found for primary key(s): {not_found}")
-        operations: List[Dict[str, Any]] = []
-        for record_id, document in prepared:
-            operations.append({"update": {"_id": record_id, "retry_on_conflict": 3}})
-            operations.append({"doc": document})
-        missing = self._bulk(operations)
-        if missing:
-            raise ValueError(f"record not found for primary key(s): {missing}")
-        return ids
-
-    def _missing_ids(self, ids: List[str]) -> List[str]:
-        """IDs with no document, checked without loading any stored field."""
-        found: set[str] = set()
-        for batch in split_batches(ids, self._settings.bulk_batch_size):
-            response = dict(self._client.mget(index=self._index, ids=batch, source=False))
-            found.update(str(doc["_id"]) for doc in response.get("docs", []) if doc.get("found"))
-        return [record_id for record_id in ids if record_id not in found]
 
     def fetch_data(
         self, primary_keys: List[Any], output_fields: Optional[List[str]] = None

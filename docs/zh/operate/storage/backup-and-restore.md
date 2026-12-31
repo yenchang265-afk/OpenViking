@@ -10,8 +10,8 @@ description: 面向維護視窗的 OVPack v3 帳號備份、校驗下載與隔�
 
 ## 1. 準備與停寫排空
 
-- 使用源帳號 **`ADMIN` 金鑰**（API Key 模式下 `ROOT` 不可呼叫租戶 pack API；下載階段須保持同一身份），且另行備份帳號登錄檔、`ov.conf` 與加密根金鑰（OVPack 僅含業務資料且為明文）。
-- 在**所有例項**暫停寫入方（watch、定時 reindex、session commit、SDK/CLI 寫入），**保留 worker 執行**以排空已受理的在途任務：
+- 使用單使用者源帳號 **`ADMIN` 金鑰**（API Key 模式下 `ROOT` 不可呼叫租戶 pack API；下載階段須保持同一身份），且另行備份帳號/API Key 註冊資訊、`ov.conf` 與加密根金鑰。普通 OVPack 已包含 MCP 登錄檔、tool 檔案、已持久化的 Privacy 憑據與完整掛載記錄，歸檔為明文。
+- 在**所有例項**暫停寫入方（watch、定時 reindex、session commit、SDK/CLI 寫入、MCP 註冊與掛載、Privacy 修改），**保留 worker 執行**以排空已受理的在途任務：
 
 ```bash
 ov system wait
@@ -60,7 +60,7 @@ curl -fsS "$OV_BASE_URL/api/v1/tasks/$OV_PACK_TASK_ID" \
 
 ## 5. 在隔離目標演練恢復
 
-準備獨立帳號/例項與一致的 Embedding 配置，確認目標僅有空 scope 根目錄後用 `--vector-mode require` 非同步恢復（拒絕靜默重算）：
+準備獨立單使用者帳號/例項，管理員使用源端相同的 `user_id`，並配置一致的 Embedding。恢復不自動建立帳號或簽發原 API Key。確認目標僅有空 scope 根目錄後用 `--vector-mode require` 非同步恢復（拒絕靜默重算）：
 
 ```bash
 OPENVIKING_CLI_CONFIG_FILE=./restore.ovcli.conf \
@@ -70,9 +70,11 @@ OPENVIKING_CLI_CONFIG_FILE=./restore.ovcli.conf \
 OPENVIKING_CLI_CONFIG_FILE=./restore.ovcli.conf ov task status '<restore-task-id>'
 ```
 
-任務 `completed` 後完成兩項驗收：
-1. 按源 `user_id` 重新註冊目標使用者（恢復不自動重建帳號或原 API Key）；
-2. 抽檢正文、標籤、檢索結果，並以對應使用者新金鑰執行 `ov system consistency` 確認 `ok=true`。
+任務 `completed` 後完成驗收：
+1. 抽檢正文、標籤、檢索結果，並以目標使用者新金鑰執行 `ov system consistency` 確認 `ok=true`；
+2. 用 `ov mcps list`、`ov mcps mounts` 核對登錄檔與掛載狀態，並抽檢一個可用節點的實際執行結果。恢復過程本身不呼叫遠端 MCP，源端已有孤立記錄或 `REVIEW` 狀態會保留。
+
+登錄檔及掛載 JSONL 只存於第一分片，大小計入該片預算。舊普通包沒有 `backup_files` 清單時不會恢復或清空這兩類資料，完整恢復需重新備份。恢復依次完成檔案、登錄檔與掛載資料庫，三者沒有全域事務；空 JSONL 同樣覆蓋清理目標舊記錄。
 
 ## 故障處理速查
 
@@ -82,7 +84,7 @@ OPENVIKING_CLI_CONFIG_FILE=./restore.ovcli.conf ov task status '<restore-task-id
 | 歸檔期間發生源寫入 | 廢棄本次歸檔，重新停寫重跑 |
 | 下載返 `412` / `404` | `412` 任務未完成繼續等待；`404` 核對提交身份或是否超出 24 小時保留期 |
 | SHA-256 不匹配 | 保留期內重新下載該分片，丟棄損壞檔案 |
-| 隔離恢復失敗或超時 | 保持目標停寫，確認服務端停止後清空演練目標重試 |
+| 隔離恢復失敗或超時 | 保持目標停寫，確認原任務已停止，用同一歸檔 `--on-conflict overwrite` 重試 |
 
 ## 相關文件
 

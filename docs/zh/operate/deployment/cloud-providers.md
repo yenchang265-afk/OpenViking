@@ -14,7 +14,7 @@ OpenViking 與雲平臺的配合方式分為兩種：直接將客戶端連線到
 
 1. 在[火山引擎 OpenViking 控制台](https://console.volcengine.com/vikingdb/openviking/region:openviking+cn-beijing?utm_source=opensource_docs&utm_medium=referral&utm_campaign=guides_03-deployment)建立例項並獲取 **OpenViking API Key**（地域、套餐與配額見[火山引擎官方服務文件](https://docs.volcengine.com/docs/84313/2374478)）。
 2. **連線 `ov` CLI**：按 [CLI 入門](../../getting-started/cli.md) 安裝 `ov`，執行 `ov config` 新增連線並選擇 **OpenViking 託管服務** → **Volcengine**，保留嚮導端點、填寫 API Key 並設為當前生效配置，隨後執行 `ov health` 確認連通。
-3. **連線編碼 Agent**：Hermes 使用者見 [Agent 框架整合](../../agents/overview.md)；其他受支援 Agent（Claude Code、Codex、Cursor 等，需 macOS/Linux、Node.js 18+ 和 `curl`）執行通用安裝器並選擇 **OpenViking 託管服務** → **Volcengine** 填入 API Key：
+3. **連線編碼 Agent**：Hermes 使用者見 [Agent 框架整合](../../agents/overview.md)；其他受支援 Agent（Claude Code、Codex、Cursor 等）執行通用安裝器（缺少 Node.js 時會[詢問是否安裝](../../agents/overview.md#missing-dependencies)），選擇 **OpenViking 託管服務** → **Volcengine** 並填入 API Key（Windows 上改為在 PowerShell 中執行 `irm https://openviking.ai/install.ps1 | iex`）：
 
 ```bash
 curl -fsSL https://openviking.ai/install | bash

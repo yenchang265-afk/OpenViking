@@ -27,8 +27,8 @@ description: 註冊、同步、掛載和呼叫 MCP 服務及即時上下文能�
 
 **通用約束：**
 - **協議協商**：僅支援 Streamable HTTP（`http://` / `https://`）。自動發現 MCP `2026-07-28` 並在舊服務上回退至初始化握手；`protocol_version` 返回實際協商版本（校驗時上游未上報身份則 `server_info: null`）。
-- **空間與命名**：Server 名稱僅允許 `[A-Za-z0-9_-]`（≤ 64 字元）；工具名須為合法檔名。`target_uri` 僅接受 `viking://~/tools`（個人目錄別名，預設）或 `viking://agent/tools`（帳號共享）。按名稱操作（`GET /api/v1/mcps/{name}`、`GET /api/v1/mcps/status?name={name}`、`POST /api/v1/mcps/{name}/sync`、`DELETE /api/v1/mcps/{name}` 及帶 `mcp` 的 `GET /api/v1/mcps/mounts`）未指定時個人優先、缺失再回退共享（已命中個人後遇許可權/憑據/連線錯誤不回退）；顯式指定則不回退。兩處 tools 根目錄為受管目錄，不可用普通檔案系統介面修改。
-- **憑據隔離**：註冊時自動將機密 Header（`Authorization`、`X-API-Key`、`Cookie` 及機密識別值）和機密 URL 查詢引數（`key`、`*api_key*`、`*token*`、`*secret*`、`*password*` 及機密識別值）提取至當前使用者的 Privacy（`credential/mcp.{user|agent}.<name>` 及 `.query`），登錄檔僅存相對引用（如 <code v-pre>{{ov_privacy:viking://~/privacy/credential/mcp.agent.&lt;name&gt;#/values/Authorization}}</code>），並將查詢串從儲存的 `url` 剝離至響應欄位 `query_params`。公共 MCP 的各呼叫方須自行配置對應 Privacy（缺失報 `NOT_FOUND`，不共享）。Privacy 輪換下次連線即生效，無需 `sync`；刪除 Server 保留 Privacy 與已掛載節點。
+- **空間與命名**：Server 名稱僅允許 `[A-Za-z0-9_-]`（≤ 64 字元）；工具名須為合法檔名。工具操作的 `target_uri` 僅接受 `viking://~/tools`（個人目錄別名，預設）或 `viking://agent/tools`（帳號共享）。按名稱操作（`GET /api/v1/mcps/{name}`、`GET /api/v1/mcps/status?name={name}`、`POST /api/v1/mcps/{name}/sync`、`DELETE /api/v1/mcps/{name}`）未指定時個人優先、缺失再回退共享（已命中個人後遇許可權/憑據/連線錯誤不回退）；顯式指定則不回退。`GET /api/v1/mcps/mounts` 始終查詢兩個空間，`target_uri` 用於過濾即時上下文節點路徑。兩處 tools 根目錄為受管目錄，不可用普通檔案系統介面修改。
+- **憑據隔離**：註冊時自動將機密 Header（`Authorization`、`X-API-Key`、`Cookie` 及機密識別值）和機密 URL 查詢引數（`key`、`*api_key*`、`*token*`、`*secret*`、`*password*` 及機密識別值）提取至當前使用者的 Privacy（`credential/mcp.{user|agent}.<name>` 及 `.query`），登錄檔僅存相對引用（如 <code v-pre>{{ov_privacy:viking://~/privacy/credential/mcp.agent.&lt;name&gt;#/values/Authorization}}</code>），並將查詢串從儲存的 `url` 剝離至響應欄位 `query_params`。公共 MCP 的各呼叫方須自行配置對應 Privacy（缺失報 `NOT_FOUND`，不共享）。Privacy 輪換下次連線即生效，無需 `sync`；刪除 Server 保留 Privacy。存在關聯掛載時返回 `CONFLICT`，須指定 `unmount=true` 一併刪除關聯節點和掛載記錄。
 - **即時讀取與超時**：通過[內容 API](content.md)讀取已掛載 `.md` 節點時，對只讀工具（缺失 annotations 預設按只讀處理）自動執行並追加 `## Live Result`。`read?raw=true` 與分頁讀取跳過執行；`annotations.readOnlyHint: false`、`destructiveHint: true`、上游 `isError: true` 或僅圖片/音訊輸出返回 `PROCESSING_ERROR`（寫工具請顯式呼叫 `POST /api/v1/mcps/invoke`）。`wait` 控制後臺索引等待，`timeout_seconds` 控制單次上游工具呼叫超時。
 
 ## MCP Server 生命週期
@@ -338,7 +338,11 @@ curl -X POST http://localhost:1933/api/v1/mcps/weather/sync \
 
 `DELETE /api/v1/mcps/{name}` · 許可權：`USER / ADMIN`
 
-從目標空間刪除 Server 註冊記錄及工具目錄。不會刪除呼叫方 Privacy 憑據或已掛載的即時上下文節點（建議先解除安裝掛載節點）。
+從目標空間刪除 Server 註冊記錄及工具目錄，保留呼叫方 Privacy 憑據。未指定 `target_uri` 時個人優先，個人不存在才刪除公共 MCP；指定後只操作目標空間。
+
+`unmount` 預設為 `false`：存在關聯掛載時返回 `CONFLICT`，拒絕刪除。指定 `unmount=true`（CLI：`--unmount`）後，先刪除全部關聯即時上下文 Markdown 節點和掛載記錄，再刪除 MCP；其他空間的同名 MCP 不受影響。
+
+刪除前檢查 MCP 和全部關聯節點的刪除許可權；許可權不足時不修改任何資料。單個節點解除安裝失敗時繼續處理其他節點，並保留 MCP。錯誤詳情通過 `succeeded`、`failed` 和 `not_attempted` 返回成功節點、失敗原因和未嘗試節點；已成功解除安裝的節點不恢復，重試只處理剩餘掛載。掛載記錄恢復失敗時立即停止，並返回 `reconciliation_required`。
 
 **請求引數**
 
@@ -346,11 +350,12 @@ curl -X POST http://localhost:1933/api/v1/mcps/weather/sync \
 |---|---|---|---|---|---|
 | `name` | Path | `string` | 是 | — | 已註冊 Server 名稱 |
 | `target_uri` | Query | `string` | 否 | 個人優先回退共享 | 顯式限定刪除空間（不回退） |
+| `unmount` | Query | `boolean` | 否 | `false` | 先刪除全部關聯即時上下文節點和掛載記錄，再刪除 MCP |
 
 **請求示例**
 
 ```bash
-curl -X DELETE "http://localhost:1933/api/v1/mcps/weather?target_uri=viking%3A%2F%2Fagent%2Ftools" \
+curl -X DELETE "http://localhost:1933/api/v1/mcps/weather?target_uri=viking%3A%2F%2Fagent%2Ftools&unmount=true" \
   -H "X-API-Key: your-key"
 ```
 
@@ -362,13 +367,14 @@ curl -X DELETE "http://localhost:1933/api/v1/mcps/weather?target_uri=viking%3A%2
   "result": {
     "name": "weather",
     "root_uri": "viking://agent/tools",
-    "removed": true
+    "removed": true,
+    "unmounted": 2
   }
 }
 ```
 
-**返回欄位說明**：`name`、`root_uri`、`removed`。常見錯誤：`404 NOT_FOUND`、`403 PERMISSION_DENIED`。
-**SDK**：Python `client.remove_mcp(name, target_uri=...)` · TypeScript `client.removeMCP(name, targetUri)` · Go `client.RemoveMCP(ctx, name, targetURI...)`
+**返回欄位說明**：`name`、`root_uri`、`removed`；啟用 `unmount=true` 時包含已解除安裝節點數量 `unmounted`。常見錯誤：`404 NOT_FOUND`、`403 PERMISSION_DENIED`、`409 CONFLICT`。
+**SDK**：Python `client.remove_mcp(name, target_uri=..., unmount=True)` · TypeScript `client.removeMCP(name, targetUri, { unmount: true })` · Go `client.RemoveMCP(ctx, name, &RemoveMCPOptions{TargetURI: targetURI, Unmount: true})`
 
 ## 工具發現與呼叫
 
@@ -586,15 +592,17 @@ curl -X POST http://localhost:1933/api/v1/mcps/batch-mount \
 
 | 引數 | 位置 | 型別 | 必填 | 預設值 | 說明 |
 |---|---|---|---|---|---|
-| `mcp` | Query | `string` | 否 | 全部 Server | 按 Server 名稱過濾（未傳 `target_uri` 時個人優先回退共享） |
+| `mcp` | Query | `string` | 否 | 全部 Server | 按 Server 名稱過濾，同時查詢私有和共享空間 |
 | `tool` | Query | `string` | 否 | 全部工具 | 按工具名過濾（可獨立於 `mcp` 使用） |
-| `target_uri` | Query | `string` | 否 | 雙空間 | 限定為 `"viking://~/tools"` 或 `"viking://agent/tools"` |
+| `target_uri` | Query | `string` | 否 | 全部節點 | 按即時上下文節點 URI 或目錄過濾，匹配路徑本身及其下級，目錄末尾可帶或不帶 `/` |
 | `status` | Query | `string` | 否 | 全部狀態 | 逗號分隔狀態值（不區分大小寫）：`VALID`、`REVIEW`、`INVALID`、`REMOVED`、`UNKNOWN` |
+| `offset` | Query | `integer` | 否 | 0 | 跳過前 N 條掛載記錄，再檢查可讀許可權和狀態 |
+| `limit` | Query | `integer` | 否 | 100 | 最多返回的掛載數（1–1000） |
 
 **請求示例**
 
 ```bash
-curl "http://localhost:1933/api/v1/mcps/mounts?mcp=weather&status=VALID,REVIEW" \
+curl "http://localhost:1933/api/v1/mcps/mounts?mcp=weather&target_uri=viking://resources/live/&status=VALID,REVIEW" \
   -H "X-API-Key: your-key"
 ```
 
@@ -623,14 +631,15 @@ curl "http://localhost:1933/api/v1/mcps/mounts?mcp=weather&status=VALID,REVIEW" 
     ],
     "total": 1,
     "matched_total": 1,
+    "next_offset": null,
     "counts": {"VALID": 1, "REVIEW": 0, "INVALID": 0, "REMOVED": 0, "UNKNOWN": 0},
-    "root_uri": "viking://agent/tools"
+    "root_uris": ["viking://user/alice/tools", "viking://agent/tools"]
   }
 }
 ```
 
-**返回欄位說明**：`mounts[]`（含本地計算的 `status`/`reason` 及向量索引中的 `tags`）、`total`（返回數）、`matched_total`（按 `status` 過濾前的可讀總數）、`counts`（各狀態統計，不受 `status` 過濾影響），以及 `root_uri` 或 `root_uris`。常見錯誤：`400 INVALID_ARGUMENT`（非法狀態值或工具名）、`404 NOT_FOUND`（指定 `mcp` 未註冊）。
-**SDK**：Python `client.list_mcp_mounts(mcp=..., tool=..., target_uri=..., status=...)` · TypeScript `client.listMCPMounts(mcp, tool, options)` · Go `client.ListMCPMounts(ctx, mcp, tool, targetURI...)`
+**返回欄位說明**：`mounts[]`（含本地計算的 `status`/`reason` 及向量索引中的 `tags`）、`total`（返回數）、`matched_total`（本頁按 `status` 過濾前的可讀數）、`counts`（本頁各狀態統計）、`next_offset`（下一頁偏移量，結束時為 null；過濾後本頁可能為空），以及 `root_uris`（查詢的工具根目錄）。過濾條件無匹配時返回空列表；指定 MCP 已登出時仍可查詢其殘留掛載。常見錯誤：`400 INVALID_ARGUMENT`（非法狀態值、服務名、工具名或 URI）。
+**SDK 分頁**：Python `client.list_mcp_mounts(mcp, tool, target_uri, offset=offset, limit=limit)` · TypeScript `client.listMCPMounts(mcp, tool, targetUri, { offset, limit })` · Go `client.ListMCPMounts(ctx, mcp, tool, &openviking.ListMCPMountsOptions{TargetURI: targetURI, Offset: offset, Limit: limit})`。將返回的 `next_offset` 作為下一次請求的 offset，即使當前頁沒有掛載也繼續翻頁，直到 `next_offset` 為 null。
 
 ### 解除安裝即時上下文節點
 

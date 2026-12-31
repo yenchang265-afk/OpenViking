@@ -1000,14 +1000,14 @@ class TaskTracker:
         return await self._store.get_durable_task(task_id, account_id=account_id, user_id=user_id)
 
     async def get_task_statuses(
-        self, items: Sequence[tuple[str, str, str]]
+        self, items: Sequence[tuple[str, str, str]], *, bypass_cache: bool = False
     ) -> dict[tuple[str, str, str], TaskStatus]:
         unique_items = list(dict.fromkeys(items))
         for _, account_id, user_id in unique_items:
             self._validate_owner(account_id, user_id)
         if not unique_items:
             return {}
-        return await self._store.get_task_statuses(unique_items)
+        return await self._store.get_task_statuses(unique_items, bypass_cache=bypass_cache)
 
     async def get_task_auth(self, task_id: str, *, account_id: str, user_id: str) -> Dict[str, Any]:
         self._validate_owner(account_id, user_id)
@@ -1106,6 +1106,23 @@ class TaskTracker:
         )
         selected = ordered if limit is None else ordered[:limit]
         return [self._public(task) for task in selected]
+
+    async def count_task_outcomes(
+        self,
+        *,
+        since: float,
+        until: float,
+        owner: tuple[str, str] | None,
+        task_type: str | None,
+        exclude_task_types: Collection[str],
+    ) -> tuple[int, int]:
+        return await self._store.count_task_outcomes(
+            since=since,
+            until=until,
+            owner=owner,
+            task_type=task_type,
+            exclude_task_types=exclude_task_types,
+        )
 
     async def list_root_tasks(
         self,
@@ -1352,6 +1369,7 @@ class TaskTracker:
         vector_written: bool = False,
         account_id: str,
         user_id: str,
+        token_usage: Optional[list[dict]] = None,
     ) -> None:
         await self._finish_work(
             task_id,
@@ -1362,6 +1380,7 @@ class TaskTracker:
             context_count_delta=max(context_count_delta, int(vector_written)),
             account_id=account_id,
             user_id=user_id,
+            token_usage=token_usage,
         )
 
     async def mark_work_failed(
@@ -1373,6 +1392,7 @@ class TaskTracker:
         errors: Optional[Collection[Any]] = None,
         account_id: str,
         user_id: str,
+        token_usage: Optional[list[dict]] = None,
     ) -> None:
         await self._finish_work(
             task_id,
@@ -1383,6 +1403,7 @@ class TaskTracker:
             context_count_delta=0,
             account_id=account_id,
             user_id=user_id,
+            token_usage=token_usage,
         )
 
     async def mark_work_requeued(
@@ -1414,6 +1435,7 @@ class TaskTracker:
         context_count_delta: int,
         account_id: str,
         user_id: str,
+        token_usage: Optional[list[dict]] = None,
     ) -> None:
         completions = self._completions
         if completions is not None:
@@ -1423,6 +1445,7 @@ class TaskTracker:
                 error=error,
                 errors=tuple(errors) if errors is not None else None,
                 context_count_delta=context_count_delta,
+                token_usage=token_usage,
             )
             mutation = await run_to_completion(
                 lambda: completions.submit(
@@ -1440,6 +1463,7 @@ class TaskTracker:
                     context_count_delta=context_count_delta,
                     account_id=account_id,
                     user_id=user_id,
+                    **({"token_usage": token_usage} if token_usage is not None else {}),
                 )
             )
         await self._emit_terminal(task_id, account_id, user_id, mutation)

@@ -12,6 +12,8 @@ description: OVPack 匯出、匯入、帳號備份、恢復、非同步下載以
 
 ## OVPack 匯出與匯入
 
+匯出/匯入暫不支援即時上下文遷移。節點檔案按普通檔案處理，不遷移掛載記錄；需要保留掛載關係時請使用備份/恢復。
+
 ### 匯出 OVPack
 
 `POST /api/v1/pack/export` · 許可權：`USER / ADMIN / ROOT`（受 URI ACL 約束）
@@ -99,7 +101,7 @@ curl -X POST http://localhost:1933/api/v1/pack/import \
 
 ### 全量備份與恢復（僅 ROOT）
 
-全量備份與恢復面向**全部已註冊帳號**（含身份與使用者組、帳號配置、內容、ACL、凍結檔案策略、MCP 文件與 Live Context 掛載繫結；不含部署配置、API Key、Watch 控制檔案與派生關係——恢復保留目標已有 API Key 與目標獨有身份，替換已儲存帳號的內容、設定與 MCP 文件）。帳號身份資料寫入 `full-dump.json`（v2，緊湊 JSON，預設上限 256 MiB，由 `pack.full_dump_manifest_max_bytes` 控制）。
+全量備份與恢復面向**全部已註冊帳號**（含身份與使用者組、帳號配置、內容、ACL、凍結檔案策略、MCP 文件與 Live Context 掛載繫結；不含部署配置、API Key、Watch 控制檔案與派生關係——恢復保留目標已有 API Key、目標獨有身份及其私有 MCP 登錄檔，替換已儲存帳號的內容、設定與 MCP 文件）。帳號身份資料寫入 `full-dump.json`（v3，緊湊 JSON，預設上限 256 MiB，由 `pack.full_dump_manifest_max_bytes` 控制）。MCP 文件與掛載記錄分別寫入每個帳號資料包的 `_ovpack/mcps.json` 和 `_ovpack/live_context_nodes.jsonl`，與普通備份共用格式。舊版全量備份須重新生成。
 
 全量介面僅允許 `ROOT` 呼叫，固定非同步執行並返回 HTTP `202`（`{"status":"ok","result":{"task_id":"...","status":"accepted"}}`）：
 
@@ -126,7 +128,7 @@ ov task status <restore-task-id> --sudo
 
 `POST /api/v1/pack/backup` · 許可權：`ADMIN / ROOT`
 
-將當前帳號匯出為僅用於恢復的 `.ovpack` 備份包，包含 `viking://resources`、所有 `viking://user/{user_id}`（含 `sessions` 及可能儲存外部服務憑據的 privacy 配置目錄）和 `viking://agent`，不含 `temp`、`queue`、使用者帳號及 OpenViking API Key。單帳號備份僅允許 `ROOT` 或 `ADMIN` 對只有一個管理員使用者的帳號呼叫，多使用者帳號會被拒絕（全帳號備份請由 `ROOT` 呼叫 `POST /api/v1/admin/full-backup`）。公開單帳號備份不採集路徑 ACL 或 Live Context 掛載索引，也不開放 ACL 或掛載引數。ZIP 包不加密且逐檔案讀取線上資料，強一致場景請在備份視窗暫停寫入。
+將當前帳號匯出為僅用於恢復的 `.ovpack` 備份包，包含 `viking://resources`、所有 `viking://user/{user_id}`（含 `sessions` 及可能儲存外部服務憑據的 privacy 配置目錄）和 `viking://agent`，不含 `temp`、`queue`、使用者帳號及 OpenViking API Key。單帳號備份僅允許 `ROOT` 或 `ADMIN` 對只有一個管理員使用者的帳號呼叫，多使用者帳號會被拒絕（全帳號備份請由 `ROOT` 呼叫 `POST /api/v1/admin/full-backup`）。公開單帳號備份包含 MCP 登錄檔（`_ovpack/mcps.json`）與全部 Live Context 掛載記錄（`_ovpack/live_context_nodes.jsonl`），包括孤立記錄；不採集路徑 ACL，也不開放 ACL 或掛載引數。ZIP 包不加密且逐檔案讀取線上資料，備份期間須暫停所有寫入，包括 MCP 註冊、掛載與 Privacy 修改。
 
 **請求引數**
 
@@ -165,7 +167,7 @@ curl -X POST http://localhost:1933/api/v1/pack/backup \
 
 `POST /api/v1/pack/restore` · 許可權：`ADMIN / ROOT`
 
-將 `POST /api/v1/pack/backup` 生成的備份包恢復到當前帳號對應作用域根目錄。僅允許 `ROOT` 或 `ADMIN` 對只有一個管理員使用者的帳號呼叫，多使用者帳號會被拒絕。公開的資料恢復沿用目標 ACL 與 Live Context 掛載繫結，不開放 ACL 或掛載恢復引數。資料恢復不建立使用者帳號、不恢復 API Key，遷移至新環境後需按相同 `user_id` 建立帳號並簽發新 API Key。新版服務端相容僅含 `resources` 和 `user` 的 v3 備份；含 `agent` 的備份需支援該作用域的服務端。
+將 `POST /api/v1/pack/backup` 生成的備份包恢復到當前帳號對應作用域根目錄。僅允許 `ROOT` 或 `ADMIN` 對只有一個管理員使用者的帳號呼叫，多使用者帳號會被拒絕。公開的資料恢復沿用目標 ACL，並從歸檔恢復 MCP 登錄檔與 Live Context 掛載記錄，不開放 ACL 或掛載恢復引數。使用 `on_conflict=overwrite` 時，替換完整登錄檔集合及恢復作用域內的掛載記錄，保留原始掛載欄位與 Privacy 引用，不連線遠端 MCP；空快照清除目標對應後設資料。未宣告 `backup_files` 的舊普通備份只恢復檔案，保留目標登錄檔與掛載記錄。資料恢復不建立使用者帳號、不恢復 API Key，遷移至新環境後需按相同 `user_id` 建立帳號並簽發新 API Key。新版服務端相容僅含 `resources` 和 `user` 的 v3 備份；含 `agent` 的備份需支援該作用域的服務端。
 
 **請求引數**
 

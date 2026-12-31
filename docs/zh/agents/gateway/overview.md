@@ -25,7 +25,7 @@ OpenViking 上下文 API 是一個模型 API 代理：把客戶端的 Base URL �
 | **上游** | 模型服務地址與憑據，單上游固定一種協議（[配置上游](studio-management.md#upstreams)）。 |
 | **上下文配置** | 命名的召回、儲存、壓縮、工具與封存策略（[上下文配置](studio-management.md#context-profiles)）。 |
 | **閘道器金鑰（`ovgw_…`）** | 繫結 1 位 OpenViking 使用者 + 1 份配置 + 一組上游（[閘道器金鑰](studio-management.md#gateway-keys)）。 |
-| **閘道器管理金鑰（`ovgm_…`）** | 可選部署級金鑰，控制上游與配置的修改許可權（[管理金鑰](operations.md#gateway-management-key)）。 |
+| **閘道器管理金鑰（`ovgm_…`）** | 部署級金鑰，修改上游與配置時必須提供（[管理金鑰](operations.md#gateway-management-key)）。 |
 | **OpenViking 工具** | 閘道器在回覆中代執行的 `openviking_*` 工具（[內建工具](connect-clients.md#openviking-tools)）。 |
 
 ## 架構與單輪處理流程 {#how-it-works}
@@ -85,9 +85,9 @@ OpenViking 上下文 API 是一個模型 API 代理：把客戶端的 Base URL �
 
 ### 遠端服務（API Key 模式） {#remote-server}
 
-1. `openviking-server init` 選遠端繫結並開啟閘道器（限制普通使用者改上游則生成 `ovgm_…` 管理金鑰），重啟服務。
+1. `openviking-server init` 選遠端繫結並開啟閘道器，複製生成的 `ovgm_…` 管理金鑰，重啟服務。
 2. 用 OpenViking API Key 登入 `https://ov.example.com/studio/` → **上下文 API**。
-3. 依次在**上游**新增並測試模型端點 → **上下文配置**點推薦建立 → **金鑰**簽發 `ovgw_…` 金鑰。
+3. 點**輸入閘道器管理金鑰**並貼上 → 在**上游**新增並測試模型端點 → **上下文配置**點推薦建立 → **金鑰**簽發 `ovgw_…` 金鑰。
 
 ### 傳送測試請求並驗證記憶 {#verify-memory}
 

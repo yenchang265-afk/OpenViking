@@ -2,11 +2,11 @@ export default {
   directoryOptions: '選擇其他資料身份（進階）',
   rootSetupTitle: '開始使用工作臺',
   rootSetupDescription:
-    'Root Key 用於管理服務，不能直接訪問使用者資料。當前 Account：{{account}}。建立使用身份後，可在憑據結果中進入工作臺；團隊成員的身份不會自動替換你的工作臺身份。',
+    'Root Key 用於管理服務，不能直接訪問使用者資料。當前 Account：{{account}}。建立使用身份後，可在金鑰彈窗中選擇以該身份登入；團隊成員的身份不會自動替換你的工作臺身份。',
   rootSetupCreate: '建立使用身份',
   rootSetupExisting: '配置已有 User Key',
   verifyDirectoryHint:
-    '可選。需要額外的管理許可權時填寫。Account Admin 管理本 Account，Root 管理服務與所有 Account。',
+    '日常訪問可留空。僅在需要額外管理許可權時填寫。帳號管理員可管理所屬帳號，Root 可管理服務和所有帳號。',
   loadDirectory: '載入 Account 和 User',
   directoryHint: '使用 Root 或 Admin API Key 瀏覽可選身份。',
   directoryControlRequired:
@@ -51,9 +51,9 @@ export default {
   healthRequestFailed: '檢查服務健康狀態時失敗：',
   dataRequestFailed: '檢查記憶訪問許可權時失敗：',
   enter: '進入 Studio',
-  keyLabel: 'API Key',
+  keyLabel: '連線 API 金鑰',
   keyHelp:
-    '可填寫 User、Account Admin 或 Root Key，驗證後自動識別權限和身份。開發模式無需填寫。',
+    '檢視個人資料，請填寫使用者或帳號管理員金鑰。Root 金鑰可用於管理服務，不能直接訪問使用者資料。驗證後會自動識別身份和角色。開發模式無需金鑰。',
   advanced: '開源進階連線配置（選填）',
   loadUsers: '讀取此帳號的使用者',
   loadingUsers: '正在讀取使用者…',

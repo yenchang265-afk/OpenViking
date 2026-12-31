@@ -21,16 +21,16 @@ description: 管理閘道器上游、上下文配置、閘道器金鑰、用量�
 
 在 `X-API-Key` 或 `Authorization: Bearer` 中攜帶 OpenViking API Key（其他 `Authorization` 方案不視為金鑰，兩個請求頭攜帶不同金鑰返回 `401 credential_conflict`；身份快取 ≤ 30 秒；本地 dev 模式固定為 root `default/default`；不支援 `trusted` 模式）。所有端點均接受可選 `?account_id=<id>`，僅 root 可跨帳號指定，admin 和 user 限於本帳號。
 
-配置閘道器管理金鑰後，修改或測試上游/上下文配置及匯入 VLM 配置必須攜帶 `X-OpenViking-Gateway-Management-Key`（admin 和 root 亦然；錯誤金鑰直接返回 `401 management_key_invalid`）。管理金鑰可單獨呼叫 `/access` 與讀寫上游/上下文配置（`account_id` 預設 `default`）；簽發金鑰、讀取概覽與日誌始終需要 OpenViking 身份。
+修改上游與上下文配置、測試上游、拉取模型列表及匯入 VLM 配置必須攜帶 `X-OpenViking-Gateway-Management-Key`，admin 和 root 亦然：未攜帶返回 `403 management_key_required`，金鑰錯誤返回 `401 management_key_invalid`。部署未設[管理金鑰](../../agents/gateway/operations.md#gateway-management-key)時，這些呼叫返回 `403 management_key_not_configured`；僅本地 dev 模式的 OpenViking 服務可免金鑰呼叫。管理金鑰可單獨呼叫 `/access` 與讀寫上游/上下文配置（`account_id` 預設 `default`）；簽發金鑰、讀取概覽與日誌始終需要 OpenViking 身份。
 
-| 操作 | 未設定管理金鑰 | 已設定管理金鑰 |
-|---|---|---|
-| 讀取上游與上下文配置 | 本帳號使用者 | 本帳號使用者，或單獨使用管理金鑰（任意帳號） |
-| 寫/刪上游與配置；測試/拉取模型 | 本帳號使用者 | 必須攜帶管理金鑰 |
-| 匯入服務端 VLM 配置 | 嵌入部署 root | 必須攜帶管理金鑰（僅嵌入部署） |
-| 簽發/讀取/吊銷金鑰；重置儲存 | user 限本人 · admin 限本帳號 · root 限目標帳號 | 同左（管理金鑰不附加許可權） |
-| 讀取概覽與請求日誌 | user 限本人 · admin/root 限本帳號 | 同左（必須攜帶 OpenViking 身份） |
-| 刪除使用者 / 帳號閘道器資料 | 使用者資料：admin 或 root · 帳號資料：root | 同左 |
+| 操作 | 可呼叫者 |
+|---|---|
+| 讀取上游與上下文配置 | 本帳號使用者，或單獨使用管理金鑰（任意帳號） |
+| 寫/刪上游與配置；測試/拉取模型 | 管理金鑰 |
+| 匯入服務端 VLM 配置 | 管理金鑰（僅嵌入部署） |
+| 簽發/讀取/吊銷金鑰；重置儲存 | user 限本人 · admin 限本帳號 · root 限目標帳號 |
+| 讀取概覽與請求日誌 | user 限本人 · admin/root 限本帳號 |
+| 刪除使用者 / 帳號閘道器資料 | 使用者資料：admin 或 root · 帳號資料：root |
 
 ## 許可權、概覽與發現
 
@@ -68,7 +68,7 @@ curl "http://127.0.0.1:1933/context/admin/access" \
 }
 ```
 
-**返回欄位**：`managed`（是否配置管理金鑰）、能力布林值（`can_write_objects`、`can_import_vlm`、`can_issue_for_others`）、`role` / `account_id` / `user_id` 以及 `warnings`（獨立閘道器連線公共 OpenViking 服務且未設管理金鑰時包含 `"public_openviking_without_management_key"`）。無效 OpenViking API Key 返回 `401 openviking_http_401`。
+**返回欄位**：`managed`（是否配置管理金鑰）、能力布林值（`can_write_objects`、`can_import_vlm`、`can_issue_for_others`）、`role` / `account_id` / `user_id` 以及 `warnings`（未設管理金鑰且呼叫方無寫許可權時為 `["management_key_not_configured"]`，否則為空）。無效 OpenViking API Key 返回 `401 openviking_http_401`。
 **SDK**：僅 HTTP。
 
 ### 查詢用量概覽
@@ -213,7 +213,7 @@ curl "http://127.0.0.1:1933/context/admin/logs?limit=50" \
 ]
 ```
 
-**返回欄位**：後設資料按分組涵蓋身份與路由（`request_id`、`endpoint`、`kind`、`model`、`stream`、`upstream_id`、`credential_id`、`session`、`protocol`、`peer`、`session_source`）、狀態/轉移/錯誤（`status`、客戶端中斷為 `499`、`error_reason`、`error_origin`、`error_class`、`upstream_error_code`、`stream_error`、`client_disconnected`、`failover[]`、`degradation`、`degradations`、`revocation_reason`、`bookkeeping_failed`）、記憶/工具/壓縮（`recall_reason`、`recall_count`、`recall_ms`、`replay_hits`、`capture_status`、`capture_reason`、`capture_messages`、`openviking_session`、`tool_skip_reason`、`tool_stop_reason`、`compaction_failed`、`context_tokens`、`context_window`）與用量/耗時（`input_tokens` 含快取讀寫、`output_tokens`、`first_upstream_*` / `hidden_upstream_*`、`upstream_calls[]`、`read_ms` / `auth_ms` / `route_ms` / `prepare_ms` / `added_ms` / `upstream_ttfb_ms` / `first_chunk_ms` / `total_ms` / `compaction_ms`）。`estimated_cost` 讀取時計算（無定價時省略，不可估時為 `null`）。另在 `snapshot_interval_seconds > 0` 時，各閘道器程序週期輸出 `{"event": "snapshot", "schema": 1}` 區間狀態行，不含租戶 ID。
+**返回欄位**：後設資料按分組涵蓋身份與路由（`request_id`、`endpoint`、`kind`、`model`、`stream`、`upstream_id`、`credential_id`、`session`、`protocol`、`peer`、`session_source`）、狀態/轉移/錯誤（`status`、客戶端中斷為 `499`、`error_reason`、`error_origin`、`error_class`、`upstream_error_code`、`stream_error`、`client_disconnected`、`failover[]`、`degradation`、`degradations`、`revocation_reason`、`bookkeeping_failed`）、記憶/工具/壓縮（`recall_reason`、`recall_count`、`recall_ms`、`replay_hits`、`context_skip_reason`（未注入上下文的原因）、`capture_status`、`capture_reason`、`capture_messages`、`openviking_session`、`tool_skip_reason`、`tool_stop_reason`、`tools[]`（每次閘道器工具呼叫一條：`round`、`name`、`outcome` 取 `done` / `failed` / `skipped` / `unknown`、`reason`、`duration_ms`、`result_bytes`）、`compaction_failed`、`context_tokens`、`context_window`）與用量/耗時（`input_tokens` 含快取讀寫、`output_tokens`、`first_upstream_*` / `hidden_upstream_*`、`upstream_calls[]`、`read_ms` / `auth_ms` / `route_ms` / `prepare_ms` / `added_ms` / `upstream_ttfb_ms` / `first_chunk_ms` / `total_ms` / `compaction_ms`）。`estimated_cost` 讀取時計算（無定價時省略，不可估時為 `null`）。另在 `snapshot_interval_seconds > 0` 時，各閘道器程序週期輸出 `{"event": "snapshot", "schema": 1}` 區間狀態行，不含租戶 ID。
 **SDK**：僅 HTTP。
 
 ### 查詢客戶端接入地址
@@ -389,7 +389,7 @@ curl "http://127.0.0.1:1933/context/admin/upstreams/openai?account_id=team" \
 
 ### 建立或替換上游
 
-`PUT /context/admin/upstreams/{identifier}` · 許可權：`寫許可權（已配管理金鑰時須攜帶）`
+`PUT /context/admin/upstreams/{identifier}` · 許可權：`管理金鑰（未設金鑰的本地 dev 模式除外）`
 
 在 `{identifier}` 下建立或整包替換上游配置（未知欄位報 `422 invalid_configuration`）。省略 `priority` 時保留已存值（新建為 `0`）。`api_key` 與 `headers` 只寫不讀：`base_url` 不變時留空或省略均保留已存憑據（提交 `headers` 物件替換整組，空字串項沿用同名舊值）；**修改 `base_url` 會清空已存 `api_key` 及全部請求頭值**。
 
@@ -443,12 +443,12 @@ curl -X PUT "http://127.0.0.1:1933/context/admin/upstreams/openai?account_id=tea
 }
 ```
 
-**返回欄位**：儲存後的可編輯上游檢視（含 `has_api_key`、`header_names`、`revision`）。常見錯誤：`403 management_key_required`、`422 invalid_configuration`（絕不回顯提交的憑據）、`422 upstream_address_blocked`（[上游地址限制](../../agents/gateway/operations.md#upstream-egress)）。
+**返回欄位**：儲存後的可編輯上游檢視（含 `has_api_key`、`header_names`、`revision`）。常見錯誤：`403 management_key_required` 或 `management_key_not_configured`、`422 invalid_configuration`（絕不回顯提交的憑據）、`422 upstream_address_blocked`（[上游地址限制](../../agents/gateway/operations.md#upstream-egress)）。
 **SDK**：僅 HTTP。
 
 ### 刪除上游
 
-`DELETE /context/admin/upstreams/{identifier}` · 許可權：`寫許可權（已配管理金鑰時須攜帶）`
+`DELETE /context/admin/upstreams/{identifier}` · 許可權：`管理金鑰（未設金鑰的本地 dev 模式除外）`
 
 刪除未被閘道器金鑰引用的上游。若仍有金鑰引用，返回 `409 in_use`（含 `key_count`）；請先吊銷相關金鑰或設定 `enabled: false`。
 
@@ -479,7 +479,7 @@ curl -X DELETE "http://127.0.0.1:1933/context/admin/upstreams/openai?account_id=
 
 ### 測試上游連線或模型
 
-`POST /context/admin/upstreams/{identifier}/test` · 許可權：`寫許可權（已配管理金鑰時須攜帶）`
+`POST /context/admin/upstreams/{identifier}/test` · 許可權：`管理金鑰（未設金鑰的本地 dev 模式除外）`
 
 執行連通性測試（`{}`，請求 `GET /v1/models`，設定了 `models_url` 時請求該地址）或輕量非流式生成測試（`{"model": "<名稱>"}`，解析別名並附加允許的 OpenViking 工具）。超時取 `min(upstream_timeout_seconds, 60s)`。
 
@@ -517,7 +517,7 @@ curl -X POST "http://127.0.0.1:1933/context/admin/upstreams/openai/test" \
 
 ### 拉取上游模型列表
 
-`POST /context/admin/upstreams/{identifier}/models` · 許可權：`寫許可權（已配管理金鑰時須攜帶）`
+`POST /context/admin/upstreams/{identifier}/models` · 許可權：`管理金鑰（未設金鑰的本地 dev 模式除外）`
 
 向已儲存上游發起單次不翻頁的模型列表 `GET`（Chat/Responses 追加 `/models`；Anthropic 追加 `/v1/models?limit=1000` 並預設附 `anthropic-version: 2023-06-01`；設定了 `models_url` 時原樣使用該地址；響應體上限 1 MiB，超時取 `min(upstream_timeout_seconds, 60s)`），不修改已存配置。
 
@@ -556,7 +556,7 @@ curl -X POST "http://127.0.0.1:1933/context/admin/upstreams/openai/models" \
 
 ### 匯入服務端 VLM 配置
 
-`POST /context/admin/upstreams/import-vlm` · 許可權：`管理金鑰（未設時限嵌入部署 Root）`
+`POST /context/admin/upstreams/import-vlm` · 許可權：`管理金鑰（未設金鑰的本地 dev 模式除外）`
 
 將嵌入部署的 OpenViking 服務端 VLM 憑據匯入目標帳號，固定生成 ID `vlm-<credential id>`。重複匯入會重新整理服務端來源欄位（`base_url`、`api_key`、`headers`、`protocol`、`vendor`、`coding_plan`、`append_endpoint_path`、`key_header`），保留閘道器側編輯的欄位（`name`、`enabled`、`priority`、`models`、`aliases`、`context_windows`、`allow_coding_plan`、`failover`、`prices`、`currency`）。`models_url` 會重置為 `null`。
 
@@ -598,7 +598,7 @@ curl -X POST "http://127.0.0.1:1933/context/admin/upstreams/import-vlm" \
 }
 ```
 
-**返回欄位**：`imported`、`needs_confirmation`（需顯式開啟 `allow_coding_plan: true` 的 Coding Plan 上游）與 `skipped`（`reason`：`"openai_codex"`、`"litellm_no_api_base"`、`"litellm_unsupported_route"`、`"upstream_address_blocked"` 或 `"invalid_configuration"`）。獨立閘道器返回 `404 vlm_import_unavailable`，無許可權返回 `403 vlm_import_forbidden`。
+**返回欄位**：`imported`、`needs_confirmation`（需顯式開啟 `allow_coding_plan: true` 的 Coding Plan 上游）與 `skipped`（`reason`：`"openai_codex"`、`"litellm_no_api_base"`、`"litellm_unsupported_route"`、`"upstream_address_blocked"` 或 `"invalid_configuration"`）。獨立閘道器返回 `404 vlm_import_unavailable`，無寫許可權返回 `403 management_key_required` 或 `management_key_not_configured`。
 **SDK**：僅 HTTP。
 
 ## 上下文配置
@@ -694,7 +694,7 @@ curl "http://127.0.0.1:1933/context/admin/policies/default" \
 
 ### 建立或替換上下文配置
 
-`PUT /context/admin/policies/{identifier}` · 許可權：`寫許可權（已配管理金鑰時須攜帶）`
+`PUT /context/admin/policies/{identifier}` · 許可權：`管理金鑰（未設金鑰的本地 dev 模式除外）`
 
 在 `{identifier}` 下建立或整包替換上下文配置（拒絕未知欄位並返回 `422 invalid_configuration`；回傳的儲存欄位 `id` 與 `revision` 會被自動忽略）。
 
@@ -739,12 +739,12 @@ curl -X PUT "http://127.0.0.1:1933/context/admin/policies/strict?account_id=team
 }
 ```
 
-**返回欄位**：儲存後的上下文配置及遞增後的 `revision`。常見錯誤：`403 management_key_required`、`422 invalid_configuration`。
+**返回欄位**：儲存後的上下文配置及遞增後的 `revision`。常見錯誤：`403 management_key_required` 或 `management_key_not_configured`、`422 invalid_configuration`。
 **SDK**：僅 HTTP。
 
 ### 刪除上下文配置
 
-`DELETE /context/admin/policies/{identifier}` · 許可權：`寫許可權（已配管理金鑰時須攜帶）`
+`DELETE /context/admin/policies/{identifier}` · 許可權：`管理金鑰（未設金鑰的本地 dev 模式除外）`
 
 刪除未被閘道器金鑰引用的上下文配置。若仍被引用，返回 `409 in_use`（含 `key_count`）。
 
@@ -1085,16 +1085,16 @@ curl -X POST "http://127.0.0.1:1935/context/host/upstreams/models" \
 |---|---|---|
 | 400 | `unknown_user`、`unknown_policy`、`unknown_upstream`、`user_required` | 目標物件不存在，或 root 簽發金鑰未提供 `user_id` 與 `openviking_key` |
 | 401 | `management_key_invalid`、`credential_conflict`、`openviking_http_401`、`openviking_identity_missing` | 管理金鑰錯誤、`X-API-Key` 與 `Authorization: Bearer` 金鑰衝突，或 OpenViking API Key 被拒絕/無對應身份 |
-| 403 | `management_key_required`、`trusted_mode_unsupported`、`other_account`、`forbidden`、`root_key_not_allowed`、`vlm_import_forbidden` | 許可權不足、越權跨帳號或認證模式不支援 |
+| 403 | `management_key_required`、`management_key_not_configured`、`trusted_mode_unsupported`、`other_account`、`forbidden`、`root_key_not_allowed` | 請求未攜帶或部署未設管理金鑰、許可權不足、越權跨帳號或認證模式不支援 |
 | 404 | `not_found`、`vlm_import_unavailable` | 物件不存在/不可見，或獨立閘道器呼叫 VLM 匯入 |
 | 409 | `in_use`（含 `key_count`）、`user_key_unreadable` | 物件仍被金鑰引用，或目標使用者金鑰僅存雜湊需傳 `openviking_key` |
 | 422 | `invalid_configuration` | 請求體或 `base_url` 非法（絕不回顯憑據） |
 | 422 | `upstream_address_blocked` | `upstream_egress: public` 下 `base_url` 或 `models_url` 不是 HTTPS 或為非公網 IP |
 | 503 | `openviking_unavailable`、`openviking_unreachable`、`openviking_timeout`、`openviking_version_mismatch`（含 `required_version`） | OpenViking 不可達、超時，或版本低於獨立閘道器要求 |
 
-### 模型路由錯誤
+### 模型路由錯誤 {#model-route-errors}
 
-閘道器在 `/context/v1/*`、`/context/api/v3/*`、`/context/api/compatible/v1/*` 產生的錯誤體為 `{"reason": "...", "detail": "...", "request_id": "..."}`（服務商錯誤原樣透傳；Responses 路由上的 WebSocket 請求返回空 `426`，日誌記為 `websocket_unsupported`）。
+閘道器在 `/context/v1/*`、`/context/api/v3/*`、`/context/api/compatible/v1/*` 產生的錯誤體為 `{"reason": "...", "detail": "...", "request_id": "..."}`（服務商錯誤原樣透傳；Responses 路由上的 WebSocket 請求返回空 `426`，日誌記為 `websocket_unsupported`）。請求啟用[診斷資訊](../../agents/gateway/connect-clients.md#response-diagnostics)時，錯誤體還帶 `openviking_diagnostics`。
 
 | 來源 | HTTP 與 `reason` |
 |---|---|

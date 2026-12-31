@@ -16,6 +16,8 @@ ov language zh-CN   # 或：ov lang zh-CN
 ov --version
 ```
 
+在 Linux RISC-V 上，請從發行版倉庫安裝 Node.js 和 npm；Node.js 官方目前不提供 `linux-riscv64` 預編譯包。
+
 在指令碼或 Agent 環境中，也可以通過環境變數 `OPENVIKING_LANG=zh-CN` 或 `OPENVIKING_LANG=en` 指定語言，無需預先儲存語言配置；若本地已儲存語言設定，則優先於環境變數生效。
 
 ## 連線服務

@@ -69,6 +69,13 @@ class SQLiteTaskWorkStore(SQLTaskWorkStore):
                     raise RuntimeError(f"Unsupported SQLite task schema version: {version}")
                 await connection.run_sync(self._models.Base.metadata.create_all)
                 work_table = self._models.Work.__tablename__
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                columns = await connection.execute(text(f"PRAGMA table_info({work_table})"))
+                if "token_usage" not in {column[1] for column in columns}:
+                    await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                        text(f"ALTER TABLE {work_table} ADD COLUMN token_usage JSON")
+                    )
                 await connection.execute(
                     # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
                     text(

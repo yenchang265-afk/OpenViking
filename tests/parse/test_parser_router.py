@@ -169,7 +169,8 @@ def test_parser_registry_keeps_typescript_ts_on_text_fallback(tmp_path):
     assert ParserRegistry().get_parser_for_file(path) is None
 
 
-def test_directories_never_route_to_understanding(monkeypatch, tmp_path):
+@pytest.mark.asyncio
+async def test_directories_never_route_to_understanding(monkeypatch, tmp_path):
     config = SimpleNamespace(
         parser_api=SimpleNamespace(
             enable=True,
@@ -189,6 +190,8 @@ def test_directories_never_route_to_understanding(monkeypatch, tmp_path):
     )
 
     assert not UnifiedResourceProcessor().should_use_understanding_api(resource)
+    with pytest.raises(ValueError, match="DirectoryParser"):
+        await ParserRegistry().parse(tmp_path)
 
 
 @pytest.mark.asyncio

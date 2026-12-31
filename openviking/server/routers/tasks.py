@@ -9,6 +9,7 @@ endpoints to check completion, results, or errors.
 
 import asyncio
 import json
+import time
 from typing import Any, AsyncGenerator, Callable, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -29,7 +30,7 @@ from openviking.service.task.handlers.directory_expire.targets import (
     DirectoryTaskTarget,
 )
 from openviking.service.task.store_base import SYSTEM_TASK_ACCOUNT_ID, SYSTEM_TASK_USER_ID
-from openviking.service.task.tracker import get_task_tracker
+from openviking.service.task.tracker import TaskTracker, get_task_tracker
 from openviking_cli.exceptions import (
     FailedPreconditionError,
     InvalidArgumentError,
@@ -246,6 +247,41 @@ async def emit_task(
         scope=args.scope,
     )
     return Response(status="ok", result=task.to_dict())
+
+
+@router.get("/tasks/summary")
+async def summarize_tasks(
+    task_type: Optional[str] = Query(None, description="Filter by task type"),
+    _ctx: RequestContext = Depends(get_request_context),
+):
+    """Summarize completed and failed attempts in the trailing 24 hours.
+
+    Uses the completed-task retention window, independently of list limits,
+    resource folding and status filters. Internal tasks are excluded.
+    """
+    until = time.time()
+    since = until - TaskTracker.TTL_COMPLETED
+    root_scope = _ctx.role == Role.ROOT
+    completed, failed = await get_task_tracker().count_task_outcomes(
+        since=since,
+        until=until,
+        owner=None if root_scope else (_ctx.account_id, _ctx.user.user_id),
+        task_type=task_type,
+        exclude_task_types=() if root_scope else FULL_DUMP_TASK_TYPES,
+    )
+    total = completed + failed
+    return Response(
+        status="ok",
+        result={
+            "window_seconds": TaskTracker.TTL_COMPLETED,
+            "since": since,
+            "until": until,
+            "completed": completed,
+            "failed": failed,
+            "total": total,
+            "success_rate": completed / total * 100 if total else None,
+        },
+    )
 
 
 @router.get("/tasks/{task_id}")

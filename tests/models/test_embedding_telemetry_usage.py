@@ -5,9 +5,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from openviking.models.embedder.openai_embedders import OpenAIDenseEmbedder
 from openviking.telemetry.backends.memory import MemoryOperationTelemetry
 from openviking.telemetry.context import bind_telemetry
+
+pytestmark = pytest.mark.usefixtures("telemetry_model_usage_subscriber")
 
 
 def _usage(prompt_tokens: int, total_tokens: int):

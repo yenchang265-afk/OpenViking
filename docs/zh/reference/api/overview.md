@@ -143,6 +143,7 @@ curl "http://localhost:1933/api/v1/fs/ls?uri=viking://" -H "Authorization: Beare
 | GET | `/api/v1/fs/tree` | 獲取目錄樹 |
 | GET | `/api/v1/fs/stat` | 獲取資源狀態 |
 | GET | `/api/v1/fs/attrs` | 獲取邏輯擴充套件屬性 |
+| PATCH | `/api/v1/fs/attrs/metadata` | 更新非索引外部後設資料（單條或批次） |
 | POST | `/api/v1/fs/attrs/set_tags` | 設定檢索標籤（相容別名） |
 | POST | `/api/v1/fs/mkdir` | 建立目錄 |
 | DELETE | `/api/v1/fs` | 刪除資源 |
@@ -347,6 +348,7 @@ curl "http://localhost:1933/api/v1/fs/ls?uri=viking://" -H "Authorization: Beare
 | POST | `/api/v1/tasks/{task_id}/cancel` | 取消後臺任務 |
 | GET | `/api/v1/tasks` | 列出後臺任務 |
 | GET | `/api/v1/tasks/events` | 串流推送後臺任務變更（SSE） |
+| GET | `/api/v1/tasks/summary` | 彙總近 24 小時任務結果 |
 | GET | `/api/v1/observer/queue` | 佇列狀態 |
 | GET | `/api/v1/observer/vikingdb` | VikingDB 狀態 |
 | GET | `/api/v1/observer/models` | 模型狀態 |
@@ -358,7 +360,7 @@ curl "http://localhost:1933/api/v1/fs/ls?uri=viking://" -H "Authorization: Beare
 
 ### [閘道器管理](gateway.md)
 
-內嵌閘道器複用服務端埠，獨立閘道器使用自身埠。OpenViking API Key 決定帳號作用域；若配置了閘道器管理金鑰，修改上游與上下文配置時還需攜帶該金鑰。
+內嵌閘道器複用服務端埠，獨立閘道器使用自身埠。OpenViking API Key 決定帳號作用域；修改上游與上下文配置須攜帶閘道器管理金鑰，未設金鑰的本地 dev 模式除外。
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|

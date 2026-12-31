@@ -26,6 +26,7 @@ from openviking.approval.staging import is_pending_approval
 from openviking.core.item_search import ITEM_ATTRS_OMITTED, validate_item_declaration
 from openviking.core.namespace import is_content_root_uri
 from openviking.observability.log_safety import safe_uri_for_log
+from openviking.observability.task_usage import UsageCollector, bind_usage
 from openviking.parse.backend import ParserBackend, normalize_parser_backend
 from openviking.parse.mode import ParseMode, normalize_parse_mode
 from openviking.parse.network import (
@@ -127,6 +128,7 @@ _ADD_RESOURCE_ARGS_RESERVED_FIELDS = frozenset(
         "enforce_public_remote_targets",
         "resource_lock",
         "stage_callback",
+        "on_total_files",
         "target_was_reserved",
         "args",
         "strict",
@@ -147,6 +149,8 @@ _ADD_RESOURCE_ARGS_RESERVED_FIELDS = frozenset(
         "prepared_resource",
         "tags",
         "tag_mode",
+        "metadata",
+        "metadata_mode",
         "acl",
         "as_item",
         "item_attrs",
@@ -170,6 +174,7 @@ _INTERNAL_INGESTION_FIELDS = frozenset(
         "route_source",
         "skip_watch_management",
         "stage_callback",
+        "on_total_files",
         "to_is_directory",
         "watch_auth_state",
         "understanding_response_id",
@@ -329,12 +334,18 @@ class ResourceService:
         processor_kwargs: Dict[str, Any],
         tags: Optional[List[str]],
         tag_mode: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        metadata_mode: str = "replace",
     ) -> Dict[str, Any]:
         watch_kwargs = self._sanitize_watch_processor_kwargs(processor_kwargs)
         if tags is not None or tag_mode == "clear":
             if tags is not None:
                 watch_kwargs["tags"] = tags
             watch_kwargs["tag_mode"] = tag_mode
+        if metadata is not None or metadata_mode == "clear":
+            if metadata is not None:
+                watch_kwargs["metadata"] = metadata
+            watch_kwargs["metadata_mode"] = metadata_mode
         return watch_kwargs
 
     @staticmethod
@@ -352,9 +363,20 @@ class ResourceService:
         *,
         tags: Optional[List[str]],
         tag_mode: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        metadata_mode: str = "replace",
     ) -> None:
         if (tags is not None or tag_mode == "clear") and tag_mode not in _ADD_RESOURCE_TAG_MODES:
             raise InvalidArgumentError(f"unsupported tag mode: {tag_mode}")
+        if metadata is not None or metadata_mode == "clear":
+            from openviking.core.index_metadata import (
+                validate_external_metadata,
+                validate_metadata_mode,
+            )
+
+            validate_metadata_mode(metadata_mode)
+            if metadata is not None:
+                validate_external_metadata(metadata)
 
     @staticmethod
     def _ensure_single_resource_target(
@@ -645,6 +667,8 @@ class ResourceService:
         parse_mode: ParseMode,
         tags: Optional[List[str]],
         tag_mode: str,
+        metadata: Optional[Dict[str, Any]],
+        metadata_mode: str,
         acl: AclSpec | dict[str, Any] | None,
         allow_local_path_resolution: bool,
         enforce_public_remote_targets: bool,
@@ -679,6 +703,8 @@ class ResourceService:
             "parse_mode": parse_mode.value,
             "tags": list(tags) if tags is not None else None,
             "tag_mode": tag_mode,
+            "metadata": dict(metadata) if metadata is not None else None,
+            "metadata_mode": metadata_mode,
             "acl": acl,
             "allow_local_path_resolution": allow_local_path_resolution,
             "enforce_public_remote_targets": enforce_public_remote_targets,
@@ -931,6 +957,7 @@ class ResourceService:
         resource_lock: Optional[Dict[str, Any]],
         stage_callback: Callable[[str], Any],
         task_auth: Optional[Dict[str, Any]] = None,
+        on_total_files: Optional[Callable[[int], None]] = None,
     ) -> Dict[str, Any]:
         """Execute one durable add-resource job inside its QueueFS consumer."""
         if msg.job_phase is AddResourcePhase.SOURCE:
@@ -1036,10 +1063,13 @@ class ResourceService:
                     acl=msg.acl,
                     tags=msg.tags,
                     tag_mode=msg.tag_mode,
+                    metadata=msg.metadata,
+                    metadata_mode=msg.metadata_mode,
                     allow_local_path_resolution=msg.allow_local_path_resolution,
                     enforce_public_remote_targets=msg.enforce_public_remote_targets,
                     resource_lock=resource_lock,
                     stage_callback=stage_callback,
+                    on_total_files=on_total_files,
                     watch_auth_state=watch_auth_state,
                     prepared_resource=prepared_resource,
                     internal_task=msg.internal_task,
@@ -1084,7 +1114,12 @@ class ResourceService:
             summarize=msg.summarize,
             build_index=msg.build_index,
             processing_mode=msg.processing_mode,
-            ingest_options=IngestOptions.from_search_tags(msg.tags, mode=msg.tag_mode),
+            ingest_options=IngestOptions.from_search_tags(
+                msg.tags,
+                mode=msg.tag_mode,
+                metadata=msg.metadata,
+                metadata_mode=msg.metadata_mode,
+            ),
         )
 
     def _restore_source_task_auth(
@@ -1321,6 +1356,8 @@ class ResourceService:
                                 )
                             )
                     else:
+                        if processor_kwargs.get("temp_file_id"):
+                            prepared.meta["source_kind"] = "upload"
                         staged_source = await stage_source(
                             prepared,
                             viking_fs=self._viking_fs,
@@ -1402,6 +1439,8 @@ class ResourceService:
         manage_watch: bool,
         tags: Optional[List[str]],
         tag_mode: str,
+        metadata: Optional[Dict[str, Any]],
+        metadata_mode: str,
         acl: AclSpec | None,
         to_is_directory: Optional[bool],
         allow_local_path_resolution: bool,
@@ -1482,6 +1521,8 @@ class ResourceService:
                 skip_watch_management=not manage_watch,
                 tags=tags,
                 tag_mode=tag_mode,
+                metadata=metadata,
+                metadata_mode=metadata_mode,
                 as_item=processor_kwargs.get("as_item", False),
                 item_attrs=processor_kwargs.get("item_attrs"),
                 allow_local_path_resolution=(
@@ -1565,6 +1606,8 @@ class ResourceService:
                             },
                             tags,
                             tag_mode,
+                            metadata,
+                            metadata_mode,
                         ),
                         watch_auth_state=plan.task_auth or None,
                         ctx=ctx,
@@ -1792,6 +1835,8 @@ class ResourceService:
         is_active: Optional[bool] = None,
         tags: Optional[List[str]] = None,
         tag_mode: str = "replace",
+        metadata: Optional[Dict[str, Any]] = None,
+        metadata_mode: str = "replace",
         allow_local_path_resolution: bool = True,
         enforce_public_remote_targets: bool = False,
         add_type: Optional[str] = None,
@@ -1835,6 +1880,8 @@ class ResourceService:
             manage_watch=True,
             tags=tags,
             tag_mode=tag_mode,
+            metadata=metadata,
+            metadata_mode=metadata_mode,
             allow_local_path_resolution=allow_local_path_resolution,
             enforce_public_remote_targets=enforce_public_remote_targets,
             internal_task=internal_task,
@@ -1914,6 +1961,8 @@ class ResourceService:
         manage_watch: bool = True,
         tags: Optional[List[str]] = None,
         tag_mode: str = "replace",
+        metadata: Optional[Dict[str, Any]] = None,
+        metadata_mode: str = "replace",
         parse_mode: ParseMode | str | None = None,
         allow_local_path_resolution: bool = True,
         enforce_public_remote_targets: bool = False,
@@ -1995,7 +2044,12 @@ class ResourceService:
                 "is_active=false requires watch_interval > 0 and either 'to' or 'parent'."
             )
         processing_mode = normalize_processing_mode(processing_mode)
-        self._validate_add_resource_tag_policy(tags=tags, tag_mode=tag_mode)
+        self._validate_add_resource_tag_policy(
+            tags=tags,
+            tag_mode=tag_mode,
+            metadata=metadata,
+            metadata_mode=metadata_mode,
+        )
         from openviking.connector.delegate import (
             CONNECTOR_DISPLAY_RESOURCE_CONFIG_ARG,
             ConnectorDelegate,
@@ -2116,6 +2170,8 @@ class ResourceService:
             parse_mode=mode,
             watch_interval=watch_interval,
             connector_args=normalized_args.processor_kwargs,
+            metadata=metadata,
+            metadata_mode=metadata_mode,
             kwargs=kwargs,
         )
         if skip_parsing and delegate_to_connector:
@@ -2303,6 +2359,8 @@ class ResourceService:
                 manage_watch=manage_watch,
                 tags=tags,
                 tag_mode=tag_mode,
+                metadata=metadata,
+                metadata_mode=metadata_mode,
                 acl=acl,
                 to_is_directory=to_is_directory,
                 allow_local_path_resolution=allow_local_path_resolution,
@@ -2334,6 +2392,8 @@ class ResourceService:
                 manage_watch=manage_watch,
                 tags=tags,
                 tag_mode=tag_mode,
+                metadata=metadata,
+                metadata_mode=metadata_mode,
                 allow_local_path_resolution=allow_local_path_resolution,
                 enforce_public_remote_targets=enforce_public_remote_targets,
                 internal_task=internal_task,
@@ -2376,6 +2436,8 @@ class ResourceService:
             "errors": [task.error],
         }
         if isinstance(task.result, dict):
+            if "usage" in task.result:
+                failure["usage"] = task.result["usage"]
             raw_code = task.result.get("code")
             code = (
                 raw_code
@@ -2386,7 +2448,13 @@ class ResourceService:
                 failure["code"] = code
             details = task.result.get("details")
             if isinstance(details, dict):
-                failure["details"] = details
+                failure["details"] = dict(details)
+            usage = failure.get("usage")
+            tokens = usage.get("tokens") if isinstance(usage, dict) else None
+            if isinstance(tokens, dict) and tokens:
+                failure.setdefault("details", {})["usage"] = {"tokens": tokens}
+            if "total_files" in task.result:
+                failure.setdefault("details", {})["total_files"] = task.result["total_files"]
             work_errors = collect_queue_work_errors(task.result)
             if work_errors:
                 failure.setdefault("details", {})["errors"] = work_errors
@@ -2411,11 +2479,14 @@ class ResourceService:
         manage_watch: bool = True,
         tags: Optional[List[str]] = None,
         tag_mode: str = "replace",
+        metadata: Optional[Dict[str, Any]] = None,
+        metadata_mode: str = "replace",
         allow_local_path_resolution: bool = True,
         enforce_public_remote_targets: bool = False,
         watch_auth_state: Optional[Dict[str, Any]] = None,
         resource_lock: Optional[Dict[str, Any]] = None,
         stage_callback: Optional[Callable[[str], Any]] = None,
+        on_total_files: Optional[Callable[[int], None]] = None,
         prepared_resource: Optional["LocalResource"] = None,
         internal_task: bool = False,
         on_watch_ready: Optional[Callable[[str], None]] = None,
@@ -2472,6 +2543,8 @@ class ResourceService:
                     parse_mode=mode,
                     tags=tags,
                     tag_mode=tag_mode,
+                    metadata=metadata,
+                    metadata_mode=metadata_mode,
                     acl=acl,
                     allow_local_path_resolution=allow_local_path_resolution,
                     enforce_public_remote_targets=enforce_public_remote_targets,
@@ -2480,27 +2553,34 @@ class ResourceService:
                     processor_kwargs=kwargs,
                 )
 
-            result = await self._resource_processor.process_resource(
-                path=path,
-                ctx=ctx,
-                reason=reason,
-                instruction=instruction,
-                scope="resources",
-                to=target_to,
-                parent=target_parent,
-                to_is_directory=to_is_directory,
-                build_index=build_index,
-                summarize=summarize,
-                processing_mode=processing_mode,
-                stage_callback=stage_callback,
-                allow_local_path_resolution=allow_local_path_resolution,
-                prepared_resource=prepared_resource,
-                defer_post_processing=True,
-                tags=tags,
-                tag_mode=tag_mode,
-                acl=acl,
-                **kwargs,
-            )
+            # Queued SOURCE jobs already have a Work collector. Inline parsing
+            # needs a separate collector until its POST_PROCESS Work is admitted.
+            usage = UsageCollector() if defer_post_processing else None
+            with bind_usage(usage) if usage is not None else contextlib.nullcontext():
+                result = await self._resource_processor.process_resource(
+                    path=path,
+                    ctx=ctx,
+                    reason=reason,
+                    instruction=instruction,
+                    scope="resources",
+                    to=target_to,
+                    parent=target_parent,
+                    to_is_directory=to_is_directory,
+                    build_index=build_index,
+                    summarize=summarize,
+                    processing_mode=processing_mode,
+                    stage_callback=stage_callback,
+                    on_total_files=on_total_files,
+                    allow_local_path_resolution=allow_local_path_resolution,
+                    prepared_resource=prepared_resource,
+                    defer_post_processing=True,
+                    tags=tags,
+                    tag_mode=tag_mode,
+                    metadata=metadata,
+                    metadata_mode=metadata_mode,
+                    acl=acl,
+                    **kwargs,
+                )
             prepared_resource = None
 
             if result.get("status") == "error" or is_pending_approval(result):
@@ -2535,7 +2615,9 @@ class ResourceService:
                     build_index=build_index,
                     summarize=summarize,
                     processing_mode=processing_mode,
-                    processor_kwargs=self._watch_processor_kwargs(kwargs, tags, tag_mode),
+                    processor_kwargs=self._watch_processor_kwargs(
+                        kwargs, tags, tag_mode, metadata, metadata_mode
+                    ),
                     watch_auth_state=watch_auth_state,
                     ctx=ctx,
                     on_watch_ready=on_watch_ready,
@@ -2566,7 +2648,9 @@ class ResourceService:
                     build_index=build_index,
                     summarize=summarize,
                     processing_mode=processing_mode,
-                    processor_kwargs=self._watch_processor_kwargs(kwargs, tags, tag_mode),
+                    processor_kwargs=self._watch_processor_kwargs(
+                        kwargs, tags, tag_mode, metadata, metadata_mode
+                    ),
                     watch_auth_state=watch_auth_state,
                     ctx=ctx,
                     on_watch_ready=on_watch_ready,
@@ -2576,6 +2660,8 @@ class ResourceService:
             if defer_post_processing:
                 from openviking.storage.queuefs.add_resource_msg import AddResourceMsg
 
+                if usage is not None and (rows := usage.snapshot()):
+                    prepared["_token_usage"] = rows
                 root_uri = result.get("root_uri", "")
                 lock_handoff = await self._lock_to_handoff_payload(deferred_lock)
                 msg = AddResourceMsg(
@@ -2614,6 +2700,8 @@ class ResourceService:
                     skip_watch_management=True,
                     tags=tags,
                     tag_mode=tag_mode,
+                    metadata=metadata,
+                    metadata_mode=metadata_mode,
                     internal_task=internal_task,
                     watch_task_id=first_watch.task_id if first_watch else None,
                 )
@@ -2639,7 +2727,12 @@ class ResourceService:
                     summarize=summarize,
                     build_index=build_index,
                     processing_mode=processing_mode,
-                    ingest_options=IngestOptions.from_search_tags(tags, mode=tag_mode),
+                    ingest_options=IngestOptions.from_search_tags(
+                        tags,
+                        mode=tag_mode,
+                        metadata=metadata,
+                        metadata_mode=metadata_mode,
+                    ),
                 )
                 if post_result.get("warnings"):
                     result.setdefault("warnings", []).extend(post_result["warnings"])

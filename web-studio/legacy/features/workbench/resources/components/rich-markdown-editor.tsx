@@ -48,7 +48,7 @@ export default forwardRef<
               let target: string | null = null
               try {
                 const resolved = resolveMarkdownAssetTarget(path, uri)
-                target = resolved.kind === 'viking' ? resolved.value : null
+                target = resolved?.kind === 'viking' ? resolved.value : null
               } catch {
                 /* Invalid paths remain unrendered. */
               }

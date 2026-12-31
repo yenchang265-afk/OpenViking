@@ -17,7 +17,7 @@ description: 使用 OVPack v3 匯出、匯入和跨服務遷移上下文子樹�
 | 命令 | 呼叫許可權 | 打包範圍 |
 | --- | --- | --- |
 | `ov export` / `ov import` | `USER` 或 `ADMIN`（源讀 + 目標父目錄寫） | 單個目錄根：`viking://resources/...`、`viking://user/...` 或 `viking://agent/...` |
-| `ov backup` / `ov restore` | 僅 `ROOT` 或單管理員帳號的 `ADMIN` | 組合打包：`resources`、全部 `user/{id}`（含 sessions）與 `agent` |
+| `ov backup` / `ov restore` | 僅單使用者帳號的 `ROOT` 或 `ADMIN` | `resources`、全部 `user/{id}`（含 sessions）、`agent`、MCP 登錄檔與即時上下文掛載記錄 |
 
 範圍邊界：
 - **不包含**：執行態檔案（`temp`/`queue`/`upload`/鎖/watch 控制檔案）、帳號與 API Key 登錄檔、路徑 ACL（恢復沿用目標 ACL）、快照 Git 歷史。
@@ -46,6 +46,8 @@ OPENVIKING_CLI_CONFIG_FILE=./ov-b.conf ov find "關鍵結論" --uri viking://res
 
 結構化目錄須匯入對應父目錄（如 `viking://user/alice/memories` → `viking://user/alice/`），避免路徑段重複。
 
+`ov export` / `ov import` 暫不支援即時上下文遷移：節點檔案按普通檔案處理，不遷移掛載記錄。需要保留即時上下文掛載關係時，請使用 `ov backup` / `ov restore`。
+
 ## 稠密向量快照與一致性檢查
 
 預設匯出不含向量，目標端自動重算。若兩端使用**完全一致的純稠密（dense）Embedding 配置**（provider、model、維度與引數相同），可攜帶向量快照加速冷遷移（Hybrid 索引不支援）：
@@ -71,17 +73,25 @@ ov backup ./backups/acme --max-part-size 256MB --max-download-mbps 20
 ov restore ./backups/acme --on-conflict overwrite
 ```
 
-恢復到 API Key 認證服務：Root Key 不可直接調租戶 pack 介面。新帳號先由 Root 建立帳號及臨時管理員，用其 Admin Key 確認目標僅有空 scope 目錄後執行 `ov restore --on-conflict overwrite`；恢復完成後再按原 `user_id` 註冊其餘成員（簽發新 Key，不復用源金鑰）。
+普通 `backup` 和 `backup --full` 中每個帳號的資料包均儲存 MCP 註冊資訊及全部即時上下文掛載記錄（包括孤立記錄）。全部登錄檔合併為 `_ovpack/mcps.json`：`agent` 儲存共享登錄檔，`user/{user_id}` 儲存各使用者私有登錄檔，每項保留完整的 `version`、`servers` 等欄位。沒有登錄檔時寫入 `{}`。掛載記錄位於 `_ovpack/live_context_nodes.jsonl`，manifest 的 `backup_files` 清單儲存檔案路徑、大小和 SHA-256。分片時這些內部檔案只放在第一片，計入分片大小預算；超出第一片預算則報錯。
+
+全量備份的 `full-dump.json` 升級為 v3，僅儲存帳號身份、設定與檔案清單。舊版全量備份、檔案條目內嵌掛載記錄和舊的登錄檔分檔案格式均不再接受，請重新備份。全量恢復先校驗所有帳號的後設資料，其中登錄檔 owner 按備份中的使用者名稱單校驗，通過後才開始寫入。已刪除使用者路徑下的歷史掛載記錄在備份和恢復時均原樣保留，不重新建立這些使用者或其私有登錄檔。全量恢復保留目標獨有使用者的私有登錄檔，普通恢復仍替換整個登錄檔集合。
+
+`restore` 保留 `user_id`、`created_at`、`input_revision`、引數及 Privacy 引用，不連線遠端 MCP，不按目標工具重建掛載記錄。tool 檔案和已持久化的 Privacy 憑據隨業務檔案恢復；外部憑據服務與遠端 MCP 服務本身不在備份範圍內。源端已有的工具缺失、節點缺失或 `REVIEW` 狀態不會被自動修復。
+
+恢復到 API Key 認證服務：Root Key 不可直接調租戶 pack 介面。先建立單使用者目標帳號，管理員的 `user_id` 必須與源端一致，再用其 Admin Key 執行 `ov restore --on-conflict overwrite`；帳號與 API Key 不自動恢復。
+
+備份與恢復期間須暫停所有寫入，包括 MCP 註冊、掛載與 Privacy 修改。恢復先完成業務檔案，再替換登錄檔檔案集合，最後在 SQLite 事務內替換掛載記錄。空 JSONL 會清除目標舊記錄；舊普通包未宣告 `backup_files` 時沿用檔案恢復行為，不清空登錄檔與掛載記錄。檔案、登錄檔與資料庫之間沒有全域事務，失敗後保持停寫，用同一歸檔 `overwrite` 重試。
 
 ## 衝突策略與校驗
 
 | `--on-conflict` | `ov import` | `ov restore` |
 | --- | --- | --- |
-| `fail`（預設） | 目標已存在報 `409 CONFLICT` | scope 根存在即拒絕 |
-| `overwrite` | 替換已有目錄並重建索引 | 替換同路徑，並**刪除宣告 scope 內包中不存在的目標獨有路徑** |
-| `skip` | 跳過整個 root（不逐檔案合併） | scope 存在即跳過 |
+| `fail`（預設） | 目標已存在報 `409 CONFLICT` | scope 根、非空登錄檔或掛載記錄存在即拒絕 |
+| `overwrite` | 替換已有目錄並重建索引 | 替換檔案及附屬資料，並**刪除宣告 scope 內包中不存在的目標獨有路徑** |
+| `skip` | 跳過整個 root（不逐檔案合併） | 有衝突即整次跳過 |
 
-- **寫前整包校驗**：修改目標前自動驗證單根、路徑安全、manifest v3、逐檔案 SHA-256 及向量相容性。
+- **寫前整包校驗**：修改目標前自動驗證單根、路徑安全、manifest v3、逐檔案 SHA-256 及向量相容性。備份恢復還會驗證內部備份檔案、登錄檔結構與 owner、JSONL 記錄；重複節點 URI 直接報錯。
 - **無自動回滾**：覆蓋重要資料前務必先備份；寫入中途失敗或取消可用同一包以 `--on-conflict overwrite` 重跑補齊。任務完成前標記 `target_may_be_partial: true`，待後臺索引徹底完成才算結束。
 - **標量保留**：`type`、`context_type`、`level`、`name`、`description`、`tags`、`abstract` 保留；執行態 ID/時間戳/歸屬欄位在目標端重建。
 

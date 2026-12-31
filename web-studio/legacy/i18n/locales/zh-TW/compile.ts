@@ -1,7 +1,7 @@
 export default {
   schedule: {
     listDescription:
-      '直接開啟、關閉自動更新，或調整執行時間。計劃統一使用北京時間（Asia/Shanghai）。',
+      '開啟、關閉自動更新或調整執行時間。所有計劃均使用 UTC 時間。',
     autoUpdate: '自動更新',
     adjust: '調整時間',
     setUp: '設定時間',
@@ -41,7 +41,7 @@ export default {
     time: '執行時間',
     hour: '小時',
     minute: '分鐘',
-    timezone: '北京時間（Asia/Shanghai）',
+    timezone: '協調世界時（UTC）',
     weekdays: {
       1: '週一',
       2: '週二',

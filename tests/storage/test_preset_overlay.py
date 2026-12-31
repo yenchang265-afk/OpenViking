@@ -40,6 +40,17 @@ class FakeRagfs:
         self.dirs: set[str] = set()
         self.calls: list[tuple[str, str, int, int | None]] = []
 
+    def __getattr__(self, name: str):
+        """Serve the native ``*_async`` methods from their synchronous fakes."""
+        if not name.endswith("_async"):
+            raise AttributeError(name)
+        method = getattr(self, name.removesuffix("_async"))
+
+        async def call(*args, **kwargs):
+            return method(*args, **kwargs)
+
+        return call
+
     def _is_dir(self, path: str) -> bool:
         path = path.rstrip("/")
         prefix = path + "/"
@@ -102,12 +113,12 @@ class FakeRagfs:
         if not self._is_dir(parent):
             raise _NotFound(f"not found: {parent}")
 
-    def mkdir(self, path, ctx=None, **_):
+    def mkdir(self, path, mode="755", ctx=None, **_):
         self._require_parent(path)
         self.dirs.add(path.rstrip("/"))
         return {}
 
-    def write(self, path, data, ctx=None, **_):
+    def write(self, path, data, max_retries=3, ctx=None, **_):
         self._require_parent(path)
         self.files[path] = data.read() if hasattr(data, "read") else bytes(data)
         return "ok"
@@ -124,7 +135,7 @@ class FakeRagfs:
         self.dirs.discard(path)
         return {}
 
-    def ensure_parent_dirs(self, path, ctx=None, **_):
+    def ensure_parent_dirs(self, path, mode="755", ctx=None, **_):
         parts = path.rstrip("/").split("/")[:-1]
         for end in range(2, len(parts) + 1):
             self.dirs.add("/".join(parts[:end]))

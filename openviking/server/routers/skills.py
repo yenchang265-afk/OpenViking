@@ -344,7 +344,7 @@ async def _same_named_skill_elsewhere(
         if root_uri == deleted_root_uri:
             continue
         try:
-            stat = await service.fs.stat(root_uri, ctx=ctx, skip_count=True)
+            stat = await service.fs.stat(root_uri, ctx=ctx)
         except NotFoundError:
             continue
         except Exception:

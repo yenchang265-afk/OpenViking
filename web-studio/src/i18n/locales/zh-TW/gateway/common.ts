@@ -88,11 +88,10 @@ const common = {
       'OpenViking 的管理員和 Root 也需要閘道器管理金鑰才能修改。如果這臺服務是你部署的，金鑰在 ov.conf 的 gateway.management_key 裡。',
     shared:
       '你正在修改本帳號所有使用者共用的配置，儲存後立即對使用它的金鑰生效。',
-    publicTitle: '這臺網關對所有 OpenViking 商業版使用者開放',
-    publicDescription:
-      '它連線的是公共 OpenViking 服務，又沒有設定閘道器管理金鑰，所以任何持有商業版 API 金鑰的人都能登入這臺網關、用它轉發模型請求，還能修改自己帳號下的上游。如果這臺網關只給你自己或團隊使用，請設定閘道器管理金鑰，然後重啟閘道器。',
+    notConfiguredTitle: '這臺網關沒有設定管理金鑰',
+    notConfiguredDescription:
+      '上游和上下文配置目前只讀。部署這臺網關的人設定閘道器管理金鑰並重啟後，才能修改。可以設在 ov.conf 的 gateway.management_key、gateway.conf 的 management_key，或這個環境變數裡：',
     generate: '可以用這條命令生成金鑰：',
-    dismiss: '關閉提示',
   },
   unavailable: {
     notEnabled: {
@@ -116,6 +115,8 @@ const common = {
     },
     fixLabel: '需要修改的配置',
     terminal: '終端',
+    managementKey:
+      '修改上游和上下文配置需要閘道器管理金鑰。已經設定過的請繼續使用，沒有的話可以用 `openssl rand -base64 32` 生成。',
     environment: '環境變數',
     enable: {
       description: 'Studio 可以直接開啟：把設定寫入 ov.conf，然後重啟服務。',
@@ -127,9 +128,8 @@ const common = {
         'Studio 會在 ov.conf 中寫入 gateway.enabled: true，然後重啟服務。重啟期間請求會中斷幾秒。',
       confirmManualRestart:
         'Studio 會在 ov.conf 中寫入 gateway.enabled: true。重啟服務後閘道器才會開啟。',
-      protect: '只有持有閘道器管理金鑰的人才能修改上游和上下文配置',
-      protectHint:
-        'Studio 會生成金鑰，寫入 ov.conf 的 gateway.management_key，儲存後只顯示一次。',
+      confirmKey:
+        '修改上游和上下文配置需要閘道器管理金鑰。如果 ov.conf 裡已有 gateway.management_key，會保持不變；否則 Studio 會生成一個並寫入，儲存後只顯示一次。',
       checking: '正在讀取 ov.conf…',
       saving: '正在儲存 ov.conf…',
       restarting: '正在儲存 ov.conf 並重啟服務…',
@@ -138,6 +138,7 @@ const common = {
       readOnly:
         '這臺服務的 ov.conf 是隻讀的（例如由 Helm ConfigMap 掛載），Studio 改不了它。請在部署配置中開啟閘道器，然後重啟服務：',
       helm: 'Helm values',
+      helmSecret: '<包含 management-key 的 Secret>',
       stillOff:
         '服務已重啟，但閘道器仍未開啟。請檢查 OPENVIKING_GATEWAY_ENABLED 是否設成了 false 之類的值，它會覆蓋 ov.conf。',
       rolledBack:
@@ -162,9 +163,10 @@ const common = {
     reasons: {
       management_key_required:
         '上游和上下文配置由閘道器管理員統一提供，輸入閘道器管理金鑰後才能修改。',
+      management_key_not_configured:
+        '這臺網關沒有設定管理金鑰，上游和上下文配置只讀。請聯絡部署閘道器的人設定金鑰並重啟閘道器。',
       management_key_invalid:
         '閘道器管理金鑰不正確，請用當前的金鑰重新解鎖。解鎖對話方塊的“在哪裡找？”列出了它的存放位置。',
-      vlm_import_forbidden: '你沒有匯入 OpenViking 模型配置的許可權。',
       vlm_import_unavailable:
         '這臺網關不在 OpenViking 服務內執行，讀不到服務端的模型配置，請手動新增上游。',
       in_use_one: '仍有 {{count}} 個金鑰在使用它。',
