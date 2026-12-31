@@ -1,6 +1,6 @@
 # Deployment mode examples
 
-Three `ov.conf` starting points. Copy one to `~/.openviking/ov.conf`, then set the
+Four `ov.conf` starting points. Copy one to `~/.openviking/ov.conf`, then set the
 `${...}` variables in the server's environment. An unset `${VAR}` fails startup.
 
 | File | Mode | Storage | Replicas |
@@ -8,8 +8,9 @@ Three `ov.conf` starting points. Copy one to `~/.openviking/ov.conf`, then set t
 | `ov.conf.standalone-local.example` | `standalone` | Local files, local vector store, no external services | 1 |
 | `ov.conf.standalone-shared-stack.example` | `standalone` | S3 + MySQL + Redis + Elasticsearch | 1 |
 | `ov.conf.shared.example` | `shared` | S3 + MySQL + Redis + Elasticsearch | 1 or more |
+| `ov.conf.shared-jwt.example` | `shared` | Same, plus gateway JWT identity on `/mcp` | 1 or more |
 
-The last two differ only in `server.deployment_mode`. `shared` adds:
+The two stack examples without JWT differ only in `server.deployment_mode`. `shared` adds:
 
 - Startup validation that rejects any local authority.
 - A read-only startup-file editor in Studio.
@@ -17,7 +18,7 @@ The last two differ only in `server.deployment_mode`. `shared` adds:
 
 ## Before starting
 
-All three use Ollama for models, so the listed models must be pulled. The stack
+All four use Ollama for models, so the listed models must be pulled. The stack
 examples use the host names of this repo's Docker Compose sidecars; change them
 to match your services, and use TLS and Elasticsearch credentials outside local
 development.
@@ -137,6 +138,27 @@ after step 7 passes. Run exactly one bot, separately, with persistent storage;
 the guide's
 [Separate VikingBot for Studio](../../docs/en/operate/deployment/shared-deployment.md#separate-vikingbot-for-studio)
 section covers the setup.
+
+## Gateway JWT identity on `/mcp`
+
+`ov.conf.shared-jwt.example` is `ov.conf.shared.example` plus
+`server.jwt_claim_bridge`. A gateway in front of the server verifies a JWT and
+forwards it; the server takes the account and user from its claims.
+
+**The server does not verify the JWT signature.** Anyone who can reach `/mcp`
+directly can forge a token for any registered user. The gateway must verify every
+JWT, overwrite any client-sent copy of the token header, and be the only network
+path to every replica.
+
+- Set `account_id.claim` and `user_id.claim` to your JWT's claim names; `tenant` and
+  `sub` are placeholders. Both must be top-level string claims. Add
+  `"normalize": "lowercase"` to a claim if its case varies.
+- If the gateway uses another header, set `token_header`. Use `"token_prefix": ""`
+  when the header holds only the token.
+- The JWT needs an unexpired numeric `exp`.
+- Register each account and user first. Unknown users get a 401, and JWT callers
+  always have the `USER` role.
+- API keys still work on `/mcp` and every other path.
 
 ## Notes
 
