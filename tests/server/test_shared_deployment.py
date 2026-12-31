@@ -31,7 +31,7 @@ def configuration():
     )
     config = NS(
         enable_watch_scheduler=True,
-        watch_leader_provider="auto",
+        watch_leader_provider=None,
         git=NS(enabled=True, backend="s3"),
         cache=_Cache(provider="redis"),
         gateway=NS(enabled=False),
@@ -46,6 +46,7 @@ def configuration():
                 s3=NS(cache_enabled=False),
                 queuefs=NS(backend="cache", mode="shared", recover_stale_sec=86400),
                 pathlock=NS(provider="cache"),
+                coordination=NS(provider="cache"),
                 cachefs=NS(backend="cache", multi_instance=True),
                 tiered=NS(enabled=False),
                 backups=None,
@@ -100,7 +101,8 @@ def test_shared_helm_example_passes_real_config_validation(tmp_path, monkeypatch
         ("config", "oauth.backend", "sqlite"),
         ("config", "gateway.enabled", True),
         ("config", "storage.watch_store.provider", "file"),
-        ("config", "watch_leader_provider", "local"),
+        ("config", "storage.agfs.coordination.provider", "memory"),
+        ("config", "storage.agfs.coordination.provider", "sqlite"),
         ("config", "git.backend", "local"),
         ("server", "account_store.provider", "file"),
         ("server", "transfer_tokens.provider", "memory"),
@@ -145,11 +147,36 @@ def test_unencrypted_replicas_still_share_the_credential_root_key():
 
 
 @pytest.mark.parametrize("scheduler_enabled", [True, False])
-@pytest.mark.parametrize("leader_provider", ["auto", "cache"])
-def test_shared_watches_allow_distributed_leadership(scheduler_enabled, leader_provider):
+@pytest.mark.parametrize(
+    "leader_settings",
+    [
+        {"storage": {"agfs": {"coordination": {"provider": "cache"}}}},
+        {"watch_leader_provider": "cache"},
+    ],
+    ids=["coordination-only", "legacy-alias"],
+)
+def test_shared_watches_allow_distributed_leadership(scheduler_enabled, leader_settings):
+    from openviking_cli.utils.config.open_viking_config import OpenVikingConfig
+
     server, config = configuration()
-    config.enable_watch_scheduler = scheduler_enabled
-    config.watch_leader_provider = leader_provider
+    # Resolve the settings with the real model: a stub hid that the legacy field defaults to None.
+    resolved = OpenVikingConfig.from_dict(
+        {
+            "enable_watch_scheduler": scheduler_enabled,
+            "cache": {
+                "instances": {
+                    "default": {
+                        "provider": "redis",
+                        "params": {"endpoints": ["redis://127.0.0.1:6379"]},
+                    }
+                }
+            },
+            **leader_settings,
+        }
+    )
+    config.enable_watch_scheduler = resolved.enable_watch_scheduler
+    config.watch_leader_provider = resolved.watch_leader_provider
+    config.storage.agfs.coordination = resolved.storage.agfs.coordination
     validate_shared_deployment(server, config)
 
 
@@ -174,7 +201,6 @@ def test_shared_app_allows_running_watch_runtime(monkeypatch, external_bot):
     object.__setattr__(config, "encryption", shared.encryption)
     config.git.backend = "s3"
     config.enable_watch_scheduler = True
-    config.watch_leader_provider = "auto"
     config.service_name = "test-shared"
     monkeypatch.setattr("openviking.server.app.get_openviking_config", lambda: config)
     # Watch options are enabled by OpenVikingService.configure_runtime at startup.

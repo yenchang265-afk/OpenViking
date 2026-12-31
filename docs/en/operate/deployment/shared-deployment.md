@@ -66,8 +66,9 @@ Provision `openviking/service/sql/001_watch_tasks.sql` and configure the same
 `storage.watch_store.params.credential_encryption_key` on every replica (a
 base64-encoded 32-byte key). Watch connections inherit `connections.mysql`.
 Every replica serves the Watch API. Set `enable_watch_scheduler: true` on
-replicas that should participate in scheduling, with `watch_leader_provider`
-set to `auto` or `cache`; both use the shared Redis leader lease with MySQL.
+replicas that should participate in scheduling. Every replica must set
+`storage.agfs.coordination.provider: cache`, which provides the shared Redis
+leader lease. The deprecated `watch_leader_provider: cache` selects it too.
 Replicas with scheduling disabled still serve watch requests. File watch stores
 and process-local leadership are rejected in shared mode. Existing file watch
 records are not automatically migrated to MySQL.
