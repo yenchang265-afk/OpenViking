@@ -181,6 +181,9 @@ Confirm ancestry with Git; update this note after each accepted sync.
   validated SQL with `nosemgrep: <rule id> -- <reason>`. `superagent/package.json`
   overrides `basic-ftp` (6.x) and `js-yaml` for HIGH advisories; drop the overrides once
   `get-uri` and `pm2` ship fixed versions.
+- The fork bumps plugin versions itself, so a sync can land shared plugin changes on an unchanged
+  number. Run `check-plugin-version-bumps.sh origin/main` after committing the merge (it reads
+  `HEAD`) and bump what it names. The Hermes bridge comes from upstream's npm package.
 - Upstream's native async RAGFS calls run behind the fork's storage breaker through
   `_native_call` in `openviking/pyagfs/async_client.py`. Route new native calls the same way.
 - `ragfs` write paths take `bytes::Bytes` (fork), and `ragfs-python` builds on pyo3 0.29, where
