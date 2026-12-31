@@ -730,6 +730,7 @@ def _start_vikingbot_gateway(
         if managed_server_url:
             env["VIKINGBOT_MANAGED_OV_SERVER_URL"] = managed_server_url
 
+        # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1, python.lang.compatibility.python36.python36-compatibility-Popen2 -- requires-python is >=3.11.5
         process = subprocess.Popen(
             vikingbot_cmd,
             stdout=stdout_handler,
