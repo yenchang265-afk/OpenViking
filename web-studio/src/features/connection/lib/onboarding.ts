@@ -147,7 +147,7 @@ export function savedSetupConnections(): Array<{
       return [
         {
           id: 'default',
-          name: 'OpenViking',
+          name: 'Business Context Platform',
           connection: normalizeProfileConnection(legacy as ConnectionDraft),
         },
       ]

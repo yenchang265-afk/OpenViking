@@ -181,6 +181,11 @@ Confirm ancestry with Git; update this note after each accepted sync.
   validated SQL with `nosemgrep: <rule id> -- <reason>`. `superagent/package.json`
   overrides `basic-ftp` (6.x) and `js-yaml` for HIGH advisories; drop the overrides once
   `get-uri` and `pm2` ship fixed versions.
+- Both Studio versions (`web-studio/src`, `web-studio/legacy`) and the React package's product labels
+  say "Business Context Platform", and "OpenViking Studio" drops the "Studio". The new UI's logos
+  (`src/assets/brand-lockup-*.svg`, `src/assets/onboarding/brand.svg`) and `onboarding-team.png` carry
+  the name as artwork. Rename it in new upstream strings. Keep "OpenViking" in headers, URLs,
+  identifiers, "OpenViking plugin" and the agent-connect guides, which quote names other apps show.
 - The fork bumps plugin versions itself, so a sync can land shared plugin changes on an unchanged
   number. Run `check-plugin-version-bumps.sh origin/main` after committing the merge (it reads
   `HEAD`) and bump what it names. The Hermes bridge comes from upstream's npm package.

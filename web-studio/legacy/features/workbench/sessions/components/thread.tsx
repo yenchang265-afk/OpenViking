@@ -16,7 +16,7 @@ import {
 } from '#legacy/features/workbench/sessions/lib/use-sessions'
 
 const PixelBlast = lazy(() => import('#legacy/shared/ui/pixel-blast'))
-const PRODUCT_NAME = 'OpenViking'
+const PRODUCT_NAME = 'Business Context Platform'
 
 interface ThreadProps {
   sessionId: string

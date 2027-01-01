@@ -23,7 +23,7 @@ const studio = {
     identityMissing:
       'The service did not return the Account this administrator manages.',
     invalidService:
-      'The address did not return a valid OpenViking service response.',
+      'The address did not return a valid Business Context Platform service response.',
   },
   userKey: {
     title: 'Configure User API Key',
@@ -87,7 +87,7 @@ const studio = {
     botAccountRequired: 'Select an account before managing bots',
     waitUsage: 'Usage: /wait [--timeout seconds]',
     unknown: 'Unknown error',
-    requestFailed: 'OpenViking request failed',
+    requestFailed: 'Business Context Platform request failed',
     sessionUriMissing: 'Session URI is missing',
     invalidFlag: 'Invalid --{{key}}: {{value}}',
     missingApiKeyHint: 'Please go to Settings and set X-API-Key.',
@@ -124,7 +124,7 @@ const studio = {
     replacedMatches: 'replaced $ matches',
   },
   oauthClient: 'MCP client',
-  localConnection: 'Local OpenViking',
+  localConnection: 'Local Business Context Platform',
   profiles: {
     managementHint:
       'Accepts a Root or Account Admin API Key. Root can manage all Accounts; Account Admin can manage only its own Account.',

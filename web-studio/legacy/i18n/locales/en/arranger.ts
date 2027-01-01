@@ -17,7 +17,7 @@ const arranger = {
     pathHistory: 'Choose a recent path',
     pathTitle: 'Choose a directory to arrange',
     staticDescription:
-      'Organize directories, Markdown, and existing resources, then save changes to OpenViking manually.',
+      'Organize directories, Markdown, and existing resources, then save changes to Business Context Platform manually.',
     staticTitle: 'Static content',
   },
   actions: {
@@ -45,7 +45,8 @@ const arranger = {
   fields: {
     arguments: 'Preset arguments',
     description: 'Description',
-    descriptionPlaceholder: 'Add tool usage guidance, query instructions, or notes.',
+    descriptionPlaceholder:
+      'Add tool usage guidance, query instructions, or notes.',
     fileName: 'File name',
     mountNamePlaceholder: 'status',
     name: 'Name',
@@ -156,7 +157,7 @@ const arranger = {
       directoryDescription:
         'This directory and all of its contents will be permanently deleted. This action cannot be undone.',
       fileDescription:
-        'This file will be permanently deleted from OpenViking. This action cannot be undone.',
+        'This file will be permanently deleted from Business Context Platform. This action cannot be undone.',
       liveDescription:
         'This live context node and its mount will be permanently deleted. This action cannot be undone.',
       title: 'Delete “{{name}}”?',
@@ -214,7 +215,8 @@ const arranger = {
       'Move stopped at {{source}} → {{target}} after moving {{completed}} files: {{detail}}. Changes may have been applied. Refresh and inspect both locations before trying again.',
     destinationLiveContext: 'The destination is a live context node',
     directoryContainsLiveContext: 'This directory contains live context nodes',
-    invalidApiResponse: 'Invalid {{resource}} response from OpenViking',
+    invalidApiResponse:
+      'Invalid {{resource}} response from Business Context Platform',
     liveContextMutationOnly: 'Live context nodes require mount/unmount',
     liveContextMutationRequired:
       'Live context node requires mount/unmount: {{uri}}',
@@ -227,7 +229,7 @@ const arranger = {
     read: 'Could not read this file',
     rootNotDirectory: 'The selected root is not a directory',
     studioHtmlResponse:
-      'Received the Studio HTML page instead of OpenViking API data. Configure the OpenViking server URL in Connection Settings.',
+      'Received the Studio HTML page instead of Business Context Platform API data. Configure the Business Context Platform server URL in Connection Settings.',
   },
   messages: {
     deleted: 'Resource deleted',

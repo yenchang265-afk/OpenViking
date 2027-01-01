@@ -41,8 +41,17 @@
   padding: 14px 24px;
 }
 .setup-brand {
-  width: 142px;
+  width: auto;
+  min-width: 0;
   height: 32px;
+}
+/* Too narrow for the full name beside the header actions: show only the mark. */
+@media (max-width: 1199px) {
+  .setup-brand {
+    width: 23px;
+    object-fit: cover;
+    object-position: left;
+  }
 }
 .setup-header-actions {
   display: flex;

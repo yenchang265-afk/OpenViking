@@ -75,7 +75,7 @@ export function StudioHeader({
             aria-hidden="true"
             className={
               managementMode
-                ? 'hidden h-8 w-[142px] lg:block dark:lg:hidden'
+                ? 'hidden h-7 w-auto lg:block dark:lg:hidden'
                 : 'hidden h-7 w-auto lg:block dark:lg:hidden'
             }
           />

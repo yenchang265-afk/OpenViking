@@ -519,7 +519,7 @@ const activity = {
       },
       quickStart: {
         title: '快速開始',
-        heading: 'OpenViking CLI',
+        heading: 'Business Context Platform CLI',
         description: 'CLI 直接操作上下文',
         addResource: {
           title: '新增資源',
@@ -538,7 +538,7 @@ const activity = {
         },
         find: {
           title: '查詢相關上下文',
-          command: 'ov find "OpenViking 有什麼價值？"',
+          command: 'ov find "Business Context Platform 有什麼價值？"',
           code: '在當前範圍內搜尋資源、記憶和技能',
         },
         compile: {

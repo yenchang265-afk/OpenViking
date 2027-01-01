@@ -123,7 +123,10 @@ test('the remote catalog loads by language, preserves server order, and can reco
     const instructions = host.container.querySelector(
       '.ov-agent-connect__instructions',
     ).textContent;
-    assert.match(instructions, /为 Hermes 配置自定义 OpenViking 服务/);
+    assert.match(
+      instructions,
+      /为 Hermes 配置自定义 Business Context Platform 服务/,
+    );
     assert.match(
       instructions,
       /服务地址填写 https:\/\/stg\.example\/openviking/,

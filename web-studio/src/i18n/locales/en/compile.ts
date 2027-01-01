@@ -68,7 +68,7 @@ export default {
     schedulerDisabled:
       'Scheduled Compile is not enabled on this server. Ask an administrator to enable scheduling and configure Redis.',
     credentialInvalid:
-      'A valid OpenViking API key is required. Update connection credentials and save the plan again.',
+      'A valid Business Context Platform API key is required. Update connection credentials and save the plan again.',
     credentialKeyUnavailable:
       'The server could not securely save the execution credential. Ask an administrator to check its encryption key configuration.',
   },
@@ -113,7 +113,7 @@ export default {
     notConfigured:
       'Compile execution is not enabled. Ask an administrator to configure it.',
     keyRequired:
-      'This connection needs an OpenViking API key to submit a compile task. Check connection settings.',
+      'This connection needs a Business Context Platform API key to submit a compile task. Check connection settings.',
     connection: 'Open connection settings',
     adminGuide: 'Administrator setup guide',
     technical:
@@ -178,7 +178,7 @@ export default {
     unauthenticated: 'Check your connection credentials and try again.',
     conflict: 'This submission conflicts with an existing request.',
     network: 'Unable to reach the server. Check your connection and try again.',
-    upgrade: 'Update OpenViking to use paginated task history.',
+    upgrade: 'Update Business Context Platform to use paginated task history.',
     details: 'Technical details',
   },
   argMode: 'Parameter editor mode',

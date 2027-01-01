@@ -66,7 +66,7 @@ export default {
     schedulerDisabled:
       '當前服務尚未啟用定時編譯，請聯絡管理員啟用排程並配置 Redis。',
     credentialInvalid:
-      '定時編譯需要有效的 OpenViking API Key，請更新連線憑據後重新儲存計劃。',
+      '定時編譯需要有效的 Business Context Platform API Key，請更新連線憑據後重新儲存計劃。',
     credentialKeyUnavailable:
       '服務端無法安全儲存執行憑據，請聯絡管理員檢查加密金鑰配置。',
   },
@@ -105,7 +105,8 @@ export default {
     checking: '正在檢查執行條件…',
     failed: '執行條件檢查失敗，請重試。',
     notConfigured: '當前尚未啟用編譯執行服務，請聯絡管理員完成配置。',
-    keyRequired: '當前連線缺少執行所需的 OpenViking API Key，請檢查連線設定。',
+    keyRequired:
+      '當前連線缺少執行所需的 Business Context Platform API Key，請檢查連線設定。',
     connection: '開啟連線設定',
     adminGuide: '管理員配置說明',
     technical:
@@ -156,7 +157,7 @@ export default {
     unauthenticated: '請檢查連線憑據後重試。',
     conflict: '本次提交與已有請求衝突。',
     network: '無法連線伺服器，請檢查網路後重試。',
-    upgrade: '請升級 OpenViking 後使用任務歷史分頁。',
+    upgrade: '請升級 Business Context Platform 後使用任務歷史分頁。',
     details: '技術詳情',
   },
   argMode: '引數編輯方式',

@@ -46,7 +46,7 @@ export const getCommandGuidesCopy = localizedCopy(
           examples: [
             i18next.t(
               'console_command_guides_find_examples_1',
-              'ov find "OpenViking 有什么价值？"',
+              'ov find "Business Context Platform 有什么价值？"',
             ),
           ],
         },
@@ -70,7 +70,7 @@ export const getCommandGuidesCopy = localizedCopy(
               {
                 description: i18next.t(
                   'console_command_guides_compile_create_quick_start_steps_1_description',
-                  '确认当前 Compile Runtime 使用的推理配置可用。内置 VikingBot Runtime 使用服务端 agent_loop 的 provider 和 model；Runtime 使用方舟接入点时，确认 OpenViking 数据库已完成配置，尚未配置则先在方舟控制台创建并关联。',
+                  '确认当前 Compile Runtime 使用的推理配置可用。内置 VikingBot Runtime 使用服务端 agent_loop 的 provider 和 model；Runtime 使用方舟接入点时，确认 Business Context Platform 数据库已完成配置，尚未配置则先在方舟控制台创建并关联。',
                 ),
               },
               {
@@ -93,7 +93,7 @@ export const getCommandGuidesCopy = localizedCopy(
         compile: {
           description: i18next.t(
             'console_command_guides_compile_description',
-            '基于 ov compile create 创建的编译配置，对已导入 OpenViking 的资料进行读取、整理和加工，并将结果写入目标目录。',
+            '基于 ov compile create 创建的编译配置，对已导入 Business Context Platform 的资料进行读取、整理和加工，并将结果写入目标目录。',
           ),
           examples: ['ov compile --compile-name <name>'],
           quickStart: {

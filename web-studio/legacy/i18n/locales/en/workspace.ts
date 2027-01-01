@@ -77,7 +77,7 @@ const workspace = {
       sdkApi: 'SDK & API',
       users: 'Users & Permissions',
       version: 'v{{version}}',
-      versionTitle: 'OpenViking version',
+      versionTitle: 'Business Context Platform version',
     },
     header: {
       backToConfig: 'Back to workspace setup',

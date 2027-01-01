@@ -64,7 +64,7 @@ export function getAgentConnectInstructions(
       /^[\s\S]*?(?=^## )/m,
       i18next.t(
         '#configure_custom_openviking_services_for_hermes__to_connect_to_the_openviking_s',
-        '# 为 Hermes 配置自定义 OpenViking 服务\n\n连接调用方指定的 OpenViking 服务，使用以下步骤填写服务地址和 API Key。\n\n',
+        '# 为 Hermes 配置自定义 Business Context Platform 服务\n\n连接调用方指定的 Business Context Platform 服务，使用以下步骤填写服务地址和 API Key。\n\n',
       ),
     );
     // 文档的 zh 指南可能是繁体（選擇），两种写法都要匹配。

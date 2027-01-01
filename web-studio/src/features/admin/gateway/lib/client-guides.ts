@@ -100,12 +100,7 @@ export function defaultProtocol(
 }
 
 export type SnippetLanguage =
-  | 'bash'
-  | 'toml'
-  | 'json'
-  | 'yaml'
-  | 'python'
-  | 'text'
+  'bash' | 'toml' | 'json' | 'yaml' | 'python' | 'text'
 
 /** One copyable block. `id` names its caption under `connect.snippets.*`. */
 export type Snippet = {
@@ -194,7 +189,7 @@ const builders: Record<
         `model = ${JSON.stringify(model)}`,
         '',
         '[model_providers.openviking]',
-        'name = "OpenViking Context API"',
+        'name = "Business Context Platform Context API"',
         `base_url = ${JSON.stringify(`${base}/v1`)}`,
         'wire_api = "responses"',
         `env_key = "${KEY_ENV}"`,
@@ -264,7 +259,7 @@ const builders: Record<
         provider: {
           openviking: {
             npm: OPENCODE_PACKAGES[protocol],
-            name: 'OpenViking',
+            name: 'Business Context Platform',
             options: { baseURL: `${base}/v1`, apiKey: `{env:${KEY_ENV}}` },
             models: { [model]: {} },
           },

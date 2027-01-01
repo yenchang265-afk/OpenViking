@@ -102,7 +102,7 @@ export function AgentConnectInstructionsView({
       <p className="ov-agent-connect__footer">
         {i18next.t(
           'after_connecting__the_agent_can_read_that_you_are_in_openviking__the_content_tha',
-          '接入后 Agent 能读到你在 OpenViking\n        里能看到的内容，若接入境外服务数据有可能传到境外。',
+          '接入后 Agent 能读到你在 Business Context Platform\n        里能看到的内容，若接入境外服务数据有可能传到境外。',
         )}
         {agreementUrl ? (
           <>

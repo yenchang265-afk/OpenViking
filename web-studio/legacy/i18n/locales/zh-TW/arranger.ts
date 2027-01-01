@@ -17,7 +17,7 @@ const arranger = {
     pathHistory: '選擇歷史路徑',
     pathTitle: '選擇要編排的目錄',
     staticDescription:
-      '直接組織目錄、Markdown 和已有資源，確認後手動儲存到 OpenViking。',
+      '直接組織目錄、Markdown 和已有資源，確認後手動儲存到 Business Context Platform。',
     staticTitle: '靜態內容',
   },
   actions: {
@@ -64,7 +64,8 @@ const arranger = {
     toolUri: '工具 URI',
   },
   live: {
-    directoryWarning: '此目錄下存在異常即時上下文節點，請展開目錄檢查節點狀態。',
+    directoryWarning:
+      '此目錄下存在異常即時上下文節點，請展開目錄檢查節點狀態。',
     statusLabels: {
       VALID: '正常',
       REVIEW: '需複核',
@@ -147,7 +148,8 @@ const arranger = {
       deleting: '正在刪除',
       directoryDescription:
         '此目錄及其中的所有內容都將被永久刪除，此操作無法撤銷。',
-      fileDescription: '此檔案將從 OpenViking 中永久刪除，此操作無法撤銷。',
+      fileDescription:
+        '此檔案將從 Business Context Platform 中永久刪除，此操作無法撤銷。',
       liveDescription:
         '此即時上下文節點及其掛載關係將被永久刪除，此操作無法撤銷。',
       title: '刪除“{{name}}”？',
@@ -198,7 +200,7 @@ const arranger = {
       '移動在 {{source}} → {{target}} 處停止，已移動 {{completed}} 個檔案：{{detail}}。部分變更可能已生效，請重新整理並檢查兩處內容後再操作。',
     destinationLiveContext: '目標位置已有即時上下文節點',
     directoryContainsLiveContext: '此目錄包含即時上下文節點',
-    invalidApiResponse: 'OpenViking 返回的{{resource}}響應無效',
+    invalidApiResponse: 'Business Context Platform 返回的{{resource}}響應無效',
     liveContextMutationOnly: '即時上下文節點必須通過掛載介面變更',
     liveContextMutationRequired: '即時上下文節點必須通過掛載介面變更：{{uri}}',
     loadRoot: '無法載入根目錄',
@@ -208,7 +210,7 @@ const arranger = {
     read: '無法讀取此檔案',
     rootNotDirectory: '所選根路徑不是目錄',
     studioHtmlResponse:
-      '收到的是 Studio HTML 頁面，而非 OpenViking API 資料。請在連線設定中配置 OpenViking 服務地址。',
+      '收到的是 Studio HTML 頁面，而非 Business Context Platform API 資料。請在連線設定中配置 Business Context Platform 服務地址。',
   },
   messages: {
     deleted: '資源已刪除',

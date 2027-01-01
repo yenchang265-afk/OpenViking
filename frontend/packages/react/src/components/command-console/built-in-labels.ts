@@ -8,7 +8,7 @@ export const getBuiltInLabels = localizedCopy(() => ({
   ),
   placeholder: i18next.t(
     'command_console_placeholder',
-    '>_ 输入 CLI 命令，如 ov find OpenViking',
+    '>_ 输入 CLI 命令，如 ov find "Business Context Platform"',
   ),
   unavailableMessage: i18next.t(
     'command_console_unavailable_message',
@@ -25,7 +25,10 @@ export const getBuiltInLabels = localizedCopy(() => ({
   error: i18next.t('command_console_error', '执行失败'),
   copy: i18next.t('command_console_copy', '复制'),
   copied: i18next.t('command_console_copied', '复制成功'),
-  emptyTitle: i18next.t('command_console_empty_title', 'OpenViking CLI'),
+  emptyTitle: i18next.t(
+    'command_console_empty_title',
+    'Business Context Platform CLI',
+  ),
   emptyDescription: i18next.t(
     'command_console_empty_description',
     'CLI 直接操作上下文',

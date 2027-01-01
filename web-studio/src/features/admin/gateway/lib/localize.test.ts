@@ -57,14 +57,14 @@ describe('enum labels', () => {
 
   it('explains OpenViking reasons by pattern', () => {
     expect(openVikingReason(t, 'openviking_http_503')).toBe(
-      'OpenViking returned HTTP 503',
+      'Business Context Platform returned HTTP 503',
     )
     expect(openVikingReason(t, 'openviking_http_401')).toContain('rejected')
     expect(openVikingReason(t, 'openviking_RATE_LIMITED')).toBe(
-      'OpenViking reported error RATE_LIMITED',
+      'Business Context Platform reported error RATE_LIMITED',
     )
     expect(openVikingReason(t, 'openviking_unreachable')).toBe(
-      "OpenViking is unreachable or didn't answer in time",
+      "Business Context Platform is unreachable or didn't answer in time",
     )
     expect(openVikingReason(t, 'history_changed')).toBeUndefined()
   })
@@ -78,10 +78,10 @@ describe('enum labels', () => {
       'unreachable',
     )
     expect(captureReasonLabel(t, 'openviking_http_503')).toBe(
-      'OpenViking returned HTTP 503',
+      'Business Context Platform returned HTTP 503',
     )
     expect(captureReasonLabel(t, 'save_timeout')).toBe(
-      'Saving to OpenViking timed out',
+      'Saving to Business Context Platform timed out',
     )
     expect(recallReasonLabel(t, 'empty')).toBe('Nothing relevant found')
     expect(recallReasonLabel(t, undefined)).toBe('')
@@ -139,7 +139,7 @@ describe('gatewayErrorMessage', () => {
           'other_account',
         ),
       ),
-    ).toBe('This OpenViking API key belongs to another account.')
+    ).toBe('This Business Context Platform API key belongs to another account.')
   })
 
   it('summarizes by category and keeps unexplained messages', () => {
@@ -156,7 +156,9 @@ describe('gatewayErrorMessage', () => {
           'not_enabled',
         ),
       ),
-    ).toBe('The gateway is not enabled on this OpenViking server.')
+    ).toBe(
+      'The gateway is not enabled on this Business Context Platform server.',
+    )
     expect(gatewayErrorMessage(t, new Error('socket hang up'))).toBe(
       'socket hang up',
     )

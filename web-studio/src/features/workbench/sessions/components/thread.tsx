@@ -26,7 +26,7 @@ import { copyTextToClipboard } from '#/shared/lib/clipboard'
 import styles from './thread.module.css'
 
 const PixelBlast = lazy(() => import('#/shared/ui/pixel-blast'))
-const PRODUCT_NAME = 'OpenViking'
+const PRODUCT_NAME = 'Business Context Platform'
 
 interface ThreadProps {
   sessionId: string

@@ -1,6 +1,6 @@
 const keys = {
   description:
-    "Each gateway key (starting with ovgw_) belongs to one OpenViking user and uses one context profile and a set of upstreams. Keys can't be edited — issue a new key and revoke the old one.",
+    "Each gateway key (starting with ovgw_) belongs to one Business Context Platform user and uses one context profile and a set of upstreams. Keys can't be edited — issue a new key and revoke the old one.",
   issue: 'Issue key',
   loadFailed: "Couldn't load gateway keys",
   prerequisites: {
@@ -16,12 +16,12 @@ const keys = {
   empty: {
     title: 'No gateway keys yet',
     description:
-      "A client uses a gateway key in place of a model API key. Its requests reach your upstreams and read and save one OpenViking user's memory. Issue one key per person and client, so you can revoke each on its own.",
+      "A client uses a gateway key in place of a model API key. Its requests reach your upstreams and read and save one Business Context Platform user's memory. Issue one key per person and client, so you can revoke each on its own.",
   },
   table: {
     name: 'Name',
     key: 'Key',
-    user: 'OpenViking user',
+    user: 'Business Context Platform user',
     profile: 'Context profile',
     upstreams: 'Upstreams',
     models: 'Models',
@@ -32,7 +32,7 @@ const keys = {
   missingProfile: 'This context profile no longer exists',
   missingUpstream: 'This upstream no longer exists',
   openviking: {
-    name: 'OpenViking API key',
+    name: 'Business Context Platform API key',
     defaults: 'Account default',
   },
   extra: '+{{count}}',
@@ -44,20 +44,20 @@ const keys = {
   revoke: {
     title: 'Revoke “{{name}}”?',
     description:
-      'Clients using this key lose access immediately. Conversations and memory stay; a new key for the same user continues them. Turns not yet saved to OpenViking, such as the latest reply, are saved only if the conversation continues with a new key.',
+      'Clients using this key lose access immediately. Conversations and memory stay; a new key for the same user continues them. Turns not yet saved to Business Context Platform, such as the latest reply, are saved only if the conversation continues with a new key.',
     confirm: 'Revoke key',
     done: 'Revoked “{{name}}”',
   },
   deleteUser: {
     title: "Delete {{user}}'s gateway data?",
     description_one:
-      "This revokes {{user}}'s gateway key and deletes their request logs and the conversation state the gateway keeps for this user, including turns not yet saved to OpenViking. Their clients lose access immediately. Memories already in OpenViking are not affected.",
+      "This revokes {{user}}'s gateway key and deletes their request logs and the conversation state the gateway keeps for this user, including turns not yet saved to Business Context Platform. Their clients lose access immediately. Memories already in Business Context Platform are not affected.",
     description_zero:
-      'This deletes the request logs of {{user}} and the conversation state the gateway keeps for this user, including turns not yet saved to OpenViking. Memories already in OpenViking are not affected.',
+      'This deletes the request logs of {{user}} and the conversation state the gateway keeps for this user, including turns not yet saved to Business Context Platform. Memories already in Business Context Platform are not affected.',
     description_other:
-      'This revokes all {{count}} gateway keys of {{user}} and deletes their request logs and the conversation state the gateway keeps for this user, including turns not yet saved to OpenViking. Their clients lose access immediately. Memories already in OpenViking are not affected.',
+      'This revokes all {{count}} gateway keys of {{user}} and deletes their request logs and the conversation state the gateway keeps for this user, including turns not yet saved to Business Context Platform. Their clients lose access immediately. Memories already in Business Context Platform are not affected.',
     directKey:
-      'Clients using their OpenViking API key directly keep working until it is regenerated in OpenViking.',
+      'Clients using their Business Context Platform API key directly keep working until it is regenerated in Business Context Platform.',
     confirm: 'Delete gateway data',
     done: "Deleted {{user}}'s gateway data",
   },
@@ -75,7 +75,7 @@ const keys = {
       self: 'Read and write memory as you ({{user}}).',
       developmentIdentity: 'Read and write memory as {{user}}.',
       label: 'Who is this for?',
-      placeholder: 'Choose an OpenViking user',
+      placeholder: 'Choose a Business Context Platform user',
       loading: 'Loading users…',
       description:
         'The gateway recalls and saves memory as this user. Their user API key is read on the server, stored encrypted by the gateway and never shown.',
@@ -94,7 +94,7 @@ const keys = {
       forUser: "Paste {{user}}'s user API key",
       managementKey:
         "This is a gateway management key. Paste this user's user API key instead.",
-      label: 'OpenViking API key',
+      label: 'Business Context Platform API key',
       description:
         "The user API key of a user in this account. The gateway recalls and saves memory as this user. Root API keys aren't accepted. Stored encrypted and never shown again.",
       gatewayKey:
@@ -133,13 +133,13 @@ const keys = {
     rootKey:
       'This is a root API key. Use the user API key of a user in this account.',
     otherAccount:
-      'This OpenViking API key belongs to another account. Use a user API key from this account.',
+      'This Business Context Platform API key belongs to another account. Use a user API key from this account.',
     invalidKey:
-      "OpenViking rejected this key. Check that it's complete and hasn't been regenerated.",
+      "Business Context Platform rejected this key. Check that it's complete and hasn't been regenerated.",
     unavailable:
-      "The gateway couldn't reach OpenViking to check this key. Try again in a moment.",
+      "The gateway couldn't reach Business Context Platform to check this key. Try again in a moment.",
     versionMismatch:
-      'OpenViking is older than the gateway requires. Upgrade OpenViking, then try again.',
+      'Business Context Platform is older than the gateway requires. Upgrade Business Context Platform, then try again.',
     unknownUser: 'This user is no longer in this account. Choose another user.',
     userRequired:
       'A root API key has no user of its own. Choose the user this key is for.',
