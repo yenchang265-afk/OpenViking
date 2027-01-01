@@ -252,6 +252,8 @@ openviking-server --config /path/to/ov.conf
 
 ## 儲存與快取（`storage` / `cache`）
 
+即時上下文掛載記錄僅在 `storage.meta_store.provider=http` 時通過 HTTP Metastore 儲存。未配置或使用其他 provider 時，仍使用工作區的 `_system/live_context/live_context_nodes.db`，首次掛載時建庫。
+
 預設本地部署使用 `local` 檔案/向量儲存，並通過統一的 `storage.meta_store`（`sqlite`）託管 Account / Task / Watch / Compile 四類後設資料（配置 `meta_store` 後無需再單獨配置各獨立 Store）：
 
 ```json
@@ -286,7 +288,7 @@ openviking-server --config /path/to/ov.conf
       <td class="ov-group" rowspan="9"><code>storage.agfs</code></td>
       <td class="ov-key"><code>backend</code></td>
       <td class="ov-def"><code>"local"</code></td>
-      <td><code>"local"</code>、<code>"local_to_nas"</code>（NAS 並行 grep）、<code>"s3"</code>、<code>"memory"</code></td>
+      <td><code>"local"</code>、<code>"local_to_nas"</code>（NAS 並行 grep）、<code>"s3"</code></td>
     </tr>
     <tr>
       <td class="ov-key"><code>grep_respect_ignore_files</code></td>

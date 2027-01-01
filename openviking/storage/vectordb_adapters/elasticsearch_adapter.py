@@ -62,6 +62,8 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
     """OpenViking CollectionAdapter backed by an Elasticsearch 8.x index."""
 
     mode = "elasticsearch"
+    # upsert_data is a partial update, so omitted fields survive.
+    upsert_replaces_record = False
     USE_CONTENT_FIELD = True
 
     def __init__(
@@ -360,10 +362,6 @@ class ElasticsearchCollectionAdapter(CollectionAdapter):
         if self._es_backend is None:
             raise RuntimeError("Elasticsearch adapter has no bound collection")
         return self._es_backend
-
-    def update_data(self, data_list: list[Dict[str, Any]]) -> list[str]:
-        normalized = [self._normalize_record_for_write(record) for record in data_list]
-        return list(self.get_collection().update_data(normalized) or [])
 
     def begin_bulk_ingest(self) -> None:
         self.get_collection().begin_bulk_ingest()

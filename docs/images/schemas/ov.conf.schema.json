@@ -19,6 +19,19 @@
           "title": "Instance",
           "type": "string"
         },
+        "max_file_size_bytes": {
+          "default": 1048576,
+          "description": "Largest file whose full contents CacheFS caches; ranged reads and larger files go to the backend. 0 disables file-content caching",
+          "minimum": 0,
+          "title": "Max File Size Bytes",
+          "type": "integer"
+        },
+        "multi_instance": {
+          "default": false,
+          "description": "Several OpenViking instances share this cache namespace; CacheFS deletes affected cache entries before each write returns and requires a cache default TTL greater than 0",
+          "title": "Multi Instance",
+          "type": "boolean"
+        },
         "shared_redis_ttl_seconds": {
           "default": 0,
           "description": "TTL override for cache query buckets on a shared Redis service; 0 keeps the provider default",
@@ -34,7 +47,7 @@
       "properties": {
         "backend": {
           "default": "local",
-          "description": "RAGFS storage backend: 'local' | 'local_to_nas' | 's3' | 'memory'. 'local_to_nas' mounts the same local directory as 'local' but enables parallel directory grep for NAS-backed volumes.",
+          "description": "RAGFS storage backend: 'local' | 'local_to_nas' | 's3'. 'local_to_nas' mounts the same local directory as 'local' but enables parallel directory grep for NAS-backed volumes.",
           "title": "Backend",
           "type": "string"
         },
@@ -56,6 +69,9 @@
           "$ref": "#/$defs/AGFSCacheFSConfig",
           "description": "CacheFS configuration."
         },
+        "circuit_breaker": {
+          "$ref": "#/$defs/StorageCircuitBreakerConfig"
+        },
         "content_cache": {
           "$ref": "#/$defs/AGFSContentCacheConfig",
           "description": "Process-local file-content cache configuration."
@@ -63,6 +79,20 @@
         "coordination": {
           "$ref": "#/$defs/AGFSCoordinationConfig",
           "description": "Native coordination for leader leases and revisions; defaults to memory."
+        },
+        "fs_executor_threads": {
+          "default": 64,
+          "description": "Threads in the dedicated pool that runs blocking storage calls, kept separate from the default executor so a slow backend cannot starve other work.",
+          "minimum": 1,
+          "title": "Fs Executor Threads",
+          "type": "integer"
+        },
+        "fs_queue_timeout_ms": {
+          "default": 30000,
+          "description": "A storage call that cannot start within this time (all storage threads busy) fails fast with a timeout (HTTP 503) instead of queueing indefinitely.",
+          "exclusiveMinimum": 0,
+          "title": "Fs Queue Timeout Ms",
+          "type": "integer"
         },
         "grep_respect_ignore_files": {
           "anyOf": [
@@ -167,6 +197,10 @@
         "s3": {
           "$ref": "#/$defs/S3Config",
           "description": "S3 backend configuration"
+        },
+        "tiered": {
+          "$ref": "#/$defs/TieredStorageConfig",
+          "description": "Size-tiered storage over the S3 backend: small files and the path index in a SQL store, only large files in S3."
         },
         "timeout": {
           "default": 10,
@@ -276,6 +310,12 @@
     "AGFSPathLockConfig": {
       "description": "Configuration for the native RAGFS path lock service.",
       "properties": {
+        "backend": {
+          "default": "filesystem",
+          "description": "PathLock provider: 'filesystem' | 'memory' | 'sqlite' | 'postgres' | 'cache'",
+          "title": "Backend",
+          "type": "string"
+        },
         "instance": {
           "default": "default",
           "description": "Named cache runtime selected when provider is 'cache'.",
@@ -306,12 +346,6 @@
           "default": null,
           "description": "Environment variable containing the PostgreSQL connection string.",
           "title": "Postgres Dsn Env"
-        },
-        "provider": {
-          "default": "filesystem",
-          "description": "PathLock provider: 'filesystem' | 'memory' | 'sqlite' | 'postgres' | 'cache'",
-          "title": "Provider",
-          "type": "string"
         },
         "sqlite_path": {
           "anyOf": [
@@ -361,7 +395,6 @@
       "type": "object"
     },
     "AnydocConfig": {
-      "description": "Configuration for the shared anydoc Office converter.",
       "properties": {
         "enabled": {
           "default": true,
@@ -403,7 +436,6 @@
       "type": "object"
     },
     "AudioConfig": {
-      "description": "Configuration for audio parsing.\n\nAttributes:\n    enable_transcription: Whether to transcribe speech to text\n    transcription_model: Model to use (e.g., \"whisper-large-v3\")\n    language: Audio language (None for auto-detection)\n    extract_metadata: Whether to extract audio metadata",
       "properties": {
         "enable_transcription": {
           "default": true,
@@ -487,22 +519,22 @@
     },
     "CacheInstanceConfig": {
       "additionalProperties": false,
-      "description": "Configuration for one named cache runtime provider.",
+      "description": "Configuration for one named cache runtime provider.\n\nAccepts the fork's ``backend`` spelling as well as ``provider``.",
       "properties": {
+        "backend": {
+          "description": "Cache backend name",
+          "title": "Backend",
+          "type": "string"
+        },
         "params": {
           "additionalProperties": true,
           "description": "Provider-owned configuration parameters",
           "title": "Params",
           "type": "object"
-        },
-        "provider": {
-          "description": "Cache Provider name",
-          "title": "Provider",
-          "type": "string"
         }
       },
       "required": [
-        "provider"
+        "backend"
       ],
       "title": "CacheInstanceConfig",
       "type": "object"
@@ -528,7 +560,6 @@
       "type": "object"
     },
     "CodeConfig": {
-      "description": "Configuration for code parsing.\n\nAttributes:\n    extract_functions: Legacy compatibility field; ignored by the fixed skeleton route\n    extract_classes: Legacy compatibility field; ignored by the fixed skeleton route\n    extract_imports: Legacy compatibility field; ignored by the fixed skeleton route\n    include_comments: Legacy compatibility field; ignored by the fixed skeleton route\n    max_line_length: Legacy compatibility field; ignored by the fixed skeleton route\n    language_hint: Legacy compatibility field; ignored by the fixed skeleton route\n    max_token_limit: Legacy compatibility field; ignored by the fixed skeleton route\n    truncation_strategy: Legacy compatibility field; ignored by the fixed skeleton route\n    warn_on_truncation: Legacy compatibility field; ignored by the fixed skeleton route\n    github_raw_domain: Domain for GitHub raw content (raw.githubusercontent.com)",
       "properties": {
         "azure_devops_domains": {
           "default": null,
@@ -541,6 +572,12 @@
           "items": {},
           "title": "Code Hosting Domains",
           "type": "array"
+        },
+        "egress_proxies": {
+          "additionalProperties": true,
+          "default": null,
+          "title": "Egress Proxies",
+          "type": "object"
         },
         "enabled": {
           "default": true,
@@ -674,27 +711,42 @@
       "type": "object"
     },
     "CompileApiConfig": {
-      "description": "Configuration for the external Compile task API.",
+      "description": "Per-task Compile batching and worker limits.\n\nCompile runs inside the server. Unset concurrency inherits vlm.max_concurrent;\nmodel calls across Compile tasks also share that server-wide capacity.",
       "properties": {
-        "base_url": {
-          "default": "",
-          "title": "Base Url",
-          "type": "string"
+        "map_concurrency": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum concurrent Map jobs per task.",
+          "title": "Map Concurrency"
         },
-        "gateway_token": {
-          "default": "",
-          "title": "Gateway Token",
-          "type": "string"
-        },
-        "http_timeout_seconds": {
-          "default": 10.0,
-          "title": "Http Timeout Seconds",
-          "type": "number"
-        },
-        "poll_interval_ms": {
-          "default": 30000,
-          "title": "Poll Interval Ms",
+        "max_active_tasks_per_user": {
+          "default": 10,
+          "description": "Maximum pending or running Compile tasks per user.",
+          "minimum": 1,
+          "title": "Max Active Tasks Per User",
           "type": "integer"
+        },
+        "reduce_concurrency": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum concurrent Reduce jobs per task.",
+          "title": "Reduce Concurrency"
         },
         "scheduler_backend": {
           "default": "redis",
@@ -709,6 +761,27 @@
           "default": false,
           "title": "Scheduler Enabled",
           "type": "boolean"
+        },
+        "shuffle_batch_size": {
+          "default": 4,
+          "description": "Maximum primary records per Shuffle routing request.",
+          "minimum": 1,
+          "title": "Shuffle Batch Size",
+          "type": "integer"
+        },
+        "shuffle_concurrency": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum concurrent Shuffle routing jobs per task.",
+          "title": "Shuffle Concurrency"
         }
       },
       "title": "CompileApiConfig",
@@ -729,6 +802,57 @@
         }
       },
       "title": "CompileStoreConfig",
+      "type": "object"
+    },
+    "ConnectionsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "elasticsearch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ElasticsearchConnectionConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mysql": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MySQLConnectionConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "redis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RedisConnectionConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "s3": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S3ConnectionConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ConnectionsConfig",
       "type": "object"
     },
     "ConnectorConfig": {
@@ -853,7 +977,7 @@
         },
         "fallback_to_native": {
           "default": true,
-          "description": "Use OpenViking's native local index for sparse/hybrid search or other operations outside cuVS dense top-k.",
+          "description": "Use Business Context Platform's native local index for sparse/hybrid search or other operations outside cuVS dense top-k.",
           "title": "Fallback To Native",
           "type": "boolean"
         },
@@ -873,7 +997,7 @@
         },
         "micro_batching_enabled": {
           "default": false,
-          "description": "Coalesce compatible concurrent cuVS dense queries into one matrix-search call. This OpenViking scheduler is opt-in and distinct from cuVS Dynamic Batching.",
+          "description": "Coalesce compatible concurrent cuVS dense queries into one matrix-search call. This Business Context Platform scheduler is opt-in and distinct from cuVS Dynamic Batching.",
           "title": "Micro Batching Enabled",
           "type": "boolean"
         },
@@ -904,7 +1028,6 @@
       "type": "object"
     },
     "DirectoryConfig": {
-      "description": "Configuration for directory parsing.\n\nAttributes:\n    preserve_structure: Whether to preserve nested directory structure when\n        adding directory resources. When True (default), files maintain their\n        relative path hierarchy. When False, all files are flattened to a\n        single level under the resource root.\n    max_files: Optional maximum number of selected files admitted by one\n        Understanding or Feishu directory import. None (default) means unlimited.\n    max_depth: Maximum nested directory depth below an Understanding directory\n        import root.\n    max_concurrent: Maximum concurrent Understanding jobs shared by all\n        directory imports in one service event loop.",
       "properties": {
         "enabled": {
           "default": true,
@@ -976,6 +1099,285 @@
       ],
       "title": "DirectoryMarkerMode",
       "type": "string"
+    },
+    "ElasticsearchConfig": {
+      "additionalProperties": false,
+      "description": "Configuration for the Elasticsearch 8.x dense-vector backend.",
+      "properties": {
+        "api_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Elasticsearch API key",
+          "title": "Api Key"
+        },
+        "bm25_b": {
+          "default": 0.75,
+          "description": "BM25 length normalization, applied when the index is created",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Bm25 B",
+          "type": "number"
+        },
+        "bm25_k1": {
+          "default": 1.2,
+          "description": "BM25 term-frequency saturation, applied when the index is created",
+          "exclusiveMinimum": 0,
+          "title": "Bm25 K1",
+          "type": "number"
+        },
+        "bulk_batch_size": {
+          "default": 500,
+          "description": "Documents per bulk request",
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Bulk Batch Size",
+          "type": "integer"
+        },
+        "ca_certs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path to a CA bundle for TLS verification",
+          "title": "Ca Certs"
+        },
+        "content_analyzer": {
+          "default": "standard",
+          "description": "Analyzer of the 'content' field. 'standard' splits Chinese, Japanese and Korean text into single characters; 'cjk' indexes two-character terms, which ranks such text better. Fixed when the index is created.",
+          "enum": [
+            "standard",
+            "cjk"
+          ],
+          "title": "Content Analyzer",
+          "type": "string"
+        },
+        "ef_construction": {
+          "default": 100,
+          "description": "HNSW candidate list size during indexing",
+          "minimum": 2,
+          "title": "Ef Construction",
+          "type": "integer"
+        },
+        "hosts": {
+          "description": "Elasticsearch node URLs",
+          "items": {
+            "type": "string"
+          },
+          "title": "Hosts",
+          "type": "array"
+        },
+        "index_content": {
+          "default": true,
+          "description": "Store file text in the 'content' field so BM25 keyword search works. The text is not encrypted by file encryption; set false to keep it out of Elasticsearch, which disables keyword search.",
+          "title": "Index Content",
+          "type": "boolean"
+        },
+        "index_prefix": {
+          "default": "openviking_",
+          "description": "Prefix added to the collection name to form the Elasticsearch index name",
+          "title": "Index Prefix",
+          "type": "string"
+        },
+        "index_type": {
+          "default": "bbq_hnsw",
+          "description": "dense_vector index_options type. The bbq types (Elasticsearch 8.18+) need at least 64 dimensions; below that the default falls back to 'hnsw'.",
+          "enum": [
+            "bbq_hnsw",
+            "bbq_flat",
+            "hnsw",
+            "int8_hnsw",
+            "flat",
+            "int8_flat"
+          ],
+          "title": "Index Type",
+          "type": "string"
+        },
+        "m": {
+          "default": 16,
+          "description": "HNSW graph connections per node",
+          "minimum": 2,
+          "title": "M",
+          "type": "integer"
+        },
+        "num_candidates": {
+          "default": 100,
+          "description": "Minimum kNN candidates per shard; raised to the requested k when larger",
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Num Candidates",
+          "type": "integer"
+        },
+        "number_of_replicas": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Replicas per index; unset uses the cluster default",
+          "title": "Number Of Replicas"
+        },
+        "number_of_shards": {
+          "default": 1,
+          "description": "Primary shards per index",
+          "minimum": 1,
+          "title": "Number Of Shards",
+          "type": "integer"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Basic auth password",
+          "title": "Password"
+        },
+        "refresh": {
+          "default": "wait_for",
+          "description": "Refresh policy for writes. 'wait_for' makes writes visible to the next search, matching the other backends.",
+          "enum": [
+            "wait_for",
+            "true",
+            "false"
+          ],
+          "title": "Refresh",
+          "type": "string"
+        },
+        "request_timeout": {
+          "default": 30.0,
+          "description": "Request timeout in seconds",
+          "exclusiveMinimum": 0,
+          "title": "Request Timeout",
+          "type": "number"
+        },
+        "rescore_oversample": {
+          "anyOf": [
+            {
+              "minimum": 1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 3.0,
+          "description": "kNN oversample factor for re-scoring bbq results with the original vectors; null disables rescoring",
+          "title": "Rescore Oversample"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Basic auth user",
+          "title": "Username"
+        },
+        "verify_certs": {
+          "default": true,
+          "description": "Verify TLS certificates",
+          "title": "Verify Certs",
+          "type": "boolean"
+        }
+      },
+      "title": "ElasticsearchConfig",
+      "type": "object"
+    },
+    "ElasticsearchConnectionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "api_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "ca_certs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ca Certs"
+        },
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Hosts",
+          "type": "array"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Password"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Username"
+        },
+        "verify_certs": {
+          "default": true,
+          "title": "Verify Certs",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hosts"
+      ],
+      "title": "ElasticsearchConnectionConfig",
+      "type": "object"
     },
     "EmbeddedGatewayConfig": {
       "additionalProperties": false,
@@ -1123,6 +1525,11 @@
           "title": "Request Log Sink",
           "type": "string"
         },
+        "response_diagnostics": {
+          "default": false,
+          "title": "Response Diagnostics",
+          "type": "boolean"
+        },
         "response_ttl_seconds": {
           "default": 2592000,
           "minimum": 60,
@@ -1223,7 +1630,7 @@
       "type": "object"
     },
     "EmbeddingConfig": {
-      "description": "Embedding configuration, supports OpenAI, VolcEngine, VikingDB, Jina, Gemini, Voyage, or LiteLLM APIs.\n\nStructure:\n- dense: Configuration for dense embedder\n- sparse: Configuration for sparse embedder\n- hybrid: Configuration for hybrid embedder (single model returning both)\n\nEnvironment variables are mapped to these configurations.",
+      "description": "Embedding configuration, supports OpenAI, Jina, Gemini, Voyage, or LiteLLM APIs.\n\nStructure:\n- dense: Configuration for dense embedder\n- sparse: Configuration for sparse embedder\n- hybrid: Configuration for hybrid embedder (single model returning both)\n\nEnvironment variables are mapped to these configurations.",
       "properties": {
         "allow_metadata_override": {
           "default": false,
@@ -1451,19 +1858,6 @@
           "description": "Region for VikingDB API",
           "title": "Region"
         },
-        "session_token": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "STS token for VikingDB API",
-          "title": "Session Token"
-        },
         "sk": {
           "anyOf": [
             {
@@ -1545,8 +1939,8 @@
               "type": "null"
             }
           ],
-          "default": "volcengine",
-          "description": "Backend type (Deprecated, use 'provider' instead): 'openai', 'volcengine', 'vikingdb', 'voyage', 'local'",
+          "default": "openai",
+          "description": "Backend type (Deprecated, use 'provider' instead): 'openai', 'voyage', 'local'",
           "title": "Backend"
         },
         "batch_size": {
@@ -1741,8 +2135,8 @@
               "type": "null"
             }
           ],
-          "default": "volcengine",
-          "description": "Provider type: 'openai', 'volcengine', 'vikingdb', 'jina', 'ollama', 'gemini', 'voyage', 'dashscope', 'minimax', 'cohere', 'litellm', 'local'. For OpenRouter or other OpenAI-compatible providers, use 'litellm' with api_base and api_key, or 'openai' with api_base and extra_headers.",
+          "default": "openai",
+          "description": "Provider type: 'openai', 'jina', 'ollama', 'gemini', 'voyage', 'dashscope', 'minimax', 'cohere', 'litellm', 'local'. For OpenRouter or other OpenAI-compatible providers, use 'litellm' with api_base and api_key, or 'openai' with api_base and extra_headers.",
           "title": "Provider"
         },
         "query_param": {
@@ -1794,19 +2188,6 @@
           "description": "Resolution level for DashScope multimodal models (multimodal models only).",
           "title": "Res Level"
         },
-        "session_token": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "STS token for VikingDB API",
-          "title": "Session Token"
-        },
         "sk": {
           "anyOf": [
             {
@@ -1838,7 +2219,7 @@
       "type": "object"
     },
     "EncryptionConfig": {
-      "description": "Configuration for encryption module.\n\nProvides configuration for multi-tenant encryption functionality including:\n- Envelope encryption with AES-256-GCM\n- Multiple key providers (Local File, Vault, Volcengine KMS)\n- API Key hashing with Argon2id\n\nExample configurations:\n    # Local file provider\n    {\n        \"enabled\": true,\n        \"provider\": \"local\",\n        \"local\": {\n            \"key_file\": \"~/.openviking/master.key\"\n        }\n    }\n\n    # Vault provider\n    {\n        \"enabled\": true,\n        \"provider\": \"vault\",\n        \"vault\": {\n            \"address\": \"https://vault.example.com:8200\",\n            \"token\": \"vault-token-xxx\",\n            \"mount_point\": \"transit\",\n            \"key_name\": \"openviking-root\"\n        }\n    }",
+      "description": "Configuration for encryption module.\n\nProvides configuration for multi-tenant encryption functionality including:\n- Envelope encryption with AES-256-GCM\n- Multiple key providers (Local File, Vault)\n- API Key hashing with Argon2id\n\nExample configurations:\n    # Local file provider\n    {\n        \"enabled\": true,\n        \"provider\": \"local\",\n        \"local\": {\n            \"key_file\": \"~/.openviking/master.key\"\n        }\n    }\n\n    # Vault provider\n    {\n        \"enabled\": true,\n        \"provider\": \"vault\",\n        \"vault\": {\n            \"address\": \"https://vault.example.com:8200\",\n            \"token\": \"vault-token-xxx\",\n            \"mount_point\": \"transit\",\n            \"key_name\": \"openviking-root\"\n        }\n    }",
       "properties": {
         "api_key_hashing": {
           "$ref": "#/$defs/APIKeyHashingConfig",
@@ -1862,17 +2243,13 @@
         },
         "provider": {
           "default": "local",
-          "description": "Key provider type: 'local', 'vault', 'volcengine_kms'",
+          "description": "Key provider type: 'local', 'vault'",
           "title": "Provider",
           "type": "string"
         },
         "vault": {
           "$ref": "#/$defs/VaultEncryptionProviderConfig",
           "description": "Vault provider configuration"
-        },
-        "volcengine_kms": {
-          "$ref": "#/$defs/VolcengineKMSEncryptionProviderConfig",
-          "description": "Volcengine KMS provider configuration"
         }
       },
       "title": "EncryptionConfig",
@@ -2041,95 +2418,6 @@
       "title": "ExpirySQLiteConfig",
       "type": "object"
     },
-    "FeishuConfig": {
-      "description": "Configuration for Feishu/Lark document parsing.\n\nAttributes:\n    app_id: Feishu app ID (can also be set via FEISHU_APP_ID env var)\n    app_secret: Feishu app secret (can also be set via FEISHU_APP_SECRET env var)\n    domain: Feishu API domain\n    max_rows_per_sheet: Maximum rows per sheet for spreadsheets\n    max_records_per_table: Maximum records per table for bitable\n    download_images: Whether to download images from documents\n    request_timeout: HTTP request timeout in seconds",
-      "properties": {
-        "app_id": {
-          "default": "",
-          "title": "App Id",
-          "type": "string"
-        },
-        "app_secret": {
-          "default": "",
-          "title": "App Secret",
-          "type": "string"
-        },
-        "domain": {
-          "default": "https://open.feishu.cn",
-          "title": "Domain",
-          "type": "string"
-        },
-        "download_images": {
-          "default": true,
-          "title": "Download Images",
-          "type": "boolean"
-        },
-        "enabled": {
-          "default": true,
-          "title": "Enabled",
-          "type": "boolean"
-        },
-        "encoding": {
-          "default": "utf-8",
-          "title": "Encoding",
-          "type": "string"
-        },
-        "max_concurrent": {
-          "default": 4,
-          "title": "Max Concurrent",
-          "type": "integer"
-        },
-        "max_content_length": {
-          "default": 100000,
-          "title": "Max Content Length",
-          "type": "integer"
-        },
-        "max_records_per_table": {
-          "default": 1000,
-          "title": "Max Records Per Table",
-          "type": "integer"
-        },
-        "max_rows_per_sheet": {
-          "default": 1000,
-          "title": "Max Rows Per Sheet",
-          "type": "integer"
-        },
-        "max_section_chars": {
-          "default": 2000,
-          "title": "Max Section Chars",
-          "type": "integer"
-        },
-        "max_section_size": {
-          "default": 2048,
-          "title": "Max Section Size",
-          "type": "integer"
-        },
-        "oauth_base_url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Oauth Base Url"
-        },
-        "request_timeout": {
-          "default": 30.0,
-          "title": "Request Timeout",
-          "type": "number"
-        },
-        "section_size_flexibility": {
-          "default": 0.3,
-          "title": "Section Size Flexibility",
-          "type": "number"
-        }
-      },
-      "title": "FeishuConfig",
-      "type": "object"
-    },
     "FilteredKnnOptions": {
       "additionalProperties": false,
       "description": "Validated envelope-v1 request budgets; SQL is never configurable.",
@@ -2204,10 +2492,11 @@
         },
         "backend": {
           "default": "local",
-          "description": "Git object backend. 'local' stores objects on the local filesystem; 's3' stores them on a remote S3-compatible bucket. When unset, defaults to the same backend as 'storage.agfs.backend' (a 'memory' storage backend maps to 'local').",
+          "description": "Git object backend. 'local' stores objects on the local filesystem; 's3' stores them on a remote S3-compatible bucket; 'agfs' stores them on a tiered AGFS mount (small objects in MySQL, only >= 1 MiB in S3). When unset, defaults to the same backend as 'storage.agfs.backend', or to 'agfs' when storage.agfs.tiered is enabled.",
           "enum": [
             "local",
-            "s3"
+            "s3",
+            "agfs"
           ],
           "title": "Backend",
           "type": "string"
@@ -2475,57 +2764,7 @@
       "title": "GitSnapshotLogSqliteConfig",
       "type": "object"
     },
-    "GlobConfig": {
-      "description": "Configuration for glob engine behavior.",
-      "properties": {
-        "engine": {
-          "default": "fs",
-          "description": "Glob engine mode: 'auto' uses the configured vector backend when it supports path_glob, 'fs' forces local filesystem glob.",
-          "enum": [
-            "auto",
-            "fs"
-          ],
-          "title": "Engine",
-          "type": "string"
-        },
-        "switch_to_remote_threshold": {
-          "default": 100,
-          "description": "Vector record count threshold to switch to VikingDB path_glob; 0 means always use VikingDB when available.",
-          "minimum": 0,
-          "title": "Switch To Remote Threshold",
-          "type": "integer"
-        }
-      },
-      "title": "GlobConfig",
-      "type": "object"
-    },
-    "GrepConfig": {
-      "description": "Configuration for grep engine behavior.",
-      "properties": {
-        "engine": {
-          "default": "auto",
-          "description": "Search engine mode: 'auto' uses available full-text recall at or above the record-count threshold, 'fulltext' skips that threshold, and 'fs' forces filesystem search. Both 'auto' and 'fulltext' fall back to filesystem search when recall is unavailable.",
-          "enum": [
-            "auto",
-            "fs",
-            "fulltext"
-          ],
-          "title": "Engine",
-          "type": "string"
-        },
-        "switch_to_remote_threshold": {
-          "default": 10000,
-          "description": "Record-count threshold under the search URI in 'auto' mode; 0 skips the count check. Ignored in 'fs' and 'fulltext' modes.",
-          "minimum": 0,
-          "title": "Switch To Remote Threshold",
-          "type": "integer"
-        }
-      },
-      "title": "GrepConfig",
-      "type": "object"
-    },
     "HTMLConfig": {
-      "description": "Configuration for HTML parsing.\n\nAttributes:\n    extract_text_only: Whether to extract only text content\n    preserve_structure: Whether to preserve HTML structure\n    clean_html: Whether to clean HTML tags and attributes\n    extract_metadata: Whether to extract metadata (title, description)",
       "properties": {
         "clean_html": {
           "default": true,
@@ -2582,7 +2821,6 @@
       "type": "object"
     },
     "ImageConfig": {
-      "description": "Configuration for image parsing.\n\nAttributes:\n    enable_ocr: Whether to perform OCR text extraction, not implemented\n    enable_vlm: Whether to use VLM for visual understanding\n    ocr_lang: Language for OCR (e.g., \"chi_sim\", \"eng\")\n    vlm_model: VLM model to use (e.g., \"gpt-4-vision\")\n    preview_max_dimension: Maximum dimension for preview resizing (resize if larger)\n    max_file_size_mb: Maximum file size before triggering large image processing\n    max_tile_dimension_px: Maximum dimension for individual tiles\n    tile_overlap_px: Number of pixels to overlap between tiles\n    large_image_threshold_dimension: Dimension threshold for large image detection",
       "properties": {
         "enable_ocr": {
           "default": false,
@@ -2947,7 +3185,6 @@
       "type": "object"
     },
     "MarkdownConfig": {
-      "description": "Configuration for Markdown parsing.\n\nAttributes:\n    preserve_links: Whether to preserve hyperlinks in output\n    extract_frontmatter: Whether to REMOVE YAML frontmatter from the stored\n        document body. Frontmatter is parsed into the parse result metadata\n        regardless. Off by default: the parsed metadata is never persisted, so\n        removing the block would silently lose those fields.\n    include_metadata: Whether to include file metadata\n    max_heading_depth: Maximum heading depth to include in structure",
       "properties": {
         "enabled": {
           "default": true,
@@ -3151,8 +3388,205 @@
       "title": "ModelPrice",
       "type": "object"
     },
+    "MySQLConnectionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "database": {
+          "minLength": 1,
+          "title": "Database",
+          "type": "string"
+        },
+        "host": {
+          "default": "127.0.0.1",
+          "minLength": 1,
+          "title": "Host",
+          "type": "string"
+        },
+        "password": {
+          "title": "Password",
+          "type": "string"
+        },
+        "port": {
+          "default": 3306,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "rate_limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MySQLRateLimitConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ssl": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/MySQLTLSConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ssl"
+        },
+        "user": {
+          "minLength": 1,
+          "title": "User",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "password",
+        "database"
+      ],
+      "title": "MySQLConnectionConfig",
+      "type": "object"
+    },
+    "MySQLRateLimitConfig": {
+      "additionalProperties": false,
+      "description": "Keep OpenViking's MySQL load within the instance's TPS/RPS limits.\n\n``tps`` and ``rps`` are the limits of the whole MySQL instance. Each process\nenforces ``limit * headroom / replicas`` without coordinating with others,\nso set ``replicas`` to the number of server processes sharing the instance.\nA transaction is counted when it begins, so read-only transactions (which\nend in ROLLBACK) count as well.",
+      "properties": {
+        "auth_max_wait_seconds": {
+          "default": 0.5,
+          "minimum": 0,
+          "title": "Auth Max Wait Seconds",
+          "type": "number"
+        },
+        "background_reserve": {
+          "default": 0.3,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Background Reserve",
+          "type": "number"
+        },
+        "burst_seconds": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Burst Seconds",
+          "type": "number"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "headroom": {
+          "default": 0.8,
+          "description": "Fraction of the limit to use",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Headroom",
+          "type": "number"
+        },
+        "replicas": {
+          "default": 1,
+          "description": "Processes sharing the instance",
+          "minimum": 1,
+          "title": "Replicas",
+          "type": "integer"
+        },
+        "rps": {
+          "description": "Instance statements-per-second limit",
+          "exclusiveMinimum": 0,
+          "title": "Rps",
+          "type": "number"
+        },
+        "task_max_wait_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 10.0,
+          "title": "Task Max Wait Seconds"
+        },
+        "task_reserve": {
+          "default": 0.1,
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Task Reserve",
+          "type": "number"
+        },
+        "tps": {
+          "description": "Instance transactions-per-second limit",
+          "exclusiveMinimum": 0,
+          "title": "Tps",
+          "type": "number"
+        }
+      },
+      "required": [
+        "tps",
+        "rps"
+      ],
+      "title": "MySQLRateLimitConfig",
+      "type": "object"
+    },
+    "MySQLTLSConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "ca": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ca"
+        },
+        "cert": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cert"
+        },
+        "check_hostname": {
+          "default": true,
+          "title": "Check Hostname",
+          "type": "boolean"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        }
+      },
+      "title": "MySQLTLSConfig",
+      "type": "object"
+    },
     "OAuthConfig": {
-      "description": "OAuth 2.1 server configuration.\n\nOAuth is layered on top of `AuthMode.API_KEY`: when enabled, the existing\n`Authorization: Bearer <token>` path is augmented with a prefix\ndiscriminator (``ovat_``) that resolves OAuth-issued tokens via SQLite\nlookup to the same `ResolvedIdentity` shape. Disabled by default — turning\nit on registers `/oauth/*` routes and the well-known metadata endpoints.",
+      "description": "OAuth 2.1 server configuration.\n\nOAuth is layered on top of `AuthMode.API_KEY`: when enabled, the existing\n`Authorization: Bearer <token>` path is augmented with a prefix\ndiscriminator (``ovat_``) that resolves OAuth-issued tokens via the configured\nlookup to the same `ResolvedIdentity` shape. Disabled by default — turning\nit on registers `/oauth/*` routes and the well-known metadata endpoints.",
       "properties": {
         "access_token_ttl_seconds": {
           "default": 3600,
@@ -3169,6 +3603,15 @@
           "minimum": 30,
           "title": "Auth Code Ttl Seconds",
           "type": "integer"
+        },
+        "backend": {
+          "default": "sqlite",
+          "enum": [
+            "sqlite",
+            "mysql"
+          ],
+          "title": "Backend",
+          "type": "string"
         },
         "db_filename": {
           "default": "oauth.db",
@@ -3194,6 +3637,11 @@
           "default": null,
           "description": "Public issuer URL (e.g. 'https://ov.example.com'). Resolution order: the OPENVIKING_PUBLIC_BASE_URL environment variable wins; otherwise this field; otherwise the request's X-Forwarded-Proto/Host headers; otherwise the Host header. Strongly recommended to set one of (env var, this field) when deployed behind a reverse proxy or any host other than localhost.",
           "title": "Issuer"
+        },
+        "mysql": {
+          "additionalProperties": true,
+          "title": "Mysql",
+          "type": "object"
         },
         "refresh_token_ttl_seconds": {
           "default": 2592000,
@@ -3313,7 +3761,6 @@
       "type": "object"
     },
     "PDFConfig": {
-      "description": "Configuration for PDF parsing.\n\nSupports three strategies:\n- \"local\": Use pdfplumber for local PDF→Markdown conversion\n- \"mineru\": Use MinerU API for remote PDF→Markdown conversion\n- \"auto\": Try MinerU if configured, then fall back to local\n\nAttributes:\n    strategy: Parsing strategy (\"local\" | \"mineru\" | \"auto\")\n    mineru_endpoint: MinerU API endpoint URL\n    mineru_timeout: MinerU request timeout in seconds\n    mineru_bodys: Additional MinerU API request fields\n    mineru_token: Optional bearer token for the hosted MinerU v4 API",
       "properties": {
         "enabled": {
           "default": true,
@@ -3454,11 +3901,6 @@
         "enable": {
           "default": false,
           "title": "Enable",
-          "type": "boolean"
-        },
-        "enable_feishu_url": {
-          "default": false,
-          "title": "Enable Feishu Url",
           "type": "boolean"
         },
         "enable_resumable_upload": {
@@ -4064,10 +4506,23 @@
       "title": "QueueWorkersConfig",
       "type": "object"
     },
-    "RerankConfig": {
-      "description": "Configuration for rerank API. Supports VikingDB, Cohere, OpenAI-compatible, LiteLLM, and Jev (TypeSafe) providers.",
+    "RedisConnectionConfig": {
+      "additionalProperties": false,
       "properties": {
-        "ak": {
+        "db": {
+          "default": 0,
+          "title": "Db",
+          "type": "integer"
+        },
+        "endpoints": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Endpoints",
+          "type": "array"
+        },
+        "master_name": {
           "anyOf": [
             {
               "type": "string"
@@ -4077,9 +4532,100 @@
             }
           ],
           "default": null,
-          "description": "VikingDB Access Key",
-          "title": "Ak"
+          "title": "Master Name"
         },
+        "mode": {
+          "default": "standalone",
+          "title": "Mode",
+          "type": "string"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Password"
+        },
+        "password_env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Password Env"
+        },
+        "sentinel_password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sentinel Password"
+        },
+        "sentinel_password_env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sentinel Password Env"
+        },
+        "sentinel_username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sentinel Username"
+        },
+        "tls_insecure_skip_verify": {
+          "default": false,
+          "title": "Tls Insecure Skip Verify",
+          "type": "boolean"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Username"
+        }
+      },
+      "required": [
+        "endpoints"
+      ],
+      "title": "RedisConnectionConfig",
+      "type": "object"
+    },
+    "RerankConfig": {
+      "description": "Configuration for rerank API. Supports Cohere, OpenAI-compatible, LiteLLM, and Jev (TypeSafe) providers.",
+      "properties": {
         "api_base": {
           "anyOf": [
             {
@@ -4141,19 +4687,6 @@
           "description": "Extra HTTP headers for OpenAI-compatible providers",
           "title": "Extra Headers"
         },
-        "host": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "VikingDB API host; resolved from 'region' when omitted (e.g. BytePlus uses api-vikingdb.vikingdb.ap-southeast-1.bytepluses.com)",
-          "title": "Host"
-        },
         "log_payloads": {
           "default": false,
           "description": "Log safe Jev rerank request and response summaries at DEBUG when enabled. Query, document and response content are never logged. Disabled by default.",
@@ -4194,15 +4727,9 @@
           "title": "Model"
         },
         "model_name": {
-          "default": "doubao-seed-rerank",
-          "description": "Rerank model name",
+          "default": "rerank-v3.5",
+          "description": "Rerank model name (Cohere)",
           "title": "Model Name",
-          "type": "string"
-        },
-        "model_version": {
-          "default": "251028",
-          "description": "Rerank model version",
-          "title": "Model Version",
           "type": "string"
         },
         "provider": {
@@ -4215,27 +4742,8 @@
             }
           ],
           "default": null,
-          "description": "Rerank provider: 'vikingdb', 'cohere', 'openai', 'litellm', or 'jev'. Auto-detected from config if omitted.",
+          "description": "Rerank provider: 'cohere', 'openai', 'litellm', or 'jev'. Auto-detected from config if omitted.",
           "title": "Provider"
-        },
-        "region": {
-          "default": "cn-beijing",
-          "description": "VikingDB region used for signing and host resolution (BytePlus: ap-southeast-1)",
-          "title": "Region",
-          "type": "string"
-        },
-        "sk": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "VikingDB Secret Key",
-          "title": "Sk"
         },
         "threshold": {
           "default": 0.1,
@@ -4415,7 +4923,7 @@
             }
           ],
           "default": null,
-          "description": "S3 access key ID. If not provided, RAGFS may attempt to use environment variables or IAM roles.",
+          "description": "S3 access key ID (required; RAGFS has no default credential chain). Use \"${VAR}\" to read it from the environment.",
           "title": "Access Key"
         },
         "auto_detect_content_type": {
@@ -4438,10 +4946,59 @@
           "title": "Bucket"
         },
         "cache_enabled": {
-          "default": true,
-          "description": "Enable the native S3 directory and stat caches. Disable when independent processes share a writable S3 namespace and require immediate visibility.",
-          "title": "Cache Enabled",
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cache directory listings and stat results. Disable when independent processes share a writable S3 namespace and require immediate visibility. s3fs default: true.",
+          "title": "Cache Enabled"
+        },
+        "cache_max_size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max cached directory listings. s3fs default: 1000.",
+          "title": "Cache Max Size"
+        },
+        "cache_ttl": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Directory listing cache TTL in seconds. s3fs default: 30.",
+          "title": "Cache Ttl"
+        },
+        "connect_timeout_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max time to connect to S3. s3fs default: 5000.",
+          "title": "Connect Timeout Ms"
         },
         "directory_marker_mode": {
           "$ref": "#/$defs/DirectoryMarkerMode",
@@ -4467,11 +5024,169 @@
           "description": "Custom S3 endpoint URL. Required for S3-compatible services like MinIO or LocalStack. Leave empty for standard AWS S3.",
           "title": "Endpoint"
         },
+        "initial_backoff_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Initial retry backoff. s3fs default: 1000.",
+          "title": "Initial Backoff Ms"
+        },
+        "max_attempts": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max attempts per S3 request, including the first. s3fs default: 3.",
+          "title": "Max Attempts"
+        },
+        "max_backoff_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max retry backoff. s3fs default: 20000.",
+          "title": "Max Backoff Ms"
+        },
+        "max_concurrent_requests": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max S3 requests in flight per mount; 0 means unlimited. A request that cannot start within metadata_operation_timeout_ms fails with a timeout. s3fs default: 128.",
+          "title": "Max Concurrent Requests"
+        },
+        "metadata_attempt_timeout_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-attempt deadline for HEAD/LIST/DELETE. s3fs default: 15000.",
+          "title": "Metadata Attempt Timeout Ms"
+        },
+        "metadata_operation_timeout_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Total deadline for HEAD/LIST/DELETE, including retries. s3fs default: 45000.",
+          "title": "Metadata Operation Timeout Ms"
+        },
+        "multipart_concurrency": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Multipart parts uploaded at once; memory held is this times the part size. Unset uses the s3fs default (4).",
+          "title": "Multipart Concurrency"
+        },
+        "multipart_part_size_bytes": {
+          "anyOf": [
+            {
+              "maximum": 5368709120,
+              "minimum": 5242880,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Multipart upload part size; S3 requires 5 MiB to 5 GiB. Unset uses the s3fs default (8 MiB).",
+          "title": "Multipart Part Size Bytes"
+        },
+        "multipart_threshold_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Files larger than this are uploaded with S3 multipart upload. Unset uses the s3fs default (16 MiB).",
+          "title": "Multipart Threshold Bytes"
+        },
         "normalize_encoding_chars": {
           "default": "?#%+@",
           "description": "Characters to escape in S3 object keys as !HH hexadecimal bytes. Set to an empty string to disable key normalization. Defaults to ?#%+@.",
           "title": "Normalize Encoding Chars",
           "type": "string"
+        },
+        "operation_attempt_timeout_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-attempt deadline for data operations (GET/PUT/copy/multipart part). s3fs default: 120000.",
+          "title": "Operation Attempt Timeout Ms"
+        },
+        "operation_timeout_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Total deadline for data operations, including retries. s3fs default: 300000.",
+          "title": "Operation Timeout Ms"
         },
         "prefix": {
           "anyOf": [
@@ -4486,6 +5201,20 @@
           "description": "Optional key prefix for namespace isolation. All objects will be stored under this prefix.",
           "title": "Prefix"
         },
+        "read_timeout_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max wait for the first response byte after sending a request. s3fs default: 20000.",
+          "title": "Read Timeout Ms"
+        },
         "region": {
           "anyOf": [
             {
@@ -4499,6 +5228,23 @@
           "description": "AWS region where the bucket is located (e.g., us-east-1, cn-beijing)",
           "title": "Region"
         },
+        "retry_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "standard",
+                "adaptive"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "'adaptive' adds client-side rate limiting when S3 throttles (e.g. 503 SlowDown). s3fs default: 'standard'.",
+          "title": "Retry Mode"
+        },
         "secret_key": {
           "anyOf": [
             {
@@ -4509,8 +5255,22 @@
             }
           ],
           "default": null,
-          "description": "S3 secret access key corresponding to the access key ID.",
+          "description": "S3 secret access key corresponding to the access key ID (required). Use \"${VAR}\" to read it from the environment.",
           "title": "Secret Key"
+        },
+        "stat_cache_ttl": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stat cache TTL in seconds. s3fs default: 60.",
+          "title": "Stat Cache Ttl"
         },
         "use_path_style": {
           "default": true,
@@ -4528,8 +5288,63 @@
       "title": "S3Config",
       "type": "object"
     },
+    "S3ConnectionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "access_key": {
+          "minLength": 1,
+          "title": "Access Key",
+          "type": "string"
+        },
+        "bucket": {
+          "minLength": 1,
+          "title": "Bucket",
+          "type": "string"
+        },
+        "endpoint": {
+          "minLength": 1,
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "region": {
+          "minLength": 1,
+          "title": "Region",
+          "type": "string"
+        },
+        "secret_key": {
+          "minLength": 1,
+          "title": "Secret Key",
+          "type": "string"
+        },
+        "use_path_style": {
+          "default": true,
+          "title": "Use Path Style",
+          "type": "boolean"
+        },
+        "use_ssl": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Use Ssl"
+        }
+      },
+      "required": [
+        "endpoint",
+        "region",
+        "bucket",
+        "access_key",
+        "secret_key"
+      ],
+      "title": "S3ConnectionConfig",
+      "type": "object"
+    },
     "SemanticConfig": {
-      "description": "Configuration for semantic processing (overview/abstract generation).\n\nControls prompt budget limits and output size constraints for the\nSemanticProcessor pipeline.",
       "properties": {
         "abstract_max_chars": {
           "default": 256,
@@ -4622,18 +5437,219 @@
       "title": "SessionAutoCommitConfig",
       "type": "object"
     },
+    "StorageCircuitBreakerConfig": {
+      "description": "Circuit breaker for storage calls, scoped per account and per other mount.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Fail storage calls fast (HTTP 503) while their backend keeps timing out, instead of making every call wait for its full deadline. Scoped per account (/local/{account}) and per other mount, so one tenant cannot pause others.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "failure_threshold": {
+          "default": 5,
+          "description": "Consecutive timeout/network failures in a scope that open its circuit.",
+          "minimum": 1,
+          "title": "Failure Threshold",
+          "type": "integer"
+        },
+        "max_reset_timeout_seconds": {
+          "default": 120.0,
+          "description": "Upper bound for the wait, which doubles each time a probe fails.",
+          "exclusiveMinimum": 0,
+          "title": "Max Reset Timeout Seconds",
+          "type": "number"
+        },
+        "reset_timeout_seconds": {
+          "default": 15.0,
+          "description": "Seconds an open circuit waits before letting a probe call through.",
+          "exclusiveMinimum": 0,
+          "title": "Reset Timeout Seconds",
+          "type": "number"
+        }
+      },
+      "title": "StorageCircuitBreakerConfig",
+      "type": "object"
+    },
+    "StudioFeaturesConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "agentExperience": {
+          "default": true,
+          "title": "Agentexperience",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "arranger": {
+          "default": true,
+          "title": "Arranger",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "compile": {
+          "default": true,
+          "title": "Compile",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "directory": {
+          "default": true,
+          "title": "Directory",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "filesystem": {
+          "default": true,
+          "title": "Filesystem",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "home": {
+          "default": true,
+          "title": "Home",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "memories": {
+          "default": true,
+          "title": "Memories",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "monitoring": {
+          "default": true,
+          "title": "Monitoring",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "remoteResources": {
+          "default": true,
+          "title": "Remoteresources",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "requestLogs": {
+          "default": true,
+          "title": "Requestlogs",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "retrieval": {
+          "default": true,
+          "title": "Retrieval",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "sessions": {
+          "default": true,
+          "title": "Sessions",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "skills": {
+          "default": true,
+          "title": "Skills",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "tasks": {
+          "default": true,
+          "title": "Tasks",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "vikingbot": {
+          "default": true,
+          "title": "Vikingbot",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        },
+        "watches": {
+          "default": true,
+          "title": "Watches",
+          "type": "boolean",
+          "x-runtime-config": {
+            "dynamic": true,
+            "fallback": null,
+            "fallback_deprecated": false
+          }
+        }
+      },
+      "title": "StudioFeaturesConfig",
+      "type": "object"
+    },
     "TaskStoreConfig": {
       "description": "Durable Task/Work backend selection.",
       "properties": {
+        "backend": {
+          "default": "file",
+          "title": "Backend",
+          "type": "string"
+        },
         "params": {
           "additionalProperties": true,
           "title": "Params",
           "type": "object"
-        },
-        "provider": {
-          "default": "file",
-          "title": "Provider",
-          "type": "string"
         }
       },
       "title": "TaskStoreConfig",
@@ -4651,7 +5667,6 @@
       "type": "object"
     },
     "TextConfig": {
-      "description": "Configuration for plain text parsing.\n\nAttributes:\n    detect_language: Whether to detect language automatically\n    split_by_paragraphs: Whether to split by paragraphs\n    max_paragraph_length: Maximum paragraph length before splitting\n    preserve_line_breaks: Whether to preserve original line breaks",
       "properties": {
         "detect_language": {
           "default": true,
@@ -4705,6 +5720,170 @@
         }
       },
       "title": "TextConfig",
+      "type": "object"
+    },
+    "TieredMySQLConfig": {
+      "additionalProperties": false,
+      "description": "MySQL (8+) or MariaDB store for size-tiered storage.",
+      "properties": {
+        "dsn_env": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Environment variable holding the DSN (mysql://user:pass@host:3306/db). Unset inherits connections.mysql when configured, otherwise uses RAGFS_TIERED_DSN. The DSN itself is never stored in config.",
+          "title": "Dsn Env"
+        },
+        "max_connections": {
+          "anyOf": [
+            {
+              "maximum": 256,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Connection pool size. Unset uses the ragfs default (16).",
+          "title": "Max Connections"
+        },
+        "table": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,59}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Index table name. Unset uses agfs_entries; git history then uses agfs_git_entries, otherwise <table>_git.",
+          "title": "Table"
+        }
+      },
+      "title": "TieredMySQLConfig",
+      "type": "object"
+    },
+    "TieredStorageConfig": {
+      "additionalProperties": false,
+      "description": "Size-tiered storage over the S3 backend (`storage.agfs.tiered`).\n\nFiles smaller than ``small_threshold_bytes`` and the path index live in a\nSQL store chosen by ``backend``; only larger files become S3 objects. This\nkeeps object stores such as MinIO free of small objects while users still\nupload files of any size. Engine-specific settings go in the sub-block named\nafter the backend (e.g. ``mysql``).",
+      "properties": {
+        "backend": {
+          "const": "mysql",
+          "default": "mysql",
+          "description": "Tier store engine. 'mysql' covers MySQL 8+ and MariaDB.",
+          "title": "Backend",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Keep small files and the path index in the tier store; only files >= small_threshold_bytes are written to S3.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "gc_interval_secs": {
+          "anyOf": [
+            {
+              "maximum": 604800,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How often unreferenced S3 blobs (left by crashes) are deleted; 0 disables. Unset uses the ragfs default (3600).",
+          "title": "Gc Interval Secs"
+        },
+        "gc_min_age_secs": {
+          "anyOf": [
+            {
+              "maximum": 604800,
+              "minimum": 60,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only blobs unreferenced and older than this are deleted. Unset uses the ragfs default (3600).",
+          "title": "Gc Min Age Secs"
+        },
+        "import_existing": {
+          "default": false,
+          "description": "At startup, index objects the bucket held before tiering was enabled (small files move into the tier store, large files are indexed in place). Safe to re-run; turn it off once migration is done, since every startup lists the whole bucket.",
+          "title": "Import Existing",
+          "type": "boolean"
+        },
+        "inline_existing": {
+          "default": false,
+          "description": "After startup, move files written as S3 blobs before their name was in inline_names into the tier store, in the background. Walks the whole index; turn it off once done.",
+          "title": "Inline Existing",
+          "type": "boolean"
+        },
+        "inline_names": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "File names kept in the tier store at any size up to inline_names_max_bytes, such as the .abstract.md / .overview.md summaries every directory carries. Unset uses the ragfs default (.abstract.md, .overview.md, .relations.json, .meta.json); an empty list turns it off.",
+          "title": "Inline Names"
+        },
+        "inline_names_max_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 8388608,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Size cap for inline_names; larger files go to S3. Unset uses the ragfs default (256 KiB).",
+          "title": "Inline Names Max Bytes"
+        },
+        "mysql": {
+          "$ref": "#/$defs/TieredMySQLConfig",
+          "description": "Settings for backend 'mysql'."
+        },
+        "small_threshold_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 8388608,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Files smaller than this stay in the tier store. Unset uses the ragfs default (1 MiB).",
+          "title": "Small Threshold Bytes"
+        }
+      },
+      "title": "TieredStorageConfig",
       "type": "object"
     },
     "TracerConfig": {
@@ -5201,7 +6380,7 @@
         },
         "thinking": {
           "default": false,
-          "description": "Enable thinking mode for VolcEngine models",
+          "description": "Enable thinking mode for models that support it",
           "title": "Thinking",
           "type": "boolean"
         },
@@ -5586,7 +6765,7 @@
       "properties": {
         "backend": {
           "default": "local",
-          "description": "VectorDB backend type: 'local', 'cuvs', 'http', 'volcengine' (AK/SK signed or API key data-plane only), 'vikingdb' (private deployment), 'opengauss', or 'pgvector'",
+          "description": "VectorDB backend type: 'local', 'cuvs', 'http', 'opengauss', 'pgvector', or 'elasticsearch'",
           "title": "Backend",
           "type": "string"
         },
@@ -5619,18 +6798,16 @@
           "title": "Distance Metric",
           "type": "string"
         },
-        "enable_path_glob": {
+        "elasticsearch": {
           "anyOf": [
             {
-              "type": "boolean"
+              "$ref": "#/$defs/ElasticsearchConfig"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "description": "Enable remote PathGlob for this vector backend. True enables it, False disables it, and None uses the adapter's default. VikingDB and Volcengine adapters enable it by default.",
-          "title": "Enable Path Glob"
+          "description": "Elasticsearch 8.x configuration for the 'elasticsearch' backend"
         },
         "index_name": {
           "anyOf": [
@@ -5724,35 +6901,12 @@
           "default": null,
           "description": "Remote service URL for 'http' type (e.g., 'http://localhost:5000')",
           "title": "Url"
-        },
-        "vikingdb": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/VikingDBConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "VikingDB private deployment configuration for 'vikingdb' type"
-        },
-        "volcengine": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/VolcengineConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Volcengine VikingDB configuration for 'volcengine' type"
         }
       },
       "title": "VectorDBBackendConfig",
       "type": "object"
     },
     "VideoConfig": {
-      "description": "Configuration for video parsing.\n\nAttributes:\n    extract_frames: Whether to extract key frames\n    frame_interval: Seconds between frame extraction\n    enable_transcription: Whether to transcribe audio track\n    enable_vlm_description: Whether to use VLM for scene description\n    max_duration: Maximum video duration to process (seconds)",
       "properties": {
         "enable_transcription": {
           "default": true,
@@ -5813,231 +6967,6 @@
       "title": "VideoConfig",
       "type": "object"
     },
-    "VikingDBConfig": {
-      "description": "Configuration for VikingDB private deployment.",
-      "properties": {
-        "headers": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Custom headers for requests",
-          "title": "Headers"
-        },
-        "host": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "VikingDB service host",
-          "title": "Host"
-        }
-      },
-      "title": "VikingDBConfig",
-      "type": "object"
-    },
-    "VolcengineConfig": {
-      "description": "Configuration for Volcengine VikingDB.",
-      "properties": {
-        "ak": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Volcengine Access Key",
-          "title": "Ak"
-        },
-        "api_key": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional VikingDB Data API key for data-plane-only access",
-          "title": "Api Key"
-        },
-        "collection_meta": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Pre-created collection schema supplied by the provisioning service",
-          "title": "Collection Meta"
-        },
-        "console_host": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional AK/SK management API hostname, without a URL scheme",
-          "title": "Console Host"
-        },
-        "data_host": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional AK/SK data API hostname, without a URL scheme",
-          "title": "Data Host"
-        },
-        "host": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional VikingDB data API host. Used together with `api_key` for data-plane-only access.",
-          "title": "Host"
-        },
-        "region": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Volcengine region (e.g., 'cn-beijing')",
-          "title": "Region"
-        },
-        "session_token": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional Volcengine STS security token for temporary credentials",
-          "title": "Session Token"
-        },
-        "sk": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Volcengine Secret Key",
-          "title": "Sk"
-        }
-      },
-      "title": "VolcengineConfig",
-      "type": "object"
-    },
-    "VolcengineKMSEncryptionProviderConfig": {
-      "description": "Volcengine KMS encryption provider configuration.\n\nUses Volcengine Key Management Service for key management.\nSuitable for production environments on Volcengine.",
-      "properties": {
-        "access_key": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Volcengine access key ID",
-          "title": "Access Key"
-        },
-        "key_file": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Path to encrypted root key file",
-          "title": "Key File"
-        },
-        "key_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Volcengine KMS key ID",
-          "title": "Key Id"
-        },
-        "region": {
-          "default": "cn-beijing",
-          "description": "Volcengine KMS region",
-          "title": "Region",
-          "type": "string"
-        },
-        "secret_key": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Volcengine secret access key",
-          "title": "Secret Key"
-        }
-      },
-      "title": "VolcengineKMSEncryptionProviderConfig",
-      "type": "object"
-    },
     "WatchStoreConfig": {
       "description": "Watch store: a single-process control file or shared relational metadata.",
       "properties": {
@@ -6056,7 +6985,6 @@
       "type": "object"
     },
     "WebFeedConfig": {
-      "description": "Configuration for whole-site ingestion via sitemap / RSS / Atom feeds.\n\nUsed by WebFeedAccessor (and its single-page detect-and-suggest helper).\nEach setting can be overridden per call via add_resource ``args`` (e.g.\n``args={\"max_pages\": 50}``).\n\nAttributes:\n    max_pages: Hard cap on the number of pages mirrored per site.\n    max_concurrency: Max concurrent page fetches.\n    request_timeout: Per-request timeout in seconds.\n    politeness_delay: Delay (seconds) before each page fetch, to be polite.\n    same_host_only: Only ingest URLs on the same host as the feed.\n    respect_robots: Honor robots.txt Disallow rules (and discover sitemaps).\n    max_depth: Max recursion depth when following <sitemapindex> entries.\n    suggest_feed: When adding a single webpage, probe for a sitemap/RSS and\n        append a one-line hint suggesting whole-site ingestion (never auto-crawls).\n    suggest_timeout: Hard timeout (seconds) for that single-page probe.",
       "properties": {
         "enabled": {
           "default": true,
@@ -6173,6 +7101,14 @@
           "description": "Skip the workspace file lock for embedded vector backends ('local', 'cuvs'). Other backends do not acquire this lock. Use only when you explicitly accept the risk of multi-process contention on embedded vector storage.",
           "title": "Skip Process Lock",
           "type": "boolean"
+        },
+        "staged_source_ttl_seconds": {
+          "default": 604800,
+          "description": "Age after which a staged add-resource source left in viking://temp is swept (max 180 days); 0 disables the sweep",
+          "maximum": 15552000,
+          "minimum": 0,
+          "title": "Staged Source Ttl Seconds",
+          "type": "integer"
         },
         "task_store": {
           "$ref": "#/$defs/TaskStoreConfig",
@@ -6303,6 +7239,9 @@
       "$ref": "#/$defs/CompileApiConfig",
       "description": "External Compile task API configuration"
     },
+    "connections": {
+      "$ref": "#/$defs/ConnectionsConfig"
+    },
     "connector": {
       "$ref": "#/$defs/ConnectorConfig",
       "description": "External Connector service configuration for data import"
@@ -6386,24 +7325,12 @@
       "$ref": "#/$defs/ExpiryConfig",
       "description": "Distributed expiry scheduling configuration"
     },
-    "feishu": {
-      "$ref": "#/$defs/FeishuConfig",
-      "description": "Feishu/Lark document parsing configuration"
-    },
     "gateway": {
       "$ref": "#/$defs/EmbeddedGatewayConfig"
     },
     "git": {
       "$ref": "#/$defs/GitConfig",
       "description": "Git version control configuration"
-    },
-    "glob": {
-      "$ref": "#/$defs/GlobConfig",
-      "description": "Glob engine configuration"
-    },
-    "grep": {
-      "$ref": "#/$defs/GrepConfig",
-      "description": "Grep engine configuration"
     },
     "html": {
       "$ref": "#/$defs/HTMLConfig",
@@ -6441,7 +7368,7 @@
     },
     "output_language_override": {
       "default": "",
-      "description": "When non-empty, bypasses content-based language detection for memory extraction and semantic summaries/overviews and forces this language instead. Use when your corpus is mixed-language but you want summaries pinned to a single language (e.g., 'en', 'zh-CN', 'ja'). Leave empty (default) to auto-detect per content.",
+      "description": "When non-empty, bypasses content-based language detection for memory extraction and semantic summaries/overviews and forces this language instead. Only 'en' or 'zh-TW' are accepted. Leave empty (default) to auto-detect per content: Chinese content yields 'zh-TW', everything else (or undetectable content) yields 'en'.",
       "title": "Output Language Override",
       "type": "string"
     },
@@ -6512,6 +7439,14 @@
     "storage": {
       "$ref": "#/$defs/openviking_cli__utils__config__storage_config__StorageConfig",
       "description": "Storage configuration"
+    },
+    "studio_features": {
+      "$ref": "#/$defs/StudioFeaturesConfig",
+      "x-runtime-config": {
+        "dynamic": true,
+        "fallback": null,
+        "fallback_deprecated": false
+      }
     },
     "telemetry": {
       "$ref": "#/$defs/TelemetryConfig",

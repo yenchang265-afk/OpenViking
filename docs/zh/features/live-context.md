@@ -33,7 +33,7 @@ OpenViking 解析憑據 -> 呼叫上游 Tool -> 在 ## Live Result 下追加原�
 - **受管目錄**：`viking://~/tools`（使用者私有）與 `viking://agent/tools`（帳號共享）為受管目錄，禁止使用普通 `mkdir`、`rm`、`cp`、`mv` 修改。
 - **憑據隔離**：Header 與 URL 查詢引數中的憑據會自動提取至呼叫者 Privacy 空間；公共 MCP 的每位呼叫者需配置各自憑據。始終通過環境變數傳入金鑰，切勿提交到倉庫。
 - **不自動重試**：即時讀取與 `invoke` 可能產生外部副作用，結果未知時不會自動重試（描述檔案中的 `retry` 塊為預留後設資料）。
-- **Schema 校驗與受管狀態**：掛載引數按 `inputSchema` 校驗；掛載關係同時記錄在帳號級 `_system/live_context_nodes.dat` 中，請勿手工編輯已掛載節點的 Markdown 檔案。
+- **Schema 校驗與受管狀態**：掛載引數按 `inputSchema` 校驗；掛載關係同時按帳號記錄在工作區 SQLite 資料庫 `_system/live_context/live_context_nodes.db` 中，請勿手工編輯已掛載節點的 Markdown 檔案。
 
 ## 本地樣例快速上手
 
@@ -89,11 +89,10 @@ ov read viking://resources/onboarding-live-context-v1/status.md
 
 “即時”意味著每次完整讀取按需查詢上游，上游不會主動推送變更，Agent 已生成的歷史回答也不會自動重新整理。
 
-體驗結束後按順序解除安裝節點並移除 Server：
+體驗結束後，一次刪除樣例 MCP 和關聯即時上下文節點：
 
 ```bash
-ov mcps unmount viking://resources/onboarding-live-context-v1/status.md --wait
-ov mcps remove onboarding-live-v1
+ov mcps remove onboarding-live-v1 --unmount
 ```
 
 ## 管理 Server、同步與掛載（`ov mcps`）
@@ -111,7 +110,8 @@ ov mcps add -p viking://agent/tools --wait "$(jq -cn \
 
 空間解析規則：
 - 未傳 `-p` 時，`ov mcps list` 與 `ov mcps find` 合併個人與共享空間。
-- 未傳 `-p` 時，`show`、`status`、`sync`、`remove` 以及帶 `--mcp` 的 `mounts` 優先查找個人 Server，僅在個人空間不存在同名 Server 時回退到共享空間（個人 Server 許可權或連線錯誤不會回退）。顯式指定 `-p` 會停用回退。
+- 未傳 `-p` 時，`show`、`status`、`sync`、`remove` 優先查找個人 Server，僅在個人空間不存在同名 Server 時回退到共享空間（個人 Server 許可權或連線錯誤不會回退）。顯式指定 `-p` 會停用回退。
+- `ov mcps mounts` 始終查詢兩個空間，指定 `--mcp <name>` 時也一樣；`-p/--uri` 按即時上下文節點 URI 或目錄過濾，不用於選擇 tools 根目錄。MCP 登出後仍可查詢其殘留掛載。
 
 ### 同步上游工具變更
 
@@ -131,6 +131,14 @@ ov mcps mounts --status REVIEW,INVALID,REMOVED,UNKNOWN
 | `INVALID` | 預設引數不再滿足新 schema | 修正引數並重新掛載 |
 | `REMOVED` | 上游已刪除該工具 | 改綁替代工具或 `ov mcps unmount` |
 | `UNKNOWN` | 無法檢查本地工具定義 | 檢查 Server 註冊並重新同步 |
+
+### 刪除 Server
+
+`ov mcps remove <name> [-p <tools-root>]` 在存在關聯掛載時返回 `CONFLICT`，拒絕刪除。加 `--unmount` 後，先刪除全部關聯即時上下文節點和掛載記錄，再刪除 MCP；其他空間的同名 MCP 不受影響。
+
+```bash
+ov mcps remove -p viking://agent/tools weather --unmount
+```
 
 ## 讀取語義與 Agent 動態發現
 
@@ -168,6 +176,11 @@ arranger.live_context(
     arguments={"city": "Beijing"},
     tags=["domain=weather"],
 )
+arranger.file(
+    "weather-guide.md",
+    content="# 天氣查詢指南\n\n使用 beijing-weather.md 查詢北京當前天氣。\n",
+    tags=["domain=weather"],
+)
 raise SystemExit(arranger.main())
 ```
 
@@ -181,9 +194,13 @@ python arrange.py apply --prune --wait
 ```
 
 `ContextArranger` 規則：
+- `file(path, content, tags=...)` 宣告靜態文本檔案，支援 Markdown；`live_context(...)` 宣告 MCP 即時節點，同一個 arrangement 可以混合管理兩者。
+- 靜態檔案按宣告內容完整寫入，內容或標籤變化時更新；實際檔案內容被手工修改時也會在 `plan` 中顯示為 `UPDATE`。
 - `plan` 計算 `CREATE`、`UPDATE`、`DELETE`、`UNCHANGED`（加 `--show-unchanged` 展示）和 `CONFLICT`（目標存在但不歸當前編排例項（arrangement）管理）。
 - `apply` 預設只建立與更新，將待刪節點標為 `PENDING DELETE`；顯式傳 `--prune` 才會刪除歸屬當前編排例項（由 `ov-cac-owner`、`ov-cac-kind` 與指紋標籤標識）的多餘節點。
 - `root_uri` 支援帳號共享的 `viking://resources` 或規範化的使用者私有 `viking://user/<user_id>/resources`。請勿讓兩個宣告不同的編排例項在重疊目錄下使用相同名稱。
+
+一個 `ContextArranger` 只管理自己 `root_uri` 下、帶有其 owner 標籤的靜態檔案和即時節點。靜態檔案與即時節點不能在同一 URI 上直接互換型別，必須先刪除原資源再重新宣告。
 
 ### Studio Arranger
 

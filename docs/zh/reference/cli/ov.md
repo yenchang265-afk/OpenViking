@@ -163,13 +163,14 @@ ov search [query] [--search-type semantic|keywords|hybrid] [--mode list|context]
 |---|---|---|
 | `ov mcps add` | `ov mcps add <json> [-w/--wait] [-p/--uri <uri>]` | 使用 `{"mcpServers": {...}}` JSON 註冊 MCP 服務端 |
 | `ov mcps validate` | `ov mcps validate <json>` | 校驗連通性與工具發現而不入庫 |
-| `ov mcps list` / `show` / `status` / `remove` | `ov mcps list [-p <uri>]`<br>`ov mcps show\|status\|remove <name> [-p <uri>]` | 列出、檢視、探活或移除已註冊的 MCP 服務端 |
+| `ov mcps list` / `show` / `status` | `ov mcps list [-p <uri>]`<br>`ov mcps show\|status <name> [-p <uri>]` | 列出、檢視或探活已註冊的 MCP 服務端 |
+| `ov mcps remove` | `ov mcps remove <name> [-p/--uri <uri>] [--unmount]` | 存在關聯掛載時返回 `CONFLICT`，拒絕刪除；`--unmount` 先刪除關聯節點和掛載記錄，再移除服務端 |
 | `ov mcps sync` | `ov mcps sync <name> [-w/--wait] [-p/--uri <uri>]` | 重新整理已註冊 MCP 服務端的工具目錄 |
 | `ov mcps find` | `ov mcps find <query> [-n/--limit 10] [-p/--uri <uri>]` | 檢索已註冊 MCP 工具（`limit` 範圍 `1`–`100`） |
 | `ov mcps invoke` | `ov mcps invoke <tool-uri> [--args <json>] [--timeout-seconds <sec>]` | 呼叫已註冊 MCP 工具 |
 | `ov mcps mount` | `ov mcps mount <mcp-tool-uri> <live-context-node-uri> --title <title> [--description <text>] [--timeout-seconds 60] [--args <json>] [-w/--wait]` | 將 MCP 工具掛載為即時上下文 Markdown 節點 |
 | `ov mcps unmount` | `ov mcps unmount <live-context-node-uri> [-w/--wait]` | 解除安裝即時上下文節點 |
-| `ov mcps mounts` | `ov mcps mounts [--mcp <name>] [--tool <tool>] [--status VALID,REVIEW,INVALID,REMOVED,UNKNOWN] [-p/--uri <uri>]` | 列出即時上下文掛載（支援按服務端/狀態篩選） |
+| `ov mcps mounts` | `ov mcps mounts [--mcp <name>] [--tool <tool>] [--status VALID,REVIEW,INVALID,REMOVED,UNKNOWN] [-p/--uri <uri>] [--offset <N>] [--limit <N>]` | 查詢私有和共享空間的即時上下文掛載；`--uri` 按節點 URI 或目錄過濾；預設從第 0 條開始，返回最多 100 條，單頁上限 1000 條 |
 
 ### `ov compile`
 

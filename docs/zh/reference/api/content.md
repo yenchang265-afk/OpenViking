@@ -185,8 +185,8 @@ Content-Disposition: attachment; filename*=UTF-8''logo.png
 |---|---|---|---|---|---|
 | `uri` | Body | string | 是 | — | 目標檔案 Viking URI |
 | `content` | Body | string | 是 | — | UTF-8 文本內容 |
-| `mode` | Body | string | 否 | `"replace"` | `"replace"` 覆蓋或建立；`"append"` 追加或建立；`"create"` 為 `"replace"` 相容別名 |
-| `expected_timestamp_version` | Body | integer | 否 | `null` | 樂觀併發 CAS 版本（`>= 0`，`0` 有效）；在寫鎖內通過繞過快取的後端 stat 校驗 |
+| `mode` | Body | string | 否 | `"replace"` | `"replace"` 覆蓋或建立；`"append"` 追加或建立；`"create"` 在寫鎖內檢查，檔案已存在則返回 `409 ALREADY_EXISTS` |
+| `expected_timestamp_version` | Body | integer | 否 | `null` | 樂觀併發 CAS 版本（`>= 0`，`0` 有效）；在寫鎖內通過繞過快取的後端 stat 校驗；不可與 `"create"` 同傳 |
 | `wait` | Body | boolean | 否 | `false` | 是否等待檔案摘要與向量重新整理完成（符合條件的父目錄重新整理仍非同步執行） |
 | `defer_processing` | Body | boolean | 否 | `false` | 優先於 `wait`；只提交正文（及可選快照）不派發索引（狀態 `"deferred"`，後續呼叫 `reindex()`） |
 | `processing_mode` | Body | string | 否 | `"semantic_and_vectors"` | `"semantic_and_vectors"` 或 `"vectors_only"`（拒絕已移除的 `regenerate_semantics`/`revectorize`） |
@@ -201,7 +201,7 @@ Content-Disposition: attachment; filename*=UTF-8''logo.png
 **契約規則**：
 - **CAS（`expected_timestamp_version`）**：版本不一致或檔案缺失會在落盤正文、快照或任務前返回 `409 CONFLICT`，`details` 含 `{"conflict_type": "timestamp_version_mismatch", "expected_timestamp_version": ..., "actual_timestamp_version": ...}`（缺失或不可用時為 `null`）。拒絕字串、布林、浮點與負數；目錄目標在 CAS 前返回 `400 INVALID_ARGUMENT`。
 - **目標與副檔名**：自動建立缺失父目錄。新建檔案僅允許文本副檔名（`.md`、`.txt`、`.json`、`.yaml`、`.yml`、`.toml`、`.py`、`.js`、`.ts`）。已安裝 Skill（含 `resources/` 與 `memories/`）須通過[Skills API](skills.md)修改。已存在的 `.abstract.md`/`.overview.md` 可修改正文（僅提交正文保留 OKF 後設資料，提交完整 OKF 須與存量一致；僅重建目錄 L0/L1 向量），不能通過公共 API 新建。
-- **任務與延遲處理**：僅 `wait=false` 且 `defer_processing=false` 時建立持久任務並返回 `task_id`（通過 `GET /api/v1/tasks/{task_id}` 輪詢）。`defer_processing=true` 禁止組合生效的 `tags`/`acl` 更新或 `resolve_conflicts=true`。只儲存檔案的名稱空間（`viking://system/`）返回 `"skipped"` 且不支援 `reindex()`。正文提交後若索引失敗，已寫入正文仍可讀。
+- **任務與延遲處理**：當 `defer_processing=false` 時，單檔案寫入都會建立持久任務並通過後臺佇列執行索引（`wait=false` 立即返回 `task_id` 供 `GET /api/v1/tasks/{task_id}` 輪詢；`wait=true` 等待該任務完成後返回且響應不含 `task_id`）。`defer_processing=true` 優先於 `wait`，只提交正文、不建立任務也不派發索引佇列，且禁止組合生效的 `tags`/`acl` 更新或 `resolve_conflicts=true`。只儲存檔案的名稱空間（`viking://system/`）返回 `"skipped"` 且不支援 `reindex()`。正文提交後若索引失敗，已寫入正文仍可讀。
 
 **請求示例**
 
@@ -212,7 +212,6 @@ curl -X POST http://localhost:1933/api/v1/content/write \
   -d '{
     "uri": "viking://resources/docs/api.md",
     "content": "# Updated API\n\nFresh content.",
-    "mode": "replace",
     "expected_timestamp_version": 1796601600123,
     "tags": ["team=search", "env=prod"],
     "tag_mode": "replace"

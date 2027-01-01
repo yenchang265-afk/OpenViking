@@ -83,7 +83,7 @@
 - **還沒有任何連線，使用者也沒給安裝命令**：請使用者提供服務地址和他自己的 API key（團隊成員在 OpenViking 工作臺的「接入 Agent」裡取，管理員在 OpenViking 控制台的使用者管理 → API Key 裡取），然後執行下面的命令，`<值>` 取[附錄 A](#附錄-a各宿主說明)的 `--harness` 列，再從步驟 1 開始。`cli` 一定要帶上。
 
   ```bash
-  curl -fsSL https://openviking.ai/install | bash -s -- --yes --lang zh --harness <值>,cli --url <服務地址> --api-key <使用者的 key>
+  curl -fsSL https://openviking.ai/install | bash -s -- --yes --with-dependencies --lang zh --harness <值>,cli --url <服務地址> --api-key <使用者的 key>
   ```
 
 - **使用者只想追加匯入歷史或同步資料**：只做步驟 3。

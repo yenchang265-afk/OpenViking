@@ -183,7 +183,7 @@ async def test_failed_task_keeps_partial_result(durable):
     await _wait_for(failed)
     current = await durable.tracker.get(task.task_id, **OWNER)
     assert current.error == "MEMORY_CONSOLIDATION_FAILED: nothing applied"
-    assert current.result == {"n": 0}
+    assert current.result == {"n": 0, "code": "MEMORY_CONSOLIDATION_FAILED"}
 
 
 @pytest.mark.asyncio

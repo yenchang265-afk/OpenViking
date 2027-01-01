@@ -24,7 +24,7 @@ description: "安裝 OpenViking SuperAgent，瞭解本機目錄結構、Runtime 
 | **TRAE CLI（TraeX）** | 安裝支援 `app-server` 的版本並完成登入 |
 | **Pi** | 隨安裝包附帶，直接複用 `~/.pi/agent` 下的模型配置；如尚未配置，安裝後執行 `ovsa pi` 並執行 `/login` |
 | **OpenCode** | 安裝 1.x（1.15.7 或更新版本）並登入，暫不支援 2.x |
-| **Antigravity** | 安裝 `agy` CLI 並完成登入 |
+| **Antigravity** | 安裝 `agy` CLI 並完成登入。在 Windows 上，安裝或解除安裝 CLI 後請重新整理例項設定，重新檢測本機命令。檢測到命令後仍需確認登入狀態。 |
 | **GitHub Copilot** | 安裝 `copilot` CLI 並執行 `copilot login`，需登入 GitHub 帳號 |
 | **Factory Droid** | 安裝 `droid` 並登入，或配置環境變數 `FACTORY_API_KEY` |
 | **Qoder** | 安裝 `qoderclicn`（國際版為 `qodercli`）並完成登入 |

@@ -90,6 +90,25 @@ async def test_exact_target_is_honoured(service, sample_markdown_file):
 
 
 @pytest.mark.asyncio
+async def test_tags_and_metadata_survive_the_hold(service, sample_markdown_file):
+    await _enable(service)
+    approval_id = await _held(
+        service,
+        str(sample_markdown_file),
+        tags=["team=search"],
+        metadata={"doc_id": "r1"},
+        metadata_mode="merge",
+    )
+
+    record = await _store(service).get(ACCOUNT, approval_id)
+    options = ApprovalCommitter._ingest_options(record)
+
+    assert options.search_tags == ["team=search"]
+    assert options.metadata == {"doc_id": "r1"}
+    assert options.metadata_mode == "merge"
+
+
+@pytest.mark.asyncio
 async def test_missing_staging_marks_commit_failed_and_can_retry(service, sample_markdown_file):
     await _enable(service)
     approval_id = await _held(service, str(sample_markdown_file))

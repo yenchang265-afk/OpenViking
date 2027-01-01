@@ -50,6 +50,7 @@ description: 語義查詢（find）、會話感知與上下文組裝檢索（sea
 | `args` | Body | `object` | 否 | `null` | Item 聚合選項，如 `{"aggregation":"sum"}`（預設 `"max"`） |
 | `events_time_decay_protection` | Body | `string \| null` | 否 | `null` | 事件時間衰減保護期（`null`、`"0"`、`"7d"`）；須配合 `query` 或 `image_url` |
 | `include_provenance` | Body | `boolean` | 否 | `false` | 在響應中附帶 provenance 資訊 |
+| `extra_fields` | Body | `string[]` | 否 | `null` | 按需附加欄位：`tags`、`metadata`（僅 `mode="list"` 支援，`search_as_item=true` 不支援） |
 | `read_content` | Body | `boolean` | 否 | `false` | 按可見內容語義內聯每條命中的完整正文為 `content`（請用 `limit` 控制大小） |
 | `telemetry` | Body | `boolean \| object` | 否 | `false` | 在響應中附帶操作遙測摘要 |
 
@@ -87,7 +88,7 @@ curl -X POST http://localhost:1933/api/v1/search/find \
 }
 ```
 
-**返回欄位說明**：`memories`、`resources`、`skills` 包含 `MatchedContext` 條目（`uri`、`context_type`、`level`、`score`、`abstract`、`size`——來自索引 `description` 後設資料的檔案位元組數，採用儲存 `stat.size` 含加密開銷，L0/L1 對應 `.abstract.md`/`.overview.md`，Item 根/舊資料/異常為 `null`，`0` 為合法值，可通過 `reindex` 在不重算向量的前提下補齊或校正，`overview`、`category`、`match_reason`，`read_content=true` 時附帶 `content`，開啟事件衰減時附帶 `origin_score`/`time_score`，Item 命中另含 `item_uuid`/`item_attrs`/`item_extra_info`）以及 `total`。如需在不重新向量化的前提下清理歷史非法標籤，可呼叫 `POST /api/v1/content/set_tags` 傳 `{"uri": "<uri>", "tags": [], "mode": "append"}`（目錄子樹加 `"recursive": true`）。常見錯誤：`400 INVALID_ARGUMENT`（未知欄位、非法標籤/URI、無查詢文本/圖片卻傳衰減保護期）、`501 UNIMPLEMENTED`（本地索引傳 `search_as_item=true`）。
+**返回欄位說明**：`memories`、`resources`、`skills` 包含 `MatchedContext` 條目（`uri`、`context_type`、`level`、`score`、`abstract`、`size`——來自索引 `metadata`（`__file_info.size`，相容舊 `description` 雙讀）的檔案位元組數，採用儲存 `stat.size` 含加密開銷，L0/L1 對應 `.abstract.md`/`.overview.md`，Item 根/舊資料/異常為 `null`，`0` 為合法值，可通過 `reindex` 在不重算向量的前提下補齊或校正，`overview`、`category`、`match_reason`，`extra_fields` 包含 `"metadata"` 時附帶 `metadata`，`read_content=true` 時附帶 `content`，開啟事件衰減時附帶 `origin_score`/`time_score`，Item 命中另含 `item_uuid`/`item_attrs`/`item_extra_info`）以及 `total`。如需在不重新向量化的前提下清理歷史非法標籤，可呼叫 `POST /api/v1/content/set_tags` 傳 `{"uri": "<uri>", "tags": [], "mode": "append"}`（目錄子樹加 `"recursive": true`）。常見錯誤：`400 INVALID_ARGUMENT`（未知欄位、非法標籤/URI、無查詢文本/圖片卻傳衰減保護期）、`501 UNIMPLEMENTED`（本地索引傳 `search_as_item=true`）。
 **SDK**：Python `client.find(query, target_uri=..., options=...)` · TypeScript `client.find(query, options)` · Go `client.Find(ctx, query, opts)`
 
 ### 會話檢索（列表模式）
@@ -163,7 +164,7 @@ curl -X POST http://localhost:1933/api/v1/search/search \
 
 **請求引數**
 
-共用列表模式的 `query`、`search_type`、`image_url`、`context_type`、`limit`（僅無配額模式）、`node_limit`、`score_threshold`、`filter`、`tags`、`since`、`until`、`time_field`、`events_time_decay_protection` 與 `telemetry`（傳入 `target_uri`、`read_content=true` 或 `args` 返回 `400`；`level` 會被忽略），另增：
+共用列表模式的 `query`、`search_type`、`image_url`、`context_type`、`limit`（僅無配額模式）、`node_limit`、`score_threshold`、`filter`、`tags`、`since`、`until`、`time_field`、`events_time_decay_protection` 與 `telemetry`（傳入 `target_uri`、`read_content=true`、`extra_fields` 或 `args` 返回 `400`；`level` 會被忽略），另增：
 
 | 引數 | 位置 | 型別 | 必填 | 預設值 | 說明 |
 |---|---|---|---|---|---|
@@ -230,7 +231,7 @@ curl -X POST http://localhost:1933/api/v1/search/search \
 
 - 通過[檔案系統 API（`mkdir`）](filesystem.md)、[資源 API（`add_resource`）](resources.md)或[技能 API（`add_skill`）](skills.md)（預設關閉）傳入 `as_item=true` 及可選字串鍵值對 `item_attrs` 宣告 Item 目錄。重導或在可索引目錄間移動時保留 `item_uuid`；移入 `viking://system` 會清理源子樹宣告。
 - 在 `POST /api/v1/search/find` 或 `POST /api/v1/search/search`（`mode="list"`）中傳 `search_as_item=true`；搭配 `level: [2]` 匹配正文檔案並歸併至 `level=0` Item 根，按 `args.aggregation`（預設 `"max"` 或 `"sum"`）聚合後應用 `score_threshold`。
-- 須提供 `query` 或 `image_url`（不支援純過濾），直接使用引擎分數，跳過會話上下文，且 `read_content`、`include_provenance` 與 `events_time_decay_protection` 須保持預設值。
+- 須提供 `query` 或 `image_url`（不支援純過濾），直接使用引擎分數，跳過會話上下文，且 `read_content`、`include_provenance`、`extra_fields` 與 `events_time_decay_protection` 須保持預設值。
 
 ```json
 {
@@ -262,7 +263,7 @@ curl -X POST http://localhost:1933/api/v1/search/search \
 | `files_with_matches` | Body | `boolean` | 否 | `false` | 只返回去重的匹配檔案 URI（`files`、`count`、`files_scanned`）；`node_limit` 按檔案數計數，忽略上下文與行內容 |
 | `before_context` | Body | `integer` | 否 | `0` | 每條命中前返回的上下文行數（`>= 0`） |
 | `after_context` | Body | `integer` | 否 | `0` | 每條命中後返回的上下文行數（`>= 0`） |
-| `include_tags` | Body | `boolean` | 否 | `false` | 不過濾時也在每條命中中返回 `tags` |
+| `extra_fields` | Body | `string[]` | 否 | `null` | 不過濾時按需在每條命中中附加欄位（支援 `tags`、`metadata`） |
 | `node_limit` | Body | `integer` | 否 | `256` | 最大返回命中行數（`files_with_matches=true` 時為最大檔案數） |
 | `level_limit` | Body | `integer` | 否 | `10` | 最大目錄遍歷深度 |
 | `strict` | Body | `boolean` | 否 | `false` | 跳過全文索引候選召回，直接掃描檔案系統原文（仍受 `node_limit`、`level_limit` 和 ACL 約束） |
@@ -298,7 +299,7 @@ curl -X POST http://localhost:1933/api/v1/search/grep \
 }
 ```
 
-**返回欄位說明**：預設返回 `matches[]`（`uri`、`line`、`size`——完整檔案位元組數，加密檔案為解密後位元組數，不可用時為 `null`、`content`，可選 `before_context`/`after_context`、`tags`）與 `count`；設定 `files_with_matches=true`（CLI `-l` / `--files-with-matches`）時僅返回去重的 `files[]`、`count`、`files_scanned`（不返回 `matches` 與行內容，仍保留 `limit_reached`/`candidate_limit_reached`/`notice`）。可選 `limit_reached`（原生檔案系統 grep 在 ACL 過濾前應用 `node_limit`，截斷時為 `true`）、可選 `candidate_limit_reached`（BM25 候選達上限時為 `true`）及可選 `notice`。只要使用了索引候選召回，無論是否命中或達到上限，響應均攜帶 `result.notice`（檔案系統直掃及 `strict=true` 省略）：
+**返回欄位說明**：預設返回 `matches[]`（`uri`、`line`、`size`——完整檔案位元組數，加密檔案為解密後位元組數，不可用時為 `null`、`content`，可選 `before_context`/`after_context`、`tags`/`metadata`）與 `count`；設定 `files_with_matches=true`（CLI `-l` / `--files-with-matches`）時僅返回去重的 `files[]`、`count`、`files_scanned`（不返回 `matches` 與行內容，仍保留 `limit_reached`/`candidate_limit_reached`/`notice`）。可選 `limit_reached`（原生檔案系統 grep 在 ACL 過濾前應用 `node_limit`，截斷時為 `true`）、可選 `candidate_limit_reached`（BM25 候選達上限時為 `true`）及可選 `notice`。只要使用了索引候選召回，無論是否命中或達到上限，響應均攜帶 `result.notice`（檔案系統直掃及 `strict=true` 省略）：
 > This search used index-based candidate retrieval, so results may be incomplete. For strict search, call grep again with the same parameters and set strict=true.
 
 常見錯誤：`400 INVALID_ARGUMENT`（非法正則、超過 10 條 URI、非法 URI/標籤）、`404 NOT_FOUND`。
@@ -317,9 +318,8 @@ curl -X POST http://localhost:1933/api/v1/search/grep \
 | `pattern` | Body | `string` | 是 | — | Glob 模式（如 `**/*.md`） |
 | `uri` | Body | `string \| string[]` | 否 | `"viking://"` | 單條或 1–10 條起始根 URI |
 | `node_limit` | Body | `integer` | 否 | `256` | 最大返回匹配數 |
-| `extra_fields` | Body | `string[]` | 否 | `null` | 附加 `name`、`uri`、`path`、`type`、`size`、`mode`、`mtime`、`locked`、`id`、`count`（傳入後 `matches` 由 URI 字串變為條目物件） |
+| `extra_fields` | Body | `string[]` | 否 | `null` | 附加 `name`、`uri`、`path`、`type`、`size`、`mode`、`mtime`、`locked`、`id`、`count`、`tags`、`metadata`（傳入後 `matches` 由 URI 字串變為條目物件） |
 | `tags` | Body | `string[]` | 否 | `null` | 按全部 `k=v` 標籤過濾（AND；返回含 `tags` 的條目物件） |
-| `include_tags` | Body | `boolean` | 否 | `false` | 不過濾時也在每條命中中返回 `tags`（返回條目物件） |
 
 **請求示例**
 
@@ -327,7 +327,7 @@ curl -X POST http://localhost:1933/api/v1/search/grep \
 curl -X POST http://localhost:1933/api/v1/search/glob \
   -H "Content-Type: application/json" \
   -H "X-API-Key: your-key" \
-  -d '{"pattern":"**/*.md","uri":"viking://resources","tags":["team=search"],"include_tags":true}'
+  -d '{"pattern":"**/*.md","uri":"viking://resources","tags":["team=search"],"extra_fields":["tags","metadata"]}'
 ```
 
 **返回示例**
@@ -339,7 +339,10 @@ curl -X POST http://localhost:1933/api/v1/search/glob \
     "matches": [
       {
         "uri": "viking://resources/docs/api.md",
-        "tags": ["team=search"]
+        "tags": ["team=search"],
+        "metadata": {
+          "__file_info": {"size": 2048, "created_by": "u_alice", "updated_by": "u_alice"}
+        }
       }
     ],
     "count": 1
@@ -347,7 +350,7 @@ curl -X POST http://localhost:1933/api/v1/search/glob \
 }
 ```
 
-**返回欄位說明**：`matches`（預設返回 URI 字串陣列；指定 `extra_fields`、`tags` 或 `include_tags=true` 時返回含 `uri` 及所請求欄位的條目物件陣列）與 `count`。常見錯誤：`400 INVALID_ARGUMENT`（超過 10 條 URI、非法 URI/標籤）、`404 NOT_FOUND`。
+**返回欄位說明**：`matches`（預設返回 URI 字串陣列；指定 `extra_fields` 或 `tags` 時返回含 `uri` 及所請求欄位的條目物件陣列）與 `count`。常見錯誤：`400 INVALID_ARGUMENT`（超過 10 條 URI、非法 URI/標籤）、`404 NOT_FOUND`。
 **SDK**：Python `client.glob(pattern, uri=..., ...)` · TypeScript `client.glob(pattern, uri, options)` · Go `client.Glob(ctx, pattern, uri, opts)` / `client.GlobMulti(ctx, pattern, uris, opts)`
 
 ## 相關文件

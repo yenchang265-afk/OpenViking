@@ -347,7 +347,7 @@ func TestSkillUploadKeepsSingleRequestUpload(t *testing.T) {
 	defer closeServer()
 	payload := map[string]any{}
 
-	if err := client.addLocalUpload(context.Background(), payload, makeUploadFolder(t), false); err != nil {
+	if err := client.addLocalUpload(context.Background(), payload, makeUploadFolder(t), false, true); err != nil {
 		t.Fatal(err)
 	}
 

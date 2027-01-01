@@ -841,7 +841,7 @@ impl S3Client {
     }
 
     /// Upload an object
-    pub async fn put_object(&self, key: &str, data: Vec<u8>) -> Result<()> {
+    pub async fn put_object(&self, key: &str, data: Bytes) -> Result<()> {
         let _slot = self.acquire_slot().await?;
         let mut request = self
             .client
@@ -868,8 +868,7 @@ impl S3Client {
     }
 
     /// Upload an object only when the key does not already exist.
-    pub async fn put_object_create_new(&self, key: &str, data: Vec<u8>) -> Result<()> {
-        let body = Bytes::from(data);
+    pub async fn put_object_create_new(&self, key: &str, body: Bytes) -> Result<()> {
         let write_id = new_write_id();
         let scope = format!("bucket={} key={key}", self.bucket);
         let created = self
@@ -909,8 +908,7 @@ impl S3Client {
     /// Replace an object only when its ETag still matches `etag`.
     ///
     /// Returns `Ok(false)` when the object changed since `etag` was read.
-    pub async fn put_object_if_match(&self, key: &str, data: Vec<u8>, etag: &str) -> Result<bool> {
-        let body = Bytes::from(data);
+    pub async fn put_object_if_match(&self, key: &str, body: Bytes, etag: &str) -> Result<bool> {
         let write_id = new_write_id();
         let scope = format!("bucket={} key={key}", self.bucket);
         self.run_conditional(
@@ -1032,7 +1030,7 @@ impl S3Client {
     ) -> Result<u64> {
         let total = tokio::fs::metadata(src).await?.len();
         if total <= self.multipart.threshold_bytes {
-            let data = tokio::fs::read(src).await?;
+            let data = Bytes::from(tokio::fs::read(src).await?);
             if create_new {
                 self.put_object_create_new(key, data).await?;
             } else {
@@ -1784,7 +1782,7 @@ impl S3Client {
                 format!("{}/", dir_key)
             };
 
-            self.put_object(&key, data).await?;
+            self.put_object(&key, Bytes::from(data)).await?;
         }
         Ok(())
     }

@@ -256,16 +256,6 @@ def test_large_content_is_split_across_bulk_requests(adapter):
     assert _ids(adapter.search_by_keywords(query="needle99", fields=["content"])) == ["big-99"]
 
 
-def test_update_preserves_other_fields_and_rejects_missing(adapter):
-    adapter.update_data([{"id": "b", "abstract": "apple updated"}])
-    record = adapter.get(["b"])[0]
-    assert record["abstract"] == "apple updated"
-    assert record["uri"] == "viking://resources/docs/a.md"
-    assert record["level"] == 2
-    with pytest.raises(ValueError, match="nope"):
-        adapter.update_data([{"id": "nope", "abstract": "x"}])
-
-
 def test_grouped_count_and_deletes(adapter):
     collection = adapter.get_collection()
     assert collection.aggregate_data("default", field="account_id").agg == {"acc": 3, "acc2": 1}

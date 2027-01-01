@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0
 """Content endpoints for OpenViking HTTP Server."""
 
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
@@ -58,6 +58,14 @@ class WriteContentRequest(BaseModel):
     processing_mode: ProcessingMode = DEFAULT_PROCESSING_MODE
     tags: list[str] | None = None
     tag_mode: Literal["replace", "append", "clear"] = "replace"
+    metadata: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Non-indexed external metadata (max 32KB; not filterable — use tags for filtering). "
+            "Top-level '__*' keys are reserved."
+        ),
+    )
+    metadata_mode: Literal["replace", "merge", "clear"] = "replace"
     acl: AclSpec | None = None
     # Mark this edit as conflict resolution.
     expected_content_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
@@ -81,6 +89,14 @@ class BatchWriteOperation(BaseModel):
     resolve_conflicts: bool = False
     tags: list[str] | None = None
     tag_mode: Literal["replace", "append", "clear"] = "replace"
+    metadata: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Non-indexed external metadata (max 32KB; not filterable — use tags for filtering). "
+            "Top-level '__*' keys are reserved."
+        ),
+    )
+    metadata_mode: Literal["replace", "merge", "clear"] = "replace"
     acl: AclSpec | None = None
 
     @model_validator(mode="after")
@@ -321,6 +337,8 @@ async def write(
             processing_mode=request.processing_mode,
             tags=request.tags,
             tag_mode=request.tag_mode,
+            metadata=request.metadata,
+            metadata_mode=request.metadata_mode,
             acl=request.acl,
             resolve_conflicts=request.resolve_conflicts,
             expected_content_sha256=request.expected_content_sha256,

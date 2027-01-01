@@ -28,6 +28,7 @@ description: 查詢 OpenViking 上下文 API 的配置欄位、環境變數、�
 ```json
 {
   "openviking_url": "http://openviking:1933",
+  "management_key": "$GATEWAY_MANAGEMENT_KEY",
   "openviking_keys": true,
   "default_upstreams": {
     "ark-chat": {
@@ -113,7 +114,7 @@ description: 查詢 OpenViking 上下文 API 的配置欄位、環境變數、�
     <tr>
       <td class="ov-key"><code>management_key</code></td>
       <td class="ov-def">空</td>
-      <td>可選閘道器管理金鑰（不少於 32 字元）</td>
+      <td>修改上游與上下文配置所需的金鑰（不少於 32 字元），見<a href="../../agents/gateway/operations#gateway-management-key">閘道器管理金鑰</a></td>
     </tr>
     <tr>
       <td class="ov-key"><code>openviking_keys</code></td>
@@ -157,7 +158,7 @@ description: 查詢 OpenViking 上下文 API 的配置欄位、環境變數、�
       <td>增刪內建輔助請求、噪聲文本與外掛檢測規則（見下文客戶端規則）</td>
     </tr>
     <tr>
-      <td class="ov-group" rowspan="9">日誌與觀測</td>
+      <td class="ov-group" rowspan="10">日誌與觀測</td>
       <td class="ov-key"><code>log_path</code></td>
       <td class="ov-def">空</td>
       <td>（僅獨立）應用日誌寫入輪轉檔案（256 MiB × 4，替代 stderr；須 <code>workers: 1</code>）</td>
@@ -201,6 +202,11 @@ description: 查詢 OpenViking 上下文 API 的配置欄位、環境變數、�
       <td class="ov-key"><code>host_routing</code></td>
       <td class="ov-def"><code>false</code></td>
       <td>由可信前置服務隨請求下發上游與配置欄位，見<a href="../../agents/gateway/operations#host-routing">前置服務下發上游與配置</a></td>
+    </tr>
+    <tr>
+      <td class="ov-key"><code>response_diagnostics</code></td>
+      <td class="ov-def"><code>false</code></td>
+      <td>允許呼叫方傳送 <code>X-OpenViking-Diagnostics: 1</code>，在回覆中取得診斷資訊（含上游 ID、模型、工具引數與結果），見<a href="../../agents/gateway/connect-clients#response-diagnostics">在回覆中返回診斷資訊</a></td>
     </tr>
     <tr>
       <td class="ov-group" rowspan="11">超時、熔斷與限流</td>

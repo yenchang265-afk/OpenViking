@@ -500,7 +500,7 @@ async fn create_new_that_landed_before_timing_out_is_not_reported_as_existing() 
     .await;
     let client = s3.client(FAST_ATTEMPTS).await;
 
-    let result = client.put_object_create_new("k", PAYLOAD.to_vec()).await;
+    let result = client.put_object_create_new("k", PAYLOAD.to_vec().into()).await;
 
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(
@@ -514,7 +514,7 @@ async fn create_new_conflict_on_first_attempt_is_reported_without_probing() {
     let s3 = FakeS3::start(|_, _| precondition_failed()).await;
     let client = s3.client(FAST_ATTEMPTS).await;
 
-    let result = client.put_object_create_new("k", PAYLOAD.to_vec()).await;
+    let result = client.put_object_create_new("k", PAYLOAD.to_vec().into()).await;
 
     assert!(matches!(result, Err(Error::AlreadyExists(_))), "{result:?}");
     assert_eq!(s3.requests(), 1);
@@ -531,7 +531,7 @@ async fn create_new_retry_conflict_with_someone_elses_object_is_reported() {
     .await;
     let client = s3.client(FAST_ATTEMPTS).await;
 
-    let result = client.put_object_create_new("k", PAYLOAD.to_vec()).await;
+    let result = client.put_object_create_new("k", PAYLOAD.to_vec().into()).await;
 
     assert!(matches!(result, Err(Error::AlreadyExists(_))), "{result:?}");
 }
@@ -548,7 +548,7 @@ async fn compare_and_swap_put_that_landed_before_timing_out_reports_success() {
     let client = s3.client(FAST_ATTEMPTS).await;
 
     let swapped = client
-        .put_object_if_match("k", PAYLOAD.to_vec(), "\"old\"")
+        .put_object_if_match("k", PAYLOAD.to_vec().into(), "\"old\"")
         .await;
 
     assert!(matches!(swapped, Ok(true)), "{swapped:?}");
@@ -585,7 +585,7 @@ async fn conditional_writes_still_retry_throttling() {
     .await;
     let client = s3.client(FAST_ATTEMPTS).await;
 
-    let result = client.put_object_create_new("k", PAYLOAD.to_vec()).await;
+    let result = client.put_object_create_new("k", PAYLOAD.to_vec().into()).await;
 
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(s3.requests(), 2);

@@ -496,6 +496,14 @@ const workspace = {
   },
   tasksPage: {
     backToWorkbench: '返回工作臺',
+    summary: {
+      successRate: '近 24 小時任務成功率',
+      loading: '正在載入統計...',
+      loadFailed: '任務統計載入失敗',
+      counts: '成功 {{completed}} 次 / 失敗 {{failed}} 次',
+      listEntries: '列表條目數',
+      listHint: '篩選、摺疊後的條目；最多取最近 200 條任務',
+    },
     labels: {
       timing: '耗時',
       totalDuration: '總耗時',
@@ -1459,7 +1467,7 @@ const workspace = {
       apiKey: 'API 金鑰',
       baseUrl: '服務地址',
       dataApiKey: '使用者 API 金鑰',
-      rootApiKey: 'Root 或管理員 API 金鑰',
+      rootApiKey: '管理 API 金鑰（可選）',
       userApiKey: '使用者 API 金鑰',
       role: '角色',
       user: '使用者',
@@ -1489,7 +1497,10 @@ const workspace = {
       description:
         '請現在複製儲存。離開當前狀態後，OpenViking 可能只展示字首。',
       dismiss: '收起',
+      signInAs:
+        '這是我自己的使用者：以 {{user}} 的身份登入，並將此金鑰儲存在這個瀏覽器中',
       title: '新的 API 金鑰',
+      useNewKey: '使用新金鑰',
     },
     loading: '正在載入身份...',
     userList: {

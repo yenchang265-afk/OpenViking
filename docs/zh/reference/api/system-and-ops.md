@@ -447,6 +447,27 @@ curl -N "http://localhost:1933/api/v1/tasks/events?task_type=add_resource" \
   -H "X-API-Key: your-key"
 ```
 
+### 彙總任務結果
+
+`GET /api/v1/tasks/summary` · 需要認證。 沿用任務列表的可見範圍並排除內部任務。僅統計近 24 小時內結束的成功或失敗嘗試，不受列表上限或分組影響。
+
+**請求引數**:
+
+| 引數 | 位置 | 型別 | 必填 | 預設值 | 說明 |
+| --- | --- | --- | --- | --- | --- |
+| `task_type` | Query | string | No | — | 按任務型別篩選 |
+
+```bash
+curl -H "X-API-Key: $OPENVIKING_API_KEY" \
+  "http://localhost:1933/api/v1/tasks/summary?task_type=session_commit"
+```
+
+返回視窗起止時間（`since`、`until`，Unix 秒）、`window_seconds`、`completed`、`failed`、`total` 及百分比 `success_rate`（無符合條件的任務時為 `null`）。
+
+```json
+{"status":"ok","result":{"window_seconds":86400,"since":1760000000,"until":1760086400,"completed":8,"failed":2,"total":10,"success_rate":80}}
+```
+
 ## 執行觀測（Observer）
 
 提供各元件的即時狀態快照。所有端點均支援 `format=table`（預設可讀文本）或 `format=json`（結構化物件）。`queue`、`lock`、`retrieval` 與 `system` 端點按呼叫方角色自動隔離：`ROOT` 檢視全域執行態，非 `ROOT` 呼叫方自動檢視當前認證帳號。Python 的 `client.observer.*` 為屬性訪問（不加括號），每次訪問發起一次 HTTP 請求。

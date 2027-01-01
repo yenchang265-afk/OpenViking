@@ -16,7 +16,7 @@ description: OpenViking Agent 外掛的共享能力基線、Agent Plugins 1.0 �
 | 會話開始 | 注入 `<openviking-context>`（使用者畫像、`preferences/` 與 `entities/` 索引、`<available-skills>` 目錄）並重放離線佇列 | 開啟（`profileTokenBudget` 10,000；`skillCatalogTokenBudget` 1,200） |
 | 每次提問 | 觸發 context 模式召回並隨提問注入（捕獲前剝離，防止迴流） | 開啟；`dedup_turns=5`（服務端預設 `0`） |
 | 每輪結束 | 按游標增量批次捕獲新輪次（每批 ≤ 100 條訊息） | 開啟 |
-| 會話進行中 | 首次寫入後註冊一次服務端自動提交策略（需服務端 ≥ 0.4.14） | 待提交 100,000 tokens（Hermes 為 20,000）或空閒 1,800 秒（空閒提交需服務端開啟 `memory.session_auto_commit.enabled=true`） |
+| 會話進行中 | 首次寫入前設定一次服務端自動提交策略（需服務端 ≥ 0.4.14） | 待提交 100,000 tokens（Hermes 為 20,000）或空閒 1,800 秒（空閒提交需服務端開啟 `memory.session_auto_commit.enabled=true`） |
 | 壓縮前 | 捕獲並提交；壓縮或恢復後注入 `session_history` 提示 | 開啟（`autoCommitOnCompact`） |
 | 會話結束 | 捕獲並提交 | 開啟（宿主支援會話結束事件時） |
 | 寫入失敗 | 將可重試失敗（`408`/`429`/`5xx`/網路異常）寫入本地離線佇列（編碼宿主預設 `~/.openviking/pending`；OpenClaw、Hermes、magpie 使用獨立目錄），下次會話啟動重放（至少一次投遞） | 保留 7 天（每次啟動最多 50 條，Kimi Code 為 2 條；單條最多重試 3 次） |
@@ -217,7 +217,7 @@ examples/memory-plugin-shared/   # installer/（由 install.sh 與 install.ps1 �
 ```
 
 - **憑據與 MCP 對齊**：編碼宿主統一經 `credentials.mjs` 的 `resolveConnection()` 解析連線、經 `buildOvHeaders()` 構造請求頭（僅傳送 `Authorization: Bearer`；僅在 `sendIdentityHeaders` 為真時發租戶頭）。OpenClaw 與 Hermes 使用宿主管理的 HTTP MCP 連線，magpie 在載入時將服務端工具列表橋接為 Magpie 工具；stdio MCP 宿主統一使用 `servers/mcp-proxy.mjs`，須匯出 `readProxyConfig(env)`、經 `toMcpProxyConfig()` 轉換、放行 `MCP_PROXY_ENV_VARS`（或用 `forwardConnectionEnv()` 透傳），並在 `mcp-hook-parity.test.mjs` 登記。工作區宿主通常保持 Hook 與 MCP 身份一致；對話物件類宿主須明確說明工具身份與採集、召回身份的差異。工作區檔案禁止寫入 URL 與金鑰（由 `workspace-config.mjs` 強制攔截），安裝器禁止把明文金鑰寫入 `.mcp.json`。常駐代理通過 `resolveMcpActorPeerId()` 解析 peer。
-- **URI 防護、技能與診斷**：複用 `scripts/uri-guard.mjs`（`isSkillUri()` 將技能寫入引導至 `add_skill`）。共享技能僅修改 `examples/skills/`，再經 `sync.mjs` 的 `SKILL_TARGETS` 分發。宿主 doctor 基於 `doctor-core.mjs` 的 `runDoctor(hostSpec)` 實現，預設禁止列印 API Key 或完整對話記錄。
+- **URI 防護、技能與診斷**：複用 `scripts/uri-guard.mjs`（`isSkillUri()` 將技能寫入引導至 `add_skill`）。外掛打包 `examples/skills/en/` 中的英文技能，經 `sync.mjs` 的 `SKILL_TARGETS` 分發；修改技能時也應更新 `examples/skills/zh/` 中的對應譯本。宿主 doctor 基於 `doctor-core.mjs` 的 `runDoctor(hostSpec)` 實現，預設禁止列印 API Key 或完整對話記錄。
 
 ## 新增宿主、測試與釋出
 

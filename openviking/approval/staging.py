@@ -14,7 +14,7 @@ vector index.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Mapping, Optional
 
 from openviking.approval.errors import ApprovalQuotaExceededError
 from openviking.approval.redaction import display_source, scalar_meta
@@ -31,6 +31,29 @@ PENDING_APPROVAL_STATUS = "pending_approval"
 
 UriToPath = Callable[[str, RequestContext], str]
 CleanupArtifact = Callable[[Any, RequestContext], Awaitable[None]]
+
+
+# Parse metadata that describes where an upload came from. The approval commit
+# indexes it as source provenance; nothing else from the metadata is frozen.
+_PROVENANCE_KEYS = (
+    "source_kind",
+    "original_filename",
+    "repo_name",
+    "repo_ref",
+    "repo_commit",
+    "resolved_head_sha",
+)
+
+
+def _source_provenance(parse_result: Any) -> Dict[str, str]:
+    provenance: Dict[str, str] = {}
+    for name in ("meta", "source_meta"):
+        meta = getattr(parse_result, name, None)
+        if isinstance(meta, Mapping):
+            provenance.update(
+                (key, meta[key]) for key in _PROVENANCE_KEYS if isinstance(meta.get(key), str)
+            )
+    return provenance
 
 
 @dataclass(frozen=True)
@@ -161,6 +184,7 @@ class ApprovalHold:
             "candidate_uri": getattr(context_tree, "_candidate_uri", None),
             "root_is_file": bool(staged.root_is_file),
             "source_format": getattr(parse_result, "source_format", None),
+            "source_provenance": _source_provenance(parse_result),
             "source_label": display_source(getattr(parse_result, "source_path", None)),
             "temp_dir_path": getattr(parse_result, "temp_dir_path", None),
             "parse_failures": list(staged.parse_failures),

@@ -292,10 +292,6 @@ Bot Chat 與 OpenViking API 因而可以通過同一個 Gateway 地址訪問，�
 | upstream auth mode 與配置不一致 | Gateway 拒絕代理或聊天請求 |
 | `ov_tools_enable=false` | 不注入 OpenViking 記憶，也不暴露 OpenViking 工具 |
 
-## 可選 FUSE 掛載
-
-`openviking_mount` 還提供可選的 FUSE 掛載能力，可將 OpenViking 內容對映為本地目錄，並按 Session 建立或回收掛載點。它不在預設 AgentLoop 主鏈路中；預設 Bot 通過 VikingClient 和 `openviking_*` 工具訪問 OpenViking。
-
 ## 實現位置
 
 | 內容 | 路徑 |
@@ -307,7 +303,6 @@ Bot Chat 與 OpenViking API 因而可以通過同一個 Gateway 地址訪問，�
 | Session 同步狀態 | `vikingbot/openviking_mount/session_state.py` |
 | Compact 與 Experience Hook | `vikingbot/hooks/builtins/openviking_hooks.py` |
 | Gateway 代理和身份解析 | `vikingbot/channels/openapi.py` |
-| 可選掛載 | `vikingbot/openviking_mount/manager.py`、`session_integration.py` |
 
 ## 相關文件
 

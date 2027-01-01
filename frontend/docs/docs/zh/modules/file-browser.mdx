@@ -232,6 +232,8 @@ export function Workspace({
 | canDelete      | 當前使用者能否刪除當前資源                                            | `boolean`                | -      |
 | deleteFile     | 開啟內建的刪除確認框，不會關閉預覽頁籤；`canDelete` 為 `false` 時無效 | `() => void`             | -      |
 
+在 L1 概覽中選擇「複製內容」會將 Markdown 相對連結轉換為絕對 Viking URI。已有的絕對連結、程式碼示例和原始檔案保持不變。遇到 `x#1.md` 這類檔名時，複製的 Markdown 連結會帶上 `?ov_path_encoding=percent`，讓預覽區分檔名中的 `#` 和字面量 `%23`。該引數只用於 Markdown 跳轉，不會傳給儲存服務。
+
 `defaultActions` 分三組：複製內容、下載、歷史版本和編譯配置；匯入 .ovpack；刪除。各操作的 `key` 依次是 `copyContent`、`download`、`history`、`configure`、`importPack`、`delete`。
 
 :::

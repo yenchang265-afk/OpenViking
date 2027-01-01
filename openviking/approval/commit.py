@@ -307,6 +307,7 @@ class ApprovalCommitter:
             temp_dir_path=temp_root,
             source_format=frozen.get("source_format"),
             source_path=frozen.get("source_label") or record.source_name,
+            meta=dict(frozen.get("source_provenance") or {}),
         )
         context_tree = SimpleNamespace(
             _candidate_uri=None,  # the committer reserves candidates itself
@@ -328,7 +329,10 @@ class ApprovalCommitter:
     def _ingest_options(record: ApprovalRecord) -> IngestOptions:
         request = record.params.get("request") or {}
         return IngestOptions.from_search_tags(
-            request.get("tags"), mode=str(request.get("tag_mode") or "replace")
+            request.get("tags"),
+            mode=str(request.get("tag_mode") or "replace"),
+            metadata=request.get("metadata"),
+            metadata_mode=str(request.get("metadata_mode") or "replace"),
         )
 
     async def _commit_source(

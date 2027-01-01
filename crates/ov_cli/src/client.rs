@@ -966,6 +966,7 @@ impl HttpClient {
         level: Option<Vec<i32>>,
         context_type: Option<Vec<String>>,
         tags: Option<Vec<String>>,
+        extra_fields: Option<Vec<String>>,
         read_content: bool,
         events_time_decay_protection: Option<String>,
         filter: Option<&Value>,
@@ -986,6 +987,7 @@ impl HttpClient {
             "context_type": context_type,
             "filter": filter,
             "tags": tags,
+            "extra_fields": extra_fields,
             "read_content": read_content.then_some(true),
             "events_time_decay_protection": events_time_decay_protection,
             "args": args,
@@ -1011,6 +1013,7 @@ impl HttpClient {
         level: Option<Vec<i32>>,
         context_type: Option<Vec<String>>,
         tags: Option<Vec<String>>,
+        extra_fields: Option<Vec<String>>,
         read_content: bool,
         events_time_decay_protection: Option<String>,
         filter: Option<&Value>,
@@ -1035,6 +1038,7 @@ impl HttpClient {
             "context_type": context_type,
             "filter": filter,
             "tags": tags,
+            "extra_fields": extra_fields,
             "read_content": read_content.then_some(true),
             "events_time_decay_protection": events_time_decay_protection,
             "args": args,
@@ -1055,6 +1059,7 @@ impl HttpClient {
         before_context: i32,
         after_context: i32,
         include_tags: bool,
+        extra_fields: Option<&[String]>,
         node_limit: i32,
         level_limit: i32,
         strict: bool,
@@ -1069,6 +1074,7 @@ impl HttpClient {
             "before_context": (before_context > 0).then_some(before_context),
             "after_context": (after_context > 0).then_some(after_context),
             "include_tags": include_tags.then_some(true),
+            "extra_fields": extra_fields,
             "node_limit": node_limit,
             "level_limit": level_limit,
             "strict": strict.then_some(true),
@@ -3128,7 +3134,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dump = dir.path().join("dump");
         let part_name = "accounts/acme/data/part-0001.ovpack";
-        let manifest = json!({"kind": "openviking.full-dump", "version": 2, "files": {(part_name): {"size": 12}}}).to_string();
+        let manifest = json!({"kind": "openviking.full-dump", "version": 3, "files": {(part_name): {"size": 12}}}).to_string();
         std::fs::create_dir_all(dump.join("accounts/acme/data")).unwrap();
         let archive = dir.path().join("dump.ovpack");
         let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
@@ -3176,6 +3182,7 @@ mod tests {
                     3,
                     4,
                     true,
+                    None,
                     2,
                     10,
                     false,
@@ -3325,6 +3332,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
                 false,
                 None,
                 None,
@@ -3356,6 +3364,7 @@ mod tests {
                 "list".to_string(),
                 None,
                 10,
+                None,
                 None,
                 None,
                 None,
@@ -3401,6 +3410,7 @@ mod tests {
                 None,
                 Some(vec!["memory".to_string()]),
                 Some(vec!["project=openviking".to_string()]),
+                None,
                 false,
                 Some("7d".to_string()),
                 None,

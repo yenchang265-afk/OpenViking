@@ -4424,6 +4424,7 @@ dependencies = [
  "grep-searcher",
  "hkdf",
  "ignore",
+ "libc",
  "libloading",
  "lru 0.12.5",
  "mime_guess",

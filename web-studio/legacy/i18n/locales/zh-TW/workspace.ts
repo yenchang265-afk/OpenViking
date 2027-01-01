@@ -1528,7 +1528,7 @@ const workspace = {
       apiKey: 'API 金鑰',
       baseUrl: '服務地址',
       dataApiKey: '使用者 API 金鑰',
-      rootApiKey: 'Root 或管理員 API 金鑰',
+      rootApiKey: '管理 API 金鑰（可選）',
       userApiKey: '使用者 API 金鑰',
       role: '角色',
       user: '使用者',
@@ -1558,7 +1558,10 @@ const workspace = {
       description:
         '請現在複製儲存。離開當前狀態後，Business Context Platform 可能只展示字首。',
       dismiss: '收起',
+      signInAs:
+        '這是我自己的使用者：以 {{user}} 的身份登入，並將此金鑰儲存在這個瀏覽器中',
       title: '新的 API 金鑰',
+      useNewKey: '使用新金鑰',
     },
     loading: '正在載入身份...',
     userList: {

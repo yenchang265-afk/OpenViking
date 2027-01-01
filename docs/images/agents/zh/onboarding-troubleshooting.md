@@ -7,12 +7,13 @@
 | `服務拒絕了該 API key（HTTP 401/403）` 或 `該服務需要 API key`（英文 `The server rejected the API key`、`The server requires an API key`） | key 錯誤、已失效，或屬於其他帳號。請使用者到 OpenViking 控制台（使用者管理 → API Key）重新複製 key，在他自己的終端裡用新的 `--api-key` 重跑安裝命令。自部署服務要用 user key，root key 不能讀寫記憶。 |
 | `無法連線 <url>`（英文 `Cannot reach`） | 執行 `curl -sS -o /dev/null -w '%{http_code}\n' <url>/health`。只要返回 HTTP 狀態碼（包括 401），服務就是可達的。超時或連線錯誤說明被代理、VPN 或防火牆擋住了，請使用者處理。 |
 | 當前宿主出現 `未找到 … CLI，跳過：<命令>`（英文 `CLI not found; skipping`，例如 `未找到 Codex 格式 CLI，跳過：codex`） | 安裝器所在的 shell 找不到這個宿主的命令，常見原因是 `PATH` 只在互動式 shell 裡設定。請使用者在自己的終端裡（能直接執行該命令的地方）執行他原始訊息中的安裝命令，然後從步驟 1 繼續。不要把命令貼回給使用者，命令裡有 key。 |
-| 沒有 Node.js，或版本低於 18（pi 需要 22.19 及以上） | 請使用者安裝或升級 Node.js，然後重跑安裝器。 |
+| 安裝器提示缺少 Node.js 或版本過低，或缺少 `unzip` | 在同一條安裝命令上加 `--with-dependencies` 重跑。如果它提示無法安裝，請使用者裝好它列出的依賴，然後重跑安裝器。 |
+| pi 需要 Node.js 22.19 及以上 | 請使用者升級 Node.js，然後重跑安裝器。 |
 | 沙箱攔截了聯網或寫入主目錄 | 請使用者批准在沙箱外執行。不要繞過沙箱。 |
 | Codex 裡 `curl` 返回退出碼 7 或 6 | 多半是沙箱攔住了聯網，不是網站掛了。申請在沙箱外執行這條命令。 |
 | 宿主拒絕執行 `curl … \| bash` | 請使用者在自己的終端裡執行他原始訊息中的安裝命令，然後從步驟 1 繼續。不要把命令貼回給使用者，命令裡有 key。 |
-| 當前宿主不在 `完成` 裡，`未完成` 裡也沒提到它 | 安裝器沒檢測到當前宿主。只為它重跑一次，`<值>` 取接入引導附錄 A 的 `--harness` 列：`curl -fsSL https://openviking.ai/install \| bash -s -- --yes --harness <值>,cli`。已儲存的連線會保留，不用再帶 key。然後從步驟 1 繼續。 |
-| Windows | 安裝器只支援 macOS 和 Linux。告訴使用者後停止。 |
+| 當前宿主不在 `完成` 裡，`未完成` 裡也沒提到它 | 安裝器沒檢測到當前宿主。只為它重跑一次，`<值>` 取接入引導附錄 A 的 `--harness` 列：`curl -fsSL https://openviking.ai/install \| bash -s -- --yes --with-dependencies --harness <值>,cli`。已儲存的連線會保留，不用再帶 key。然後從步驟 1 繼續。 |
+| Windows | 在 PowerShell 中執行安裝器：把 `curl -fsSL https://openviking.ai/install \| bash -s --` 換成 `& ([scriptblock]::Create((irm https://openviking.ai/install.ps1)))`，後面的選項不變。 |
 | docs.openviking.net 打不開 | 換成 docs.openviking.ai，路徑不變。安裝器本身會自動嘗試兩個站點。 |
 | 找不到 `ov` 命令 | 用 `--yes --harness cli` 重跑安裝器，已儲存的連線會保留。`ov` 已安裝但不在 `PATH` 裡時，把 `$(npm prefix -g)/bin` 加進 `PATH`；安裝器回退到 `~/.local` 時則是 `~/.local/bin`。 |
 | `ov` 提示需要先設定顯示語言 | 執行 `ov language zh-CN`（或 `ov language en`）。 |

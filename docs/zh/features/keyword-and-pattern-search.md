@@ -106,7 +106,7 @@ ov glob "**/*.md" -u viking://resources/docs \
   -f uri,size,mtime,tags
 ```
 
-- 預設返回匹配 URI 字串列表；傳入 `--tags`、`include_tags` 或 `-f/--fields`（支援 `name,uri,path,type,size,mode,mtime,locked,id,tags`）後返回包含所請求欄位的條目物件陣列。
+- 預設返回匹配 URI 字串列表；傳入 `--tags` 或 `-f/--fields` / `extra_fields`（支援 `name,uri,path,type,size,mode,mtime,locked,id,tags,metadata`）後返回包含所請求欄位的條目物件陣列。
 
 ## 相關文件
 

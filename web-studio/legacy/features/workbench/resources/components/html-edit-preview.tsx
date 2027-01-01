@@ -43,7 +43,7 @@ export function HtmlEditPreview({
             return
           }
           const target = resolveMarkdownAssetTarget(src, uri)
-          if (target.kind !== 'viking') return
+          if (target?.kind !== 'viking') return
           element.removeAttribute('src')
           try {
             const response = await getContentDownload({

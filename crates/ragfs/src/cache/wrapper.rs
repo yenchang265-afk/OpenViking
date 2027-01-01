@@ -612,12 +612,33 @@ impl CachedFileSystem {
 
     /// Invalidate the query buckets affected by one changed path.
     async fn invalidate_path(&self, path: &str) {
+        self.invalidate_changed_path(path, false).await;
+    }
+
+    /// Invalidate after one or more ancestor directories may have been created.
+    /// In addition to the normal path invalidation, every ancestor directory's
+    /// read_dir bucket must be cleared so new children become visible to cached
+    /// listings.
+    async fn invalidate_parent_dirs(&self, path: &str) {
+        self.invalidate_changed_path(path, true).await;
+    }
+
+    async fn invalidate_changed_path(&self, path: &str, include_ancestor_read_dirs: bool) {
         if is_encryption_temp_path(path) {
             return;
         }
         self.note_query_index_change();
         let mut keys = Vec::new();
         self.collect_path_change_buckets(path, &mut keys);
+        if include_ancestor_read_dirs {
+            let normalized = normalize_path(path);
+            let parent = parent_path(&normalized);
+            for scope in ancestor_scopes(&parent) {
+                if scope != parent {
+                    keys.push(query_bucket_key(&self.service_name, &scope, "read_dir"));
+                }
+            }
+        }
         self.run_invalidation(Self::delete_query_buckets(
             Arc::clone(&self.runtime),
             Arc::clone(&self.metrics),
@@ -806,6 +827,27 @@ impl FileSystem for CachedFileSystem {
         Ok(())
     }
 
+    async fn ensure_parent_dirs(&self, path: &str, mode: u32) -> Result<()> {
+        let normalized = normalize_path(path);
+        if normalized == "/" {
+            return Ok(());
+        }
+        if is_internal_cache_path(&normalized) {
+            return self.backend.ensure_parent_dirs(path, mode).await;
+        }
+        let parent = parent_path(&normalized);
+        if parent == "/" {
+            return Ok(());
+        }
+        // Fast path: an already cached parent stat avoids touching the backend.
+        if self.stat(&parent).await.is_ok() {
+            return Ok(());
+        }
+        self.backend.ensure_parent_dirs(path, mode).await?;
+        self.invalidate_parent_dirs(path).await;
+        Ok(())
+    }
+
     async fn remove(&self, path: &str) -> Result<()> {
         self.backend.remove(path).await?;
         self.invalidate_path(path).await;
@@ -847,6 +889,21 @@ impl FileSystem for CachedFileSystem {
     async fn read_to_path(&self, path: &str, dst: &Path) -> Result<u64> {
         // Downloads stream from the backend instead of going through the file cache.
         self.backend.read_to_path(path, dst).await
+    }
+
+    async fn write_owned(
+        &self,
+        path: &str,
+        data: bytes::Bytes,
+        offset: u64,
+        flags: WriteFlag,
+    ) -> Result<u64> {
+        let written = self
+            .backend
+            .write_owned(path, data, offset, flags)
+            .await?;
+        self.invalidate_path(path).await;
+        Ok(written)
     }
 
     async fn read_dir(
@@ -967,7 +1024,8 @@ impl FileSystem for CachedFileSystem {
             self.metrics.operation_bypass(CacheOperation::Grep);
             return self.backend.grep(path, pattern, options).await;
         }
-        if !options.content_callbacks.is_empty() {
+        // A temporarily unreadable candidate must not cache an empty grep result.
+        if crate::core::grep::is_candidate_scan() || !options.content_callbacks.is_empty() {
             let mut result = self.backend.grep(path, pattern, options).await?;
             result
                 .matches

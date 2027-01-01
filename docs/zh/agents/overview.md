@@ -82,4 +82,14 @@ irm https://openviking.ai/install.ps1 | iex
 
 解除安裝用同一個安裝器，加上 `--uninstall` 即可（`curl -fsSL https://openviking.ai/install | bash -s -- --uninstall`）：它會預先勾選已安裝 OpenViking 的 Agent，列出將移除的內容，確認後執行。各 Agent 頁面給出了無需互動的解除安裝命令。
 
-Windows（Beta）上直接使用系統自帶的 PowerShell 即可執行，無需 WSL 或 Git for Windows；缺少 Node.js 22+ 時會主動提示安裝。如果希望通過桌面介面統一管理工作臺、多個程式設計 Agent 與即時召回軌跡，請檢視 [OpenViking Desktop](openviking-desktop.md)。
+Windows（Beta）上直接使用系統自帶的 PowerShell 即可執行，無需 WSL 或 Git for Windows。如果希望通過桌面介面統一管理工作臺、多個程式設計 Agent 與即時召回軌跡，請檢視 [OpenViking Desktop](openviking-desktop.md)。
+
+### 缺少依賴時 {#missing-dependencies}
+
+安裝器需要 Node.js 18+（Windows 上為 22+）。缺少或版本過低時，安裝器會列出將要執行的安裝命令，確認後再執行。加上 `--with-dependencies` 則不詢問，直接安裝；使用 `--yes` 或沒有終端時，只有加上這個選項才會安裝依賴。
+
+| 平臺 | 依賴的安裝方式 |
+|---|---|
+| macOS | 使用 Homebrew；沒有 Homebrew 時安裝 Node.js 官方安裝包，需要輸入管理員密碼（沒有終端時由系統對話方塊詢問） |
+| Linux | 使用系統包管理器（`apt-get`、`dnf`、`pacman` 或 `apk`）安裝 Node.js 和 `unzip`；沒有終端時需要 root 或免密 `sudo` |
+| Windows | 為當前使用者安裝 Node.js LTS，不需要管理員許可權 |

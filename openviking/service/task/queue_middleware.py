@@ -5,6 +5,7 @@
 import asyncio
 from typing import TYPE_CHECKING
 
+from openviking.observability.task_usage import UsageCollector, bind_usage
 from openviking.service.task.store_base import (
     StoreOperationCode,
     StoreOperationResult,
@@ -250,7 +251,9 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
                 if self._tracker.batches_work_registration
                 else None
             )
+            usage = UsageCollector()
             with (
+                bind_usage(usage),
                 bind_task_context(
                     metadata.task_id,
                     metadata.account_id,
@@ -283,7 +286,7 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
                     await self._flush_deferred(suppress=True)
                     raise
                 await self._flush_deferred(suppress=False)
-            await self._persist_result(metadata, result)
+            await self._persist_result(metadata, result, usage=usage)
             return result
         except BaseException:
             # Unhandled handler exceptions keep Work open with its diagnostic error.
@@ -318,7 +321,11 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
         self,
         metadata: "QueueTaskMetadata",
         result: ProcessResult,
+        *,
+        usage: UsageCollector | None = None,
     ) -> None:
+        rows = usage.snapshot() if usage is not None else []
+        usage_args = {"token_usage": rows} if rows else {}
         if result.outcome is ProcessOutcome.FAILED:
             await self._tracker.mark_work_failed(
                 metadata.task_id,
@@ -327,6 +334,7 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
                 errors=result.errors,
                 account_id=metadata.account_id,
                 user_id=metadata.user_id,
+                **usage_args,
             )
         elif result.outcome in (ProcessOutcome.REQUEUED, ProcessOutcome.RETRY):
             await self._tracker.mark_work_requeued(
@@ -353,6 +361,7 @@ class TaskWorkQueueMiddleware(QueueMiddleware):
                 vector_written=vector_written,
                 account_id=metadata.account_id,
                 user_id=metadata.user_id,
+                **usage_args,
             )
 
     async def clear(self, ctx: ClearContext, call_next: ClearNext) -> None:

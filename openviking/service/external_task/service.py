@@ -396,11 +396,14 @@ class ExternalTaskService:
             )
             if current is not None:
                 task = current
-        except BaseException:
+        except BaseException as exc:
             if fail_on_error:
                 await tracker.fail(
                     task.task_id,
                     ENQUEUE_FAILURE,
+                    result={"code": getattr(exc, "code", None) or "INTERNAL"}
+                    if task_type == "compile"
+                    else None,
                     account_id=ctx.account_id,
                     user_id=ctx.user.user_id,
                 )
@@ -479,17 +482,29 @@ class ExternalTaskService:
                 return True
             code = getattr(failure, "code", None) or "INTERNAL"
             message = sanitize_error(str(failure) or type(failure).__name__)
+            result = None
             lifecycle = getattr(self._providers.get("compile"), "lifecycle", None)
             if lifecycle is not None:
                 try:
-                    await lifecycle.record_run_failure(task, message)
+                    outcome = await lifecycle.fail_unfinished_run(
+                        task,
+                        ExternalTaskSnapshot(
+                            status="failed", error_code=code, error_message=message
+                        ),
+                    )
+                    result = outcome.result
+                    code = outcome.error_code or code
                 except Exception as exc:
                     logger.warning(
                         "Failed to update Compile run history",
                         extra={"task_id": task_id, "error_type": type(exc).__name__},
                     )
             await tracker.fail(
-                task_id, f"{code}: {message}", account_id=account_id, user_id=user_id
+                task_id,
+                self._format_error(code, message),
+                result={**(result or {}), "code": code},
+                account_id=account_id,
+                user_id=user_id,
             )
             return True
         except Exception:
@@ -525,6 +540,7 @@ class ExternalTaskService:
                 await tracker.fail(
                     task_id,
                     "INVALID_ARGUMENT: External task request is missing",
+                    result={"code": "INVALID_ARGUMENT"} if task.task_type == "compile" else None,
                     account_id=account_id,
                     user_id=user_id,
                 )
@@ -767,13 +783,14 @@ class ExternalTaskService:
 
         async def finalize() -> None:
             if snapshot.status == "failed":
+                code = snapshot.error_code or "UNKNOWN"
+                result = snapshot.result
+                if task is not None and task.task_type == "compile":
+                    result = {**(result or {}), "code": code}
                 await tracker.fail(
                     task_id,
-                    self._format_error(
-                        snapshot.error_code or "UNKNOWN",
-                        snapshot.error_message or "External task failed",
-                    ),
-                    result=snapshot.result,
+                    self._format_error(code, snapshot.error_message or "External task failed"),
+                    result=result,
                     account_id=account_id,
                     user_id=user_id,
                 )

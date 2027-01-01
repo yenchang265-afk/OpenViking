@@ -6,7 +6,6 @@ from collections.abc import Iterator
 from typing import (
     Any,
     Awaitable,
-    BinaryIO,
     Dict,
     Literal,
     Protocol,
@@ -225,33 +224,43 @@ class AGFSSyncClientProtocol(Protocol):
     ) -> AGFSByteStream:
         """Read file content from AGFS."""
 
-    @overload
-    def cat(
+    def stat(self, path: str) -> Dict[str, Any]:
+        """Return AGFS metadata for the given path."""
+
+    def read_async(
         self,
         path: str,
         offset: int = 0,
         size: int = -1,
-        stream: Literal[False] = False,
-    ) -> bytes:
-        """Read file content from AGFS."""
+        stream: bool = False,
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[bytes]:
+        """Read file content without blocking a Python worker thread."""
 
-    @overload
-    def cat(
+    def cat_async(
         self,
         path: str,
         offset: int = 0,
         size: int = -1,
-        stream: Literal[True] = True,
-    ) -> AGFSByteStream:
-        """Read file content or a byte stream from AGFS."""
+        stream: bool = False,
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[bytes]:
+        """Read file content without blocking a Python worker thread (read alias)."""
 
-    def write(
+    def write_async(
         self,
         path: str,
-        data: bytes | Iterator[bytes] | BinaryIO,
+        data: bytes | bytearray | memoryview,
         max_retries: int = 3,
-    ) -> str:
-        """Write file content to AGFS and return the backend result."""
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[str]:
+        """Write file content without blocking a Python worker thread.
+
+        Immutable `bytes` payloads are handed to Rust without copying. Mutable
+        buffers such as `bytearray` and `memoryview` are copied at call time
+        through the buffer protocol so an async write observes a snapshot across
+        awaits.
+        """
 
     def write_file_from_path(self, path: str, local_path: str) -> int:
         """Write a local file to AGFS without buffering it in Python; return bytes written."""
@@ -259,28 +268,83 @@ class AGFSSyncClientProtocol(Protocol):
     def read_file_to_path(self, path: str, local_path: str) -> int:
         """Read an AGFS file into a local file (created or truncated); return bytes read."""
 
-    def mkdir(self, path: str, mode: str = "755") -> Dict[str, Any]:
-        """Create a directory in AGFS."""
+    def append_async(
+        self,
+        path: str,
+        data: bytes | bytearray | memoryview,
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[str]:
+        """Append bytes to an existing file without blocking a Python worker thread."""
 
-    def ensure_parent_dirs(self, path: str, mode: str = "755") -> Dict[str, Any]:
-        """Ensure parent directories exist for the given AGFS path."""
+    def mkdir_async(
+        self,
+        path: str,
+        mode: str = "755",
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[Dict[str, Any]]:
+        """Create a directory without blocking a Python worker thread."""
 
-    def rm(self, path: str, recursive: bool = False, force: bool = True) -> Dict[str, Any]:
-        """Remove a file or directory from AGFS."""
+    def ensure_parent_dirs_async(
+        self,
+        path: str,
+        mode: str = "755",
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[Dict[str, Any]]:
+        """Ensure parent directories exist without blocking a Python worker thread."""
 
-    def stat(self, path: str) -> Dict[str, Any]:
-        """Return AGFS metadata for the given path."""
+    def stat_async(
+        self,
+        path: str,
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[Dict[str, Any]]:
+        """Return AGFS metadata without blocking a Python worker thread."""
 
-    def mv(self, old_path: str, new_path: str) -> Dict[str, Any]:
-        """Move or rename a path inside AGFS."""
+    def ls_async(
+        self,
+        path: str = "/",
+        ctx: Dict[str, str] | None = None,
+        *,
+        offset: int = 0,
+        limit: int | None = None,
+        sort_by: str | None = None,
+        sort_order: str = "asc",
+    ) -> Awaitable[list[Dict[str, Any]]]:
+        """List a sorted directory range without blocking a Python worker thread."""
 
-    def copy_within_mount(self, src_path: str, dst_path: str) -> Dict[str, Any]:
-        """Attempt a same-mount verbatim copy and report whether it was used."""
+    def rm_async(
+        self,
+        path: str,
+        recursive: bool = False,
+        force: bool = True,
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[Dict[str, Any]]:
+        """Remove a file or directory without blocking a Python worker thread."""
 
-    def grep(self, **kwargs: Any) -> Dict[str, Any]:
-        """Run a grep-like search through the AGFS backend."""
+    def mv_async(
+        self,
+        old_path: str,
+        new_path: str,
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[Dict[str, Any]]:
+        """Move or rename a path without blocking a Python worker thread."""
 
-    def tree_directory(
+    def copy_within_mount_async(
+        self,
+        src_path: str,
+        dst_path: str,
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[Dict[str, Any]]:
+        """Attempt a same-mount verbatim copy without blocking a Python worker thread."""
+
+    def grep_async(self, **kwargs: Any) -> Awaitable[Dict[str, Any]]:
+        """Run grep without blocking a Python worker thread."""
+
+    def grep_files_async(
+        self, paths: list[str], **kwargs: Any
+    ) -> Awaitable[Dict[str, Any]]:
+        """Search a list of files without blocking a Python worker thread."""
+
+    def tree_directory_async(
         self,
         path: str,
         show_hidden: bool = False,
@@ -292,10 +356,10 @@ class AGFSSyncClientProtocol(Protocol):
         sort_by: str | None = None,
         sort_order: str = "asc",
         directories_only: bool = False,
-    ) -> list[Dict[str, Any]]:
-        """Return a sorted range from a directory tree."""
+    ) -> Awaitable[list[Dict[str, Any]]]:
+        """Return a sorted range from a directory tree without blocking a Python worker thread."""
 
-    def glob_directory(
+    def glob_directory_async(
         self,
         path: str,
         pattern: str,
@@ -303,11 +367,9 @@ class AGFSSyncClientProtocol(Protocol):
         page_size: int | None = None,
         level_limit: int | None = None,
         continuation_token: str | None = None,
-    ) -> Dict[str, Any]:
-        """Return one page of flat glob matches for the given AGFS directory."""
-
-    def pathlock_handle_mode(self) -> Literal["lock_path", "logical_path"]:
-        """Return the actual runtime provider's lease handle representation."""
+        ctx: Dict[str, str] | None = None,
+    ) -> Awaitable[Dict[str, Any]]:
+        """Return one page of flat glob matches without blocking a Python worker thread."""
 
     def pathlock_acquire_batch_async(
         self,
@@ -317,6 +379,13 @@ class AGFSSyncClientProtocol(Protocol):
         owner_lease_ref: Dict[str, Any] | None = None,
     ) -> Awaitable[Dict[str, Any]]:
         """Acquire a PathLock batch without blocking a Python worker thread."""
+
+    def pathlock_release_async(
+        self,
+        ctx: Dict[str, str],
+        owned_lease_ref: Dict[str, Any],
+    ) -> Awaitable[None]:
+        """Release an owned PathLock lease without blocking a Python worker thread."""
 
     def leader_try_acquire_async(
         self, key: str, holder_id: str, ttl_secs: float

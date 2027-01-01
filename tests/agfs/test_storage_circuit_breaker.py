@@ -28,13 +28,13 @@ def fast_breaker():
 
 
 class ScriptedClient:
-    """Sync client whose `stat` raises the queued errors, then succeeds."""
+    """Client whose native `stat_async` raises the queued errors, then succeeds."""
 
     def __init__(self, *errors):
         self.errors = list(errors)
         self.calls = []
 
-    def stat(self, path, **kwargs):
+    async def stat_async(self, path, **kwargs):
         self.calls.append(path)
         if self.errors:
             raise self.errors.pop(0)

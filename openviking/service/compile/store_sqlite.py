@@ -68,9 +68,46 @@ class SQLiteCompileStore(SQLCompileStore):
                 await connection.run_sync(self._configs.metadata.create_all)
                 # create_all never alters an existing table.
                 # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                columns = await connection.execute(text(f"PRAGMA table_info({self._configs.name})"))
+                config_columns = {row[1] for row in columns}
+                if "schedule_interval_hours" not in config_columns:
+                    await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                        text(
+                            f"ALTER TABLE {self._configs.name} "
+                            "ADD COLUMN schedule_interval_hours SMALLINT"
+                        )
+                    )
+                if "last_task_id" not in config_columns:
+                    await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                        text(
+                            f"ALTER TABLE {self._configs.name} ADD COLUMN last_task_id VARCHAR(68)"
+                        )
+                    )
+                if "last_task_status" not in config_columns:
+                    await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                        text(
+                            f"ALTER TABLE {self._configs.name} "
+                            "ADD COLUMN last_task_status VARCHAR(16)"
+                        )
+                    )
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
                 columns = await connection.execute(text(f"PRAGMA table_info({self._runs.name})"))
-                if "noop_reason" not in {row[1] for row in columns}:
+                run_columns = {row[1] for row in columns}
+                if "noop_reason" not in run_columns:
                     await connection.execute(
                         # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
                         text(f"ALTER TABLE {self._runs.name} ADD COLUMN noop_reason VARCHAR(32)")
+                    )
+                if "token_usage" not in run_columns:
+                    await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                        text(f"ALTER TABLE {self._runs.name} ADD COLUMN token_usage JSON")
+                    )
+                if "model_id" not in run_columns:
+                    await connection.execute(
+                        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- constant schema table name
+                        text(f"ALTER TABLE {self._runs.name} ADD COLUMN model_id TEXT")
                     )

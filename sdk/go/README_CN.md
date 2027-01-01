@@ -95,6 +95,14 @@ _, _, _ = imageResults, storedImageResults, similarPosters
 | 系統和 observer | `Health`, `CheckConsistency`, `GetStatus`, `IsHealthy`, `QueueStatus`, `VikingDBStatus`, `ModelsStatus` |
 | 管理介面 | `AdminCreateAccount`, `AdminCreateAccountWithOptions`, `AdminListAccounts`, `AdminGetAccount`, `AdminDeleteAccount`, `AdminRegisterUser`, `AdminRegisterUserWithOptions`, `AdminListUsers`, `AdminGetUser`, `AdminRemoveUser`, `AdminSetRole`, `AdminRegenerateKey`, `AdminRegenerateKeyWithOptions` |
 
+`RemoveMCP(ctx, "weather", &RemoveMCPOptions{TargetURI: "viking://agent/tools", Unmount: true})`
+先刪除關聯即時上下文節點，再刪除 MCP。未啟用 `Unmount` 時，存在掛載就拒絕刪除。
+原先直接傳入的目標 URI 字串改為通過 `RemoveMCPOptions.TargetURI` 指定；不傳選項的呼叫不變。
+
+`ListMCPMounts(ctx, "weather", "", &ListMCPMountsOptions{TargetURI: "viking://resources/live", Offset: 100, Limit: 25})`
+支援篩選和分頁查詢即時上下文掛載。原先直接傳入的目標 URI 字串改為通過
+`ListMCPMountsOptions.TargetURI` 指定；不傳選項的呼叫不變。
+
 `Grep` 和 `GrepMulti` 保留每條命中的 `size`，表示解密後完整檔案的位元組數。返回 map 中的 JSON 數字解碼為 `float64`；大小未知時為 `nil`，舊版服務可能省略欄位。
 
 ## 暫未實現介面

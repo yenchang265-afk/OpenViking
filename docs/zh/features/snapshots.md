@@ -86,10 +86,7 @@ client.close()
 
 區域性提交沿用分支上一次快照作為基礎，範圍外檔案保持原版本。刪除檔案後，必須在下次 `paths` 中包含被刪除 URI 或其父目錄——從 `paths` 中省去該 URI 會漏記刪除。
 
-非 ROOT 的顯式路徑提交按執行時 PathLock 提供方（Provider）選擇鎖模式：
-- **現存檔案 / 目錄**：申請 `Exact` 或 `Tree` 鎖。
-- **缺失路徑**：Filesystem PathLock 跳過該目標加鎖（避免為存鎖檔案而建立業務目錄），邏輯路徑提供方（Redis / SQLite / PostgreSQL / memory）申請 `Tree` 鎖。
-- 快照並非任意併發 I/O 的全域原子檢視——如需內容一致的快照檢查點，先完成目標範圍內的寫入再提交。詳見[可靠性與事務](../concepts/reliability.md)及[服務端配置](../reference/config/server.md)。
+`commit` 本身不給業務目錄或檔案加 PathLock（僅通過底層 Git ref CAS 協調併發提交），因此提交快照期間不會阻塞 `ov write` 等寫入操作；只有 `restore` 寫回業務檔案時會持有目標目錄鎖。快照並非任意併發 I/O 的全域原子檢視——如需內容一致的快照檢查點，先完成目標範圍內的寫入再提交。詳見[可靠性與事務](../concepts/reliability.md)及[服務端配置](../reference/config/server.md)。
 
 ### 正向提交恢復（Forward-Commit Restore）
 
@@ -119,7 +116,7 @@ Python SDK 對應方法為 `client.snapshot.set_gitignore(content=...)`、`get_g
 
 ## 儲存後端、垃圾回收與路徑日誌索引
 
-`git.backend` 支援 `local` 或 `s3`，未顯式配置時**自動繼承 `storage.agfs.backend`**（`memory` 對映為 `local`）。修改 `git` 配置後需重啟 OpenViking 服務。
+`git.backend` 支援 `local` 或 `s3`，未顯式配置時**自動繼承 `storage.agfs.backend`**。修改 `git` 配置後需重啟 OpenViking 服務。
 
 ### 本地與 S3 物件儲存
 

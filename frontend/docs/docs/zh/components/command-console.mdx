@@ -131,15 +131,16 @@
 
 ### CommandConsoleResourcePreviewContent
 
-| 引數          | 說明                                                               | 型別                 | 預設值 |
-| ------------- | ------------------------------------------------------------------ | -------------------- | ------ |
-| variant       | 結果型別，固定為 `'resource-preview'`                              | `'resource-preview'` | 必填   |
-| title         | 資源標題，與命令名相同時不顯示                                     | `string`             | 必填   |
-| content       | 資源正文，通常是檔案內容；整段是合法 JSON 時顯示為可複製的程式碼塊 | `string`             | 必填   |
-| meta          | 標題上方的元資訊，例如型別和大小，用 `·` 連線                      | `readonly string[]`  | -      |
-| description   | 沒有 `meta` 時顯示的一行說明                                       | `string`             | -      |
-| uri           | 資源自身的 URI，顯示在正文上方並作為連結                           | `string`             | -      |
-| navigationUri | 點選 `uri` 時傳給 `onOpenUri` 的地址，省略時使用 `uri`             | `string`             | -      |
+| 引數          | 說明                                                                                                      | 型別                                                                      | 預設值 |
+| ------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------ |
+| variant       | 結果型別，固定為 `'resource-preview'`                                                                     | `'resource-preview'`                                                      | 必填   |
+| title         | 資源標題，與命令名相同時不顯示                                                                            | `string`                                                                  | 必填   |
+| content       | 資源正文，通常是檔案內容；整段是合法 JSON 時顯示為可複製的程式碼塊                                        | `string`                                                                  | 必填   |
+| meta          | 標題上方的元資訊，例如型別和大小，用 `·` 連線                                                             | `readonly string[]`                                                       | -      |
+| description   | 沒有 `meta` 時顯示的一行說明                                                                              | `string`                                                                  | -      |
+| uri           | 資源自身的 URI，顯示在正文上方並作為連結                                                                  | `string`                                                                  | -      |
+| navigationUri | 點選 `uri` 時傳給 `onOpenUri` 的地址，省略時使用 `uri`                                                    | `string`                                                                  | -      |
+| resourceLinks | 正文中的資源連結。範圍 `[start, end)` 按原文 UTF-16 偏移量升序排列，互不重疊。`suffix` 只展示查詢串和錨點 | `readonly { start: number; end: number; uri: string; suffix?: string }[]` | -      |
 
 ### CommandConsoleResourceTreeContent
 

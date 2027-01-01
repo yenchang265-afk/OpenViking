@@ -575,11 +575,13 @@ mod tests {
             parent_oid: oid(0xCC),
             entries,
             saved_at_ns: None,
+            commit_duration_ns: 1_500_000_000,
         };
         indexes.save(ACCOUNT, "main", &index).await.unwrap();
         let loaded = indexes.load(ACCOUNT, "main").await.unwrap().unwrap();
         assert_eq!(loaded.parent_oid, index.parent_oid);
         assert_eq!(loaded.entries, index.entries);
+        assert_eq!(loaded.commit_duration_ns, index.commit_duration_ns);
         assert!(loaded.saved_at_ns.is_some(), "stamped from the stored mtime");
 
         let path = format!("/ovgit/{}/index/main.json", ACCOUNT);
