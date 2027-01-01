@@ -161,12 +161,17 @@ test('lazy grammars reuse Prism, honor format hints, and leave unknown files edi
     try {
       const editor = await edit(view.container);
       await wait(180);
-      if (token)
-        assert.ok(
-          editor.contentDOM.querySelector(`.ov-file-preview__token--${token}`),
-          source.fileName,
-        );
-      else
+      if (token) {
+        // The grammar is imported on demand, which can outlast a fixed wait on a busy machine.
+        const selector = `.ov-file-preview__token--${token}`;
+        const deadline = Date.now() + 5000;
+        while (
+          !editor.contentDOM.querySelector(selector) &&
+          Date.now() < deadline
+        )
+          await wait(20);
+        assert.ok(editor.contentDOM.querySelector(selector), source.fileName);
+      } else
         assert.equal(Boolean(editor.contentDOM.querySelector('script')), false);
       assert.equal(editor.state.doc.toString(), source.content);
       assert.equal(editor.contentDOM.getAttribute('contenteditable'), 'true');
