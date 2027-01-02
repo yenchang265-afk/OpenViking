@@ -31,7 +31,7 @@ const keys = {
   missingProfile: '這個上下文配置已不存在',
   missingUpstream: '這個上游已不存在',
   openviking: {
-    name: 'OpenViking API 金鑰',
+    name: 'Business Context Platform API 金鑰',
     defaults: '帳號預設',
   },
   extra: '+{{count}}',

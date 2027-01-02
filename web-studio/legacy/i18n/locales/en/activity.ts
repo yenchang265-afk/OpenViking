@@ -532,7 +532,7 @@ const activity = {
       },
       quickStart: {
         title: 'Quick start',
-        heading: 'OpenViking CLI',
+        heading: 'Business Context Platform CLI',
         description: 'Work with context directly from the CLI',
         addResource: {
           title: 'Add a resource',
@@ -551,7 +551,7 @@ const activity = {
         },
         find: {
           title: 'Find related context',
-          command: 'ov find "What is OpenViking useful for?"',
+          command: 'ov find "What is Business Context Platform useful for?"',
           code: 'Search resources, memories, and skills from the current scope',
         },
         compile: {

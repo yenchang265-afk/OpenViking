@@ -170,7 +170,7 @@ test('terminal title follows the application language without replacing the draf
     const title = () =>
       host.container.querySelector('.ov-command-console__empty-title')
         ?.textContent;
-    assert.equal(title(), 'OpenViking CLI');
+    assert.equal(title(), 'Business Context Platform CLI');
     const input = host.input;
     await act(async () => {
       await initI18n('zh');

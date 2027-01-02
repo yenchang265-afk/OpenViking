@@ -32,7 +32,7 @@ const keys = {
   missingProfile: 'This context profile no longer exists',
   missingUpstream: 'This upstream no longer exists',
   openviking: {
-    name: 'OpenViking API key',
+    name: 'Business Context Platform API key',
     defaults: 'Account default',
   },
   extra: '+{{count}}',

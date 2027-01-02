@@ -34,7 +34,7 @@ export const getBuiltInLabels = localizedCopy(() => ({
       ),
       sessions: i18next.t(
         'file_tree_info_trigger_behavior_sessions',
-        '会话调用 OpenViking 时建立，消息、工具调用与归档持续写入',
+        '会话调用 Business Context Platform 时建立，消息、工具调用与归档持续写入',
       ),
       skills: i18next.t(
         'file_tree_info_trigger_behavior_skills',

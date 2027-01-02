@@ -1,11 +1,11 @@
 const common = {
-  title: 'OpenViking 上下文 API',
+  title: 'Business Context Platform 上下文 API',
   renameNote:
-    '原名 OpenViking 閘道器。只是改名：閘道器金鑰、`openviking-gateway` 命令和 `gateway` 配置都不變。',
+    '原名 Business Context Platform 閘道器。只是改名：閘道器金鑰、`openviking-gateway` 命令和 `gateway` 配置都不變。',
   description:
-    '讓任何使用 API Key 的模型客戶端都能用上 OpenViking 記憶。把客戶端指向閘道器後，閘道器會為每條新訊息補充相關記憶，並把對話儲存回 OpenViking。',
+    '讓任何使用 API Key 的模型客戶端都能用上 Business Context Platform 記憶。把客戶端指向閘道器後，閘道器會為每條新訊息補充相關記憶，並把對話儲存回 Business Context Platform。',
   tabs: {
-    label: 'OpenViking 上下文 API 分割槽',
+    label: 'Business Context Platform 上下文 API 分割槽',
     overview: '概覽',
     upstreams: '上游',
     profiles: '上下文配置',
@@ -52,19 +52,19 @@ const common = {
     troubleshoot: '排查說明',
   },
   access: {
-    title: '先連線 OpenViking',
-    invalid: 'OpenViking API 金鑰無效',
+    title: '先連線 Business Context Platform',
+    invalid: 'Business Context Platform API 金鑰無效',
     description:
-      '閘道器用你的 OpenViking API 金鑰確認你是誰。請先在連線設定中填寫它。',
+      '閘道器用你的 Business Context Platform API 金鑰確認你是誰。請先在連線設定中填寫它。',
     invalidDescription:
-      'OpenViking 拒絕了連線設定中的 API 金鑰，它可能已被重新生成或刪除。請換一個有效的金鑰。',
+      'Business Context Platform 拒絕了連線設定中的 API 金鑰，它可能已被重新生成或刪除。請換一個有效的金鑰。',
     action: '開啟連線設定',
   },
   management: {
     title: '輸入閘道器管理金鑰',
     label: '閘道器管理金鑰',
     description:
-      '閘道器管理金鑰由部署這臺網關的人設定，用來修改上游和上下文配置。它不是 OpenViking API 金鑰，也不是客戶端用的閘道器金鑰。',
+      '閘道器管理金鑰由部署這臺網關的人設定，用來修改上游和上下文配置。它不是 Business Context Platform API 金鑰，也不是客戶端用的閘道器金鑰。',
     where: '在哪裡找？',
     prefix:
       'openviking-server init、openviking-gateway init 和 Studio“開啟閘道器”生成的值都以 ovgm_ 開頭。',
@@ -76,7 +76,7 @@ const common = {
     session: '只儲存在當前瀏覽器標籤頁，關閉後自動鎖定。',
     wrongKey: '這是閘道器金鑰（給客戶端用的），請輸入閘道器管理金鑰。',
     invalid:
-      '閘道器管理金鑰不正確。如果金鑰被更換或遺失，請看上方的“在哪裡找？”。注意，這裡要填的不是 OpenViking 的管理員 API 金鑰。',
+      '閘道器管理金鑰不正確。如果金鑰被更換或遺失，請看上方的“在哪裡找？”。注意，這裡要填的不是 Business Context Platform 的管理員 API 金鑰。',
     unlock: '解鎖',
     unlocked: '已解鎖，現在可以修改上游和上下文配置',
     lock: '鎖定',
@@ -85,7 +85,7 @@ const common = {
     readOnly:
       '上游和上下文配置由閘道器管理員統一提供。你可以檢視，並在簽發金鑰時選用。',
     adminReadOnly:
-      'OpenViking 的管理員和 Root 也需要閘道器管理金鑰才能修改。如果這臺服務是你部署的，金鑰在 ov.conf 的 gateway.management_key 裡。',
+      'Business Context Platform 的管理員和 Root 也需要閘道器管理金鑰才能修改。如果這臺服務是你部署的，金鑰在 ov.conf 的 gateway.management_key 裡。',
     shared:
       '你正在修改本帳號所有使用者共用的配置，儲存後立即對使用它的金鑰生效。',
     notConfiguredTitle: '這臺網關沒有設定管理金鑰',
@@ -95,23 +95,23 @@ const common = {
   },
   unavailable: {
     notEnabled: {
-      title: '這臺 OpenViking 沒有開啟閘道器',
+      title: '這臺 Business Context Platform 沒有開啟閘道器',
       description:
-        '執行 openviking-server init 並選擇 Update Context API；也可以在 ov.conf 中加入下面的配置，然後重啟 OpenViking。',
+        '執行 openviking-server init 並選擇 Update Context API；也可以在 ov.conf 中加入下面的配置，然後重啟 Business Context Platform。',
     },
-    contact: '請聯絡部署 OpenViking 的人開啟閘道器。',
+    contact: '請聯絡部署 Business Context Platform 的人開啟閘道器。',
     trusted: {
       title: '閘道器不支援 Trusted 模式',
       description:
-        '閘道器要靠 API 金鑰識別每個使用者。請在 ov.conf 中把 server.auth_mode 改為 api_key，然後重啟 OpenViking。',
+        '閘道器要靠 API 金鑰識別每個使用者。請在 ov.conf 中把 server.auth_mode 改為 api_key，然後重啟 Business Context Platform。',
     },
     openvikingUnreachable: {
-      title: '閘道器連不上 OpenViking（{{url}}）',
+      title: '閘道器連不上 Business Context Platform（{{url}}）',
       description:
-        '確認 OpenViking 正在執行，並檢查閘道器的 openviking_url（gateway.conf 或 OPENVIKING_GATEWAY_OPENVIKING_URL）是否指向它，然後重試。',
+        '確認 Business Context Platform 正在執行，並檢查閘道器的 openviking_url（gateway.conf 或 OPENVIKING_GATEWAY_OPENVIKING_URL）是否指向它，然後重試。',
     },
     failed: {
-      title: '無法載入 OpenViking 上下文 API',
+      title: '無法載入 Business Context Platform 上下文 API',
     },
     fixLabel: '需要修改的配置',
     terminal: '終端',
@@ -168,19 +168,20 @@ const common = {
       management_key_invalid:
         '閘道器管理金鑰不正確，請用當前的金鑰重新解鎖。解鎖對話方塊的“在哪裡找？”列出了它的存放位置。',
       vlm_import_unavailable:
-        '這臺網關不在 OpenViking 服務內執行，讀不到服務端的模型配置，請手動新增上游。',
+        '這臺網關不在 Business Context Platform 服務內執行，讀不到服務端的模型配置，請手動新增上游。',
       in_use_one: '仍有 {{count}} 個金鑰在使用它。',
       in_use_other: '仍有 {{count}} 個金鑰在使用它。',
       upstream_key_missing:
         '這個上游沒有儲存 API Key，或者由客戶端自帶 API Key，閘道器無法發起測試。',
       trusted_mode_unsupported: '閘道器不支援 Trusted 模式。',
 
-      not_enabled: '這臺 OpenViking 沒有開啟閘道器。',
+      not_enabled: '這臺 Business Context Platform 沒有開啟閘道器。',
       conflict: '這項修改與現有配置衝突。',
       invalid: '閘道器拒絕了這些設定，請檢查填寫的值後重試。',
       forbidden: '沒有執行此操作的許可權。',
       not_found: '該項已不存在，請重新整理後重試。',
-      unauthorized: 'OpenViking API 金鑰被拒絕，請檢查連線設定。',
+      unauthorized:
+        'Business Context Platform API 金鑰被拒絕，請檢查連線設定。',
       other: '操作失敗，請重試。',
     },
     inUse: '仍有金鑰在使用它，請先吊銷這些金鑰。',

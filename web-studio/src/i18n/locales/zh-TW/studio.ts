@@ -20,7 +20,7 @@ const studio = {
     verifying: '正在驗證…',
     notAdmin: '這是普通 User API Key，請填寫 Root 或 Account Admin API Key。',
     identityMissing: '服務未返回該管理員所屬的 Account，無法確認管理範圍。',
-    invalidService: '此地址未返回有效的 OpenViking 服務響應。',
+    invalidService: '此地址未返回有效的 Business Context Platform 服務響應。',
   },
   userKey: {
     title: '配置 User API Key',
@@ -76,7 +76,7 @@ const studio = {
     botAccountRequired: '請先選擇帳號，再管理 Bot',
     waitUsage: '用法：/wait [--timeout seconds]',
     unknown: '未知錯誤',
-    requestFailed: 'OpenViking 請求失敗',
+    requestFailed: 'Business Context Platform 請求失敗',
     sessionUriMissing: '缺少會話 URI',
     invalidFlag: '引數 --{{key}} 無效：{{value}}',
     missingApiKeyHint: '請前往設定配置 X-API-Key。',
@@ -113,7 +113,7 @@ const studio = {
     replacedMatches: '已替換 $ 個匹配項',
   },
   oauthClient: 'MCP 客戶端',
-  localConnection: '本地 OpenViking',
+  localConnection: '本地 Business Context Platform',
   profiles: {
     managementHint:
       '支援 Root 或 Account Admin API Key。Root 可管理所有 Account；Account Admin 僅管理所屬 Account。',

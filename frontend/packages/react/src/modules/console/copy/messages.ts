@@ -7,7 +7,7 @@ export const getMessagesCopy = localizedCopy(() => ({
       [
         i18next.t(
           'console_messages_privacy_unavailable',
-          '当前 OpenViking 服务未开放此隐私命令。',
+          '当前 Business Context Platform 服务未开放此隐私命令。',
         ),
         detail,
       ]

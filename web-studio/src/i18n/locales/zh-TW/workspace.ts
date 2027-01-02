@@ -39,7 +39,7 @@ const workspace = {
       apiKeys: 'API Keys',
       help: '管理當前資料空間的成員、API Key 和記憶策略。',
       keyNotice:
-        'API Key 是訪問 OpenViking 服務的重要憑證，且具備長期有效性。請妥善保管，避免洩露至公開環境，以防止未經授權的呼叫帶來安全風險或資金損失。',
+        'API Key 是訪問 Business Context Platform 服務的重要憑證，且具備長期有效性。請妥善保管，避免洩露至公開環境，以防止未經授權的呼叫帶來安全風險或資金損失。',
       agentNotice:
         '將 API Key 配置到 Agent（包括境外 Agent）後，Agent 能讀到該成員能看到的全部內容；請妥善管理內容外發、出境的風險。',
       search: '搜尋...',
@@ -94,7 +94,7 @@ const workspace = {
       accountAdmin: 'Account Admin',
       dualCredential: '管理 + User',
       controlCredential: '管理憑據',
-      brand: 'OpenViking',
+      brand: 'Business Context Platform',
       open: 'Studio 設定',
       settings: '設定',
       language: '語言',
@@ -126,7 +126,8 @@ const workspace = {
       makeDefault: '設為預設入口',
       isDefault: '預設入口',
       configuration: '配置',
-      configurationDescription: '管理當前 Account 的 OpenViking 功能設定。',
+      configurationDescription:
+        '管理當前 Account 的 Business Context Platform 功能設定。',
       accountConfiguration: 'Account {{account}}',
       serverConfiguration: '服務端配置',
       serverConfigurationHint:
@@ -141,7 +142,7 @@ const workspace = {
       sdkApi: 'SDK 與 API',
       users: '使用者與許可權',
       version: 'v{{version}}',
-      versionTitle: 'OpenViking 版本',
+      versionTitle: 'Business Context Platform 版本',
     },
     header: {
       backToConfig: '返回工作區配置',
@@ -164,7 +165,7 @@ const workspace = {
         userId: '使用者 ID',
         userIdPlaceholder: '輸入使用者 ID',
       },
-      defaultTitle: 'OpenViking Studio',
+      defaultTitle: 'Business Context Platform',
     },
     navigation: {
       arranger: { title: '編排' },
@@ -214,12 +215,12 @@ const workspace = {
       },
       loadingSessions: '載入中...',
       noSessions: '暫無會話',
-      workspaceGroupLabel: 'OpenViking Studio',
+      workspaceGroupLabel: 'Business Context Platform',
     },
   },
   monitoringPage: {
     title: '元件監控',
-    description: '檢視 OpenViking 各元件的即時健康狀態。',
+    description: '檢視 Business Context Platform 各元件的即時健康狀態。',
     version: 'v{{version}}',
     refresh: '重新整理',
     updatedAt: '更新於 {{time}}',
@@ -292,7 +293,7 @@ const workspace = {
         queue: '資源處理、語義生成和會話提交佇列。',
         vikingdb: '向量資料儲存與索引服務。',
         models: 'VLM、Embedding 和 Rerank 模型服務。',
-        filesystem: 'OpenViking 檔案系統與掛載點。',
+        filesystem: 'Business Context Platform 檔案系統與掛載點。',
         lock: '事務鎖與併發控制服務。',
         retrieval: '上下文檢索服務。',
       },
@@ -340,7 +341,7 @@ const workspace = {
       },
     },
     offline: {
-      title: '尚未連線 OpenViking 服務',
+      title: '尚未連線 Business Context Platform 服務',
       description: '配置服務地址和訪問憑證後即可檢視監控資料。',
       action: '開啟連線設定',
     },
@@ -350,7 +351,7 @@ const workspace = {
       expand: '展開步驟',
       collapse: '收起',
       title: '讓你的 Agent 獲得經驗與進化能力',
-      connect: '將 OpenViking 接入你的 Agent',
+      connect: '將 Business Context Platform 接入你的 Agent',
       docs: '檢視接入指南',
       install: '為你的 Agent 安裝經驗 Skill',
       hint: '在終端執行以下命令，並按提示選擇你使用的 Agent。',
@@ -463,7 +464,8 @@ const workspace = {
     emptyScope: '暫無{{scope}}',
     emptyScopeDescription: '新增對應作用域的技能後，會在這裡展示。',
     loadFailed: '技能載入失敗',
-    networkError: '無法連線 OpenViking 服務，請檢查服務地址和連線狀態。',
+    networkError:
+      '無法連線 Business Context Platform 服務，請檢查服務地址和連線狀態。',
     connectionSettings: '開啟連線設定',
     detail: '詳情',
     openFilesystem: '在檔案系統中開啟',
@@ -712,7 +714,8 @@ const workspace = {
     },
     addDialog: {
       title: '新增定時同步',
-      description: '新增遠端資源，並設定 OpenViking 檢查更新的週期。',
+      description:
+        '新增遠端資源，並設定 Business Context Platform 檢查更新的週期。',
     },
     editDialog: {
       title: '編輯定時同步',
@@ -940,15 +943,16 @@ const workspace = {
   },
   settings: {
     gatewayConnection: {
-      title: '登入 OpenViking 上下文 API',
-      openvikingUrl: '這臺閘道器連線的 OpenViking：{{url}}',
-      apiKey: 'OpenViking API 金鑰',
+      title: '登入 Business Context Platform 上下文 API',
+      openvikingUrl: '這臺閘道器連線的 Business Context Platform：{{url}}',
+      apiKey: 'Business Context Platform API 金鑰',
       keyHint: '使用者、帳號管理員或 Root 的 API 金鑰都可以。',
       wrongKey:
-        '閘道器金鑰（ovgw_）和閘道器管理金鑰（ovgm_）不能用來登入，請輸入 OpenViking API 金鑰。',
-      invalidKey: 'OpenViking 拒絕了這個 API 金鑰。請確認金鑰正確後重試。',
+        '閘道器金鑰（ovgw_）和閘道器管理金鑰（ovgm_）不能用來登入，請輸入 Business Context Platform API 金鑰。',
+      invalidKey:
+        'Business Context Platform 拒絕了這個 API 金鑰。請確認金鑰正確後重試。',
       unreachable:
-        '閘道器連不上 OpenViking（{{url}}）。確認 OpenViking 正在執行、閘道器的 openviking_url（gateway.conf 或 OPENVIKING_GATEWAY_OPENVIKING_URL）指向它，然後重試。',
+        '閘道器連不上 Business Context Platform（{{url}}）。確認 Business Context Platform 正在執行、閘道器的 openviking_url（gateway.conf 或 OPENVIKING_GATEWAY_OPENVIKING_URL）指向它，然後重試。',
       gatewayUnreachable: '連不上這臺閘道器。確認閘道器正在執行後重試。',
       connect: '登入',
       connecting: '正在登入…',
@@ -962,7 +966,7 @@ const workspace = {
       deleteAction: '刪除',
       categoryCount: '{{category}}（{{count}}）',
       designDescription:
-        'OpenViking 呼叫 VLM 模型理解內容、生成摘要，呼叫 Embedding 模型建立索引。同一類配置多個時按順序使用，前一個不可用時自動切到下一個，拖動可以調整順序。',
+        'Business Context Platform 呼叫 VLM 模型理解內容、生成摘要，呼叫 Embedding 模型建立索引。同一類配置多個時按順序使用，前一個不可用時自動切到下一個，拖動可以調整順序。',
       thinkingColumn: '深度思考',
       statusColumn: '狀態',
       thinkingOn: '開啟',
@@ -1045,10 +1049,11 @@ const workspace = {
       connectionTest: {
         action: '測試連線',
         testing: '測試中…',
-        hint: '由 OpenViking 服務端傳送一次簡短模型請求，可能產生少量用量；不會儲存配置或切換當前執行模型。',
+        hint: '由 Business Context Platform 服務端傳送一次簡短模型請求，可能產生少量用量；不會儲存配置或切換當前執行模型。',
         unsupported: '暫不支援此服務提供商的連線測試。',
         success: '連線成功，模型已返回有效結果（{{ms}} ms）。',
-        network: 'OpenViking 服務端無法連線模型服務，請檢查地址、網路或證書。',
+        network:
+          'Business Context Platform 服務端無法連線模型服務，請檢查地址、網路或證書。',
         timeout: '測試超過 25 秒，請檢查網路及模型響應速度。',
         invalidResponse: '模型服務沒有返回有效結果。',
         invalid_request: '模型配置或請求引數不正確，請檢查後重試。',
@@ -1389,7 +1394,7 @@ const workspace = {
           primary: '普通使用者：請向當前帳號管理員索取使用者 API 金鑰。',
           secondary:
             '部署管理員：Root API 金鑰位於服務端 ov.conf 的 server.root_api_key；填入後可在“使用者與許可權”中建立或重新生成使用者金鑰。',
-          title: '還沒有 OpenViking API 金鑰？',
+          title: '還沒有 Business Context Platform API 金鑰？',
         },
         learnMore: '檢視 API 金鑰獲取方式',
         trusted: {
@@ -1415,7 +1420,8 @@ const workspace = {
       userHint: '供檔案系統和租戶資料 API 使用。',
     },
     connectionPage: {
-      description: '配置 OpenViking 服務連線、控制面憑證和當前資料訪問憑證。',
+      description:
+        '配置 Business Context Platform 服務連線、控制面憑證和當前資料訪問憑證。',
       title: '連線設定',
     },
     dialogs: {
@@ -1495,7 +1501,7 @@ const workspace = {
     },
     keyResult: {
       description:
-        '請現在複製儲存。離開當前狀態後，OpenViking 可能只展示字首。',
+        '請現在複製儲存。離開當前狀態後，Business Context Platform 可能只展示字首。',
       dismiss: '收起',
       signInAs:
         '這是我自己的使用者：以 {{user}} 的身份登入，並將此金鑰儲存在這個瀏覽器中',
@@ -1537,9 +1543,9 @@ const workspace = {
     },
     page: {
       adminDescription:
-        '配置當前 OpenViking Studio 身份，並管理帳號、使用者和 API 金鑰。',
+        '配置當前 Business Context Platform 身份，並管理帳號、使用者和 API 金鑰。',
       description:
-        '配置當前 OpenViking Studio 的服務地址和 API 金鑰，檢視當前身份下的資料。',
+        '配置當前 Business Context Platform 的服務地址和 API 金鑰，檢視當前身份下的資料。',
       title: '連線設定',
     },
     placeholders: {
@@ -1645,7 +1651,7 @@ const workspace = {
     page: {
       description:
         '彙總上下文資料、今日檢索、Token 用量和上下文提交等執行資料。',
-      eyebrow: 'OpenViking Studio',
+      eyebrow: 'Business Context Platform',
       settings: '連線與設定',
       title: '概覽',
     },

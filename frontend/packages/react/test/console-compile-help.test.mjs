@@ -7,14 +7,14 @@ test('Console shows the Compile guide and extended parameters in the selected lo
   for (const [language, example, help, modelHelp, runtimeHelp] of [
     [
       'en',
-      'ov find "What is the value of OpenViking?"',
+      'ov find "What is the value of Business Context Platform?"',
       /Create a compilation configuration/,
       /server-side Runtime configuration/,
       /built-in VikingBot Runtime uses the server-side agent_loop provider and model[\s\S]*when the Runtime uses the Ark access point/,
     ],
     [
       'zh',
-      'ov find "OpenViking 有什么价值？"',
+      'ov find "Business Context Platform 有什么价值？"',
       /创建编译配置，供 compile 执行/,
       /服务端 Runtime 配置决定/,
       /内置 VikingBot Runtime 使用服务端 agent_loop 的 provider 和 model[\s\S]*Runtime 使用方舟接入点时/,

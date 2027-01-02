@@ -373,11 +373,13 @@ describe('OverviewPage', () => {
 
     expect(screen.getByText('Degraded')).toBeTruthy()
     expect(
-      screen.getByText("OpenViking is unreachable or didn't answer in time"),
+      screen.getByText(
+        "Business Context Platform is unreachable or didn't answer in time",
+      ),
     ).toBeTruthy()
     expect(
       screen.getByText(
-        "1 conversation's latest turn wasn't saved to OpenViking. Its next turn saves what's missing.",
+        "1 conversation's latest turn wasn't saved to Business Context Platform. Its next turn saves what's missing.",
       ),
     ).toBeTruthy()
     // Saving problems and degraded requests both link to the issues filter.
@@ -764,7 +766,7 @@ describe('OverviewPage quick mode', () => {
 
     expect(
       await screen.findByText(
-        "Upstream: import the OpenViking server's model settings, reusing its API key and quota",
+        "Upstream: import the Business Context Platform server's model settings, reusing its API key and quota",
       ),
     ).toBeTruthy()
     expect(
@@ -840,7 +842,7 @@ describe('OverviewPage quick mode', () => {
 
     expect(
       await screen.findByText(
-        'Key: choose the OpenViking user who owns it in the next step',
+        'Key: choose the Business Context Platform user who owns it in the next step',
       ),
     ).toBeTruthy()
     fireEvent.click(await quickButton())
@@ -918,13 +920,13 @@ describe('OverviewPage quick mode', () => {
     renderOverview()
 
     const importButton = await screen.findByRole('button', {
-      name: 'Import from OpenViking',
+      name: 'Import from Business Context Platform',
     })
     expect(hrefOf('Add manually')).toBe('/admin/gateway/upstreams/new')
     fireEvent.click(importButton)
     expect(
       await screen.findByText(
-        "1 upstream, imported from OpenViking's model settings",
+        "1 upstream, imported from Business Context Platform's model settings",
       ),
     ).toBeTruthy()
     expect(toast.success).toHaveBeenCalledWith(
@@ -935,7 +937,9 @@ describe('OverviewPage quick mode', () => {
     expect(api.saveProfile).not.toHaveBeenCalled()
     expect(api.issueKey).not.toHaveBeenCalled()
     expect(
-      screen.queryByRole('button', { name: 'Import from OpenViking' }),
+      screen.queryByRole('button', {
+        name: 'Import from Business Context Platform',
+      }),
     ).toBeNull()
   })
 
@@ -947,16 +951,18 @@ describe('OverviewPage quick mode', () => {
 
     fireEvent.click(
       await screen.findByRole('button', {
-        name: 'Import from OpenViking',
+        name: 'Import from Business Context Platform',
       }),
     )
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        "This gateway doesn't run inside OpenViking, so it can't read the server's model settings. Add upstreams manually.",
+        "This gateway doesn't run inside Business Context Platform, so it can't read the server's model settings. Add upstreams manually.",
       ),
     )
     expect(
-      screen.getByRole('button', { name: 'Import from OpenViking' }),
+      screen.getByRole('button', {
+        name: 'Import from Business Context Platform',
+      }),
     ).toBeTruthy()
     expect(hrefOf('Add manually')).toBe('/admin/gateway/upstreams/new')
   })
@@ -977,7 +983,9 @@ describe('OverviewPage quick mode', () => {
     expect(await screen.findByText('0 of 4 done')).toBeTruthy()
     expect(hrefOf('Add upstream')).toBe('/admin/gateway/upstreams/new')
     expect(
-      screen.queryByRole('button', { name: 'Import from OpenViking' }),
+      screen.queryByRole('button', {
+        name: 'Import from Business Context Platform',
+      }),
     ).toBeNull()
   })
 

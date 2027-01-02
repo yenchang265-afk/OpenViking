@@ -2,8 +2,8 @@ export default {
   hostedAddress: 'Service address: {{address}}',
   showAddress: 'Show service address',
   hideAddress: 'Hide service address',
-  productName: 'OpenViking',
-  connectTitle: 'Connect to OpenViking',
+  productName: 'Business Context Platform',
+  connectTitle: 'Connect to Business Context Platform',
   connectDescription:
     'Connect with an API key using a hosted service or your own deployment.',
   connectDescriptionDev:
@@ -23,7 +23,7 @@ export default {
   privateDeployment: 'Self-hosted',
   hostedService: 'Volcengine',
   addressPlaceholder: 'e.g. http://your-server:1933',
-  keyPlaceholder: 'Enter your OpenViking API key',
+  keyPlaceholder: 'Enter your Business Context Platform API key',
   connectAndEnter: 'Connect and enter',
   teamTagline: 'Keep every team member’s Agent in sync with the team.',
   showKey: 'Show API key',
@@ -57,15 +57,15 @@ export default {
   openSourceConnection: 'OpenSource',
   cancel: 'Cancel',
   exit: 'Exit Studio',
-  connectionTitle: 'Connect to OpenViking.',
+  connectionTitle: 'Connect to Business Context Platform.',
   preferencesHint: 'Choose your language and appearance.',
-  connectionHint: 'Connect and verify an OpenViking service.',
+  connectionHint: 'Connect and verify a Business Context Platform service.',
 
   verifiedManagement:
     'Management access verified. Open Users to create a User API Key.',
-  brand: 'OpenViking Studio',
+  brand: 'Business Context Platform',
   invalidService:
-    'This address did not return valid OpenViking service information.',
+    'This address did not return valid Business Context Platform service information.',
   keyRequired: 'This service requires an API Key. Enter it and retry.',
 
   steps: 'Choose a workspace',
@@ -81,7 +81,7 @@ export default {
   hostedEndpoint: 'Service Address',
   preferences: 'Preferences',
   connection: 'Connect a service',
-  welcome: 'Welcome to\nOpenViking Studio',
+  welcome: 'Welcome to\nBusiness Context Platform',
   welcomeDescription:
     'Choose a saved connection or add a new one, then set your language and appearance.',
   connectionDescription:

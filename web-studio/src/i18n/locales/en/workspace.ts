@@ -40,7 +40,7 @@ const workspace = {
       apiKeys: 'API Keys',
       help: 'Manage members, API keys, and memory policies in this data space.',
       keyNotice:
-        'API keys provide long-term access to OpenViking. Keep them private to prevent unauthorized access, security risks, or unexpected charges.',
+        'API keys provide long-term access to Business Context Platform. Keep them private to prevent unauthorized access, security risks, or unexpected charges.',
       agentNotice:
         'An Agent configured with a member’s API key can access everything that member can see. Manage external sharing and cross-border access carefully.',
       search: 'Search...',
@@ -96,7 +96,7 @@ const workspace = {
       accountAdmin: 'Account Admin',
       dualCredential: 'Management + User',
       controlCredential: 'Management key',
-      brand: 'OpenViking',
+      brand: 'Business Context Platform',
       open: 'Studio settings',
       settings: 'Settings',
       language: 'Language',
@@ -131,7 +131,7 @@ const workspace = {
       isDefault: 'Default entry',
       configuration: 'Configuration',
       configurationDescription:
-        'Manage OpenViking features for the current Account.',
+        'Manage Business Context Platform features for the current Account.',
       accountConfiguration: 'Account {{account}}',
       serverConfiguration: 'Server configuration',
       serverConfigurationHint:
@@ -146,7 +146,7 @@ const workspace = {
       sdkApi: 'SDK & API',
       users: 'Users & Permissions',
       version: 'v{{version}}',
-      versionTitle: 'OpenViking version',
+      versionTitle: 'Business Context Platform version',
     },
     header: {
       backToConfig: 'Back to workspace setup',
@@ -169,7 +169,7 @@ const workspace = {
         userId: 'User ID',
         userIdPlaceholder: 'Enter a User ID',
       },
-      defaultTitle: 'OpenViking Studio',
+      defaultTitle: 'Business Context Platform',
     },
     navigation: {
       arranger: { title: 'Arrange' },
@@ -219,12 +219,13 @@ const workspace = {
       },
       loadingSessions: 'Loading...',
       noSessions: 'No sessions',
-      workspaceGroupLabel: 'OpenViking Studio',
+      workspaceGroupLabel: 'Business Context Platform',
     },
   },
   monitoringPage: {
     title: 'Component monitoring',
-    description: 'View real-time health for OpenViking components.',
+    description:
+      'View real-time health for Business Context Platform components.',
     version: 'v{{version}}',
     refresh: 'Refresh',
     updatedAt: 'Updated at {{time}}',
@@ -297,7 +298,7 @@ const workspace = {
         queue: 'Resource processing, semantic generation, and session queues.',
         vikingdb: 'Vector storage and indexing service.',
         models: 'VLM, embedding, and rerank model services.',
-        filesystem: 'OpenViking filesystem and mount services.',
+        filesystem: 'Business Context Platform filesystem and mount services.',
         lock: 'Transaction locks and concurrency control.',
         retrieval: 'Context retrieval service.',
       },
@@ -345,7 +346,7 @@ const workspace = {
       },
     },
     offline: {
-      title: 'OpenViking is not connected',
+      title: 'Business Context Platform is not connected',
       description:
         'Configure the server URL and credentials to view monitoring data.',
       action: 'Open connection settings',
@@ -356,7 +357,7 @@ const workspace = {
       expand: 'Expand steps',
       collapse: 'Collapse',
       title: 'Give your Agent experience and evolution capabilities',
-      connect: 'Connect OpenViking to your Agent',
+      connect: 'Connect Business Context Platform to your Agent',
       docs: 'View integration guide',
       install: 'Install the experience Skill for your Agent',
       hint: 'Run this command in your terminal and select your Agent when prompted.',
@@ -479,7 +480,7 @@ const workspace = {
       'Skills in this scope will appear here after they are added.',
     loadFailed: 'Could not load skills',
     networkError:
-      'Could not connect to the OpenViking service. Check the server URL and connection status.',
+      'Could not connect to the Business Context Platform service. Check the server URL and connection status.',
     connectionSettings: 'Open connection settings',
     detail: 'Details',
     openFilesystem: 'Open in Filesystem',
@@ -742,7 +743,7 @@ const workspace = {
     addDialog: {
       title: 'Add scheduled sync',
       description:
-        'Add a remote resource and configure how often OpenViking checks for updates.',
+        'Add a remote resource and configure how often Business Context Platform checks for updates.',
     },
     editDialog: {
       title: 'Edit scheduled sync',
@@ -980,16 +981,16 @@ const workspace = {
   },
   settings: {
     gatewayConnection: {
-      title: 'Sign in to OpenViking Context API',
-      openvikingUrl: 'This gateway uses OpenViking at {{url}}',
-      apiKey: 'OpenViking API key',
+      title: 'Sign in to Business Context Platform Context API',
+      openvikingUrl: 'This gateway uses Business Context Platform at {{url}}',
+      apiKey: 'Business Context Platform API key',
       keyHint: 'A user, account admin or root API key all work.',
       wrongKey:
-        "Gateway keys (ovgw_) and gateway management keys (ovgm_) can't be used to sign in. Enter an OpenViking API key.",
+        "Gateway keys (ovgw_) and gateway management keys (ovgm_) can't be used to sign in. Enter a Business Context Platform API key.",
       invalidKey:
-        'OpenViking rejected this API key. Check the key and try again.',
+        'Business Context Platform rejected this API key. Check the key and try again.',
       unreachable:
-        "The gateway can't reach OpenViking ({{url}}). Make sure OpenViking is running and the gateway's openviking_url (in gateway.conf or OPENVIKING_GATEWAY_OPENVIKING_URL) points to it, then try again.",
+        "The gateway can't reach Business Context Platform ({{url}}). Make sure Business Context Platform is running and the gateway's openviking_url (in gateway.conf or OPENVIKING_GATEWAY_OPENVIKING_URL) points to it, then try again.",
       gatewayUnreachable:
         "Can't reach this gateway. Make sure it is running, then try again.",
       connect: 'Sign in',
@@ -1004,7 +1005,7 @@ const workspace = {
       deleteAction: 'Delete',
       categoryCount: '{{category}} ({{count}})',
       designDescription:
-        'OpenViking uses VLM models to understand content and generate summaries, and Embedding models to build indexes. Models in each category are tried in order; drag to change priority.',
+        'Business Context Platform uses VLM models to understand content and generate summaries, and Embedding models to build indexes. Models in each category are tried in order; drag to change priority.',
       thinkingColumn: 'Thinking',
       statusColumn: 'Status',
       thinkingOn: 'On',
@@ -1090,11 +1091,11 @@ const workspace = {
       connectionTest: {
         action: 'Test connection',
         testing: 'Testing…',
-        hint: 'Sends a small model request from the OpenViking server and may incur usage. Does not save the draft or switch running models.',
+        hint: 'Sends a small model request from the Business Context Platform server and may incur usage. Does not save the draft or switch running models.',
         unsupported: 'Connection testing is unavailable for this provider.',
         success: 'Connected: model returned a valid result ({{ms}} ms).',
         network:
-          'The OpenViking server could not reach the model service. Check the URL, network or TLS.',
+          'The Business Context Platform server could not reach the model service. Check the URL, network or TLS.',
         timeout:
           'Test timed out after 25 seconds. Check the network and model response time.',
         invalidResponse: 'The model service did not return a valid result.',
@@ -1456,7 +1457,7 @@ const workspace = {
             'Regular users should request a User API Key from their Account admin.',
           secondary:
             'Deployment admins can find the Root API Key at server.root_api_key in the server-side ov.conf. Add it here, then create or regenerate a User Key in Users & Permissions.',
-          title: 'No OpenViking API Key yet?',
+          title: 'No Business Context Platform API Key yet?',
         },
         learnMore: 'Learn how to get an API Key',
         trusted: {
@@ -1483,7 +1484,7 @@ const workspace = {
     },
     connectionPage: {
       description:
-        'Configure the OpenViking server connection, control credential, and active data credential.',
+        'Configure the Business Context Platform server connection, control credential, and active data credential.',
       title: 'Connection settings',
     },
     dialogs: {
@@ -1565,7 +1566,7 @@ const workspace = {
     },
     keyResult: {
       description:
-        'Copy it now. OpenViking may only show a prefix after you leave this state.',
+        'Copy it now. Business Context Platform may only show a prefix after you leave this state.',
       dismiss: 'Dismiss',
       signInAs:
         'This is my own user: sign in as {{user}} and save this key in this browser',
@@ -1610,9 +1611,9 @@ const workspace = {
     },
     page: {
       adminDescription:
-        'Configure the active OpenViking Studio identity and manage accounts, users, and API keys.',
+        'Configure the active Business Context Platform identity and manage accounts, users, and API keys.',
       description:
-        'Configure the OpenViking Studio server URL and API key, then view data for the current identity.',
+        'Configure the Business Context Platform server URL and API key, then view data for the current identity.',
       title: 'Connection & Identity',
     },
     placeholders: {
@@ -1720,7 +1721,7 @@ const workspace = {
     page: {
       description:
         'Aligned with the product overview: menu entries, context data volume, today tokens, today retrievals, agent access, token trend, and context commit stats.',
-      eyebrow: 'OpenViking Studio',
+      eyebrow: 'Business Context Platform',
       settings: 'Connection & Settings',
       title: 'Overview',
     },

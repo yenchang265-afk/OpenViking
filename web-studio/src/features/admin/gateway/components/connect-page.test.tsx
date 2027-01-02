@@ -225,7 +225,9 @@ describe('ConnectPage', () => {
       ),
     ).toBeTruthy()
     expect(
-      screen.getByText(/^OpenViking MCP tools alone don't count/),
+      screen.getByText(
+        /^Business Context Platform MCP tools alone don't count/,
+      ),
     ).toBeTruthy()
   })
 
@@ -310,7 +312,7 @@ describe('ConnectPage', () => {
     ).toBeTruthy()
     expect(
       snippetTexts().some((code) =>
-        code.includes('name = "OpenViking Context API"'),
+        code.includes('name = "Business Context Platform Context API"'),
       ),
     ).toBe(true)
     expect(

@@ -124,7 +124,7 @@ test('Console exposes the terminal empty state with default quick commands', asy
     assert.equal(
       host.container.querySelector('.ov-command-console__empty-title')
         .textContent,
-      'OpenViking CLI',
+      'Business Context Platform CLI',
     );
 
     const pick = (name) =>
